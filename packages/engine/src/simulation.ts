@@ -156,6 +156,8 @@ type EventValue =
   | { readonly type: "app-retry"; readonly connectionId: string; readonly attempt: number }
   | { readonly type: "app-expiry"; readonly side: "client" | "server"; readonly key: string }
   | { readonly type: "app-wait"; readonly connectionId: string }
+  | { readonly type: "sdwan-probe"; readonly deviceId: string }
+  | { readonly type: "sdwan-timeout"; readonly deviceId: string; readonly portId: string; readonly sequence: number }
   | { readonly type: "fw-expiry"; readonly deviceId: string; readonly key: string; readonly generation: number }
   | { readonly type: "rip-start"; readonly deviceId: string }
   | { readonly type: "rip-periodic"; readonly deviceId: string }
@@ -382,6 +384,29 @@ interface FirewallState {
   readonly log: FirewallLogView[];
   nextSession: number;
 }
+
+/** Membre SD-WAN : état selon ses sondes (échecs et réussites consécutifs), sonde en attente. */
+interface SdwanMemberState {
+  readonly portId: string;
+  readonly gateway: string;
+  readonly priority: number;
+  readonly identifier: number;
+  state: "up" | "down";
+  failures: number;
+  successes: number;
+  lastRtt: SimTime | null;
+  sequence: number;
+  /** Sonde en attente : numéro de séquence et instant d'émission. */
+  pending: { readonly sequence: number; readonly sentAt: SimTime } | null;
+}
+
+interface SdwanState {
+  readonly members: SdwanMemberState[];
+  active: string | null;
+}
+
+/** Identifiant ICMP des sondes SD-WAN : base fixe, plus le rang du membre (documenté). */
+const SDWAN_IDENTIFIER_BASE = 0x5d00;
 
 /** Taille annoncée de la page de blocage simulée (octets). */
 const BLOCK_PAGE_BYTES = 512;
@@ -775,6 +800,7 @@ export class Simulation {
   private nextConnection = 1;
   private readonly serverConnections = new Map<string, ServerConnection>();
   private readonly firewalls = new Map<string, FirewallState>();
+  private readonly sdwan = new Map<string, SdwanState>();
 
   constructor(doc: NfgDocument, options: SimulationOptions = {}) {
     this.seed = options.seed ?? DEFAULT_SEED;
@@ -893,6 +919,28 @@ export class Simulation {
       this.ospf.set(device.id, { routerId: formatIpv4(Math.max(...addresses)), interfaces, lsdbs, abr: false, routes: [], spfPending: false, nextHelloAt: this.parameters.ospfHelloInterval });
       this.schedule(0, { type: "ospf-start", deviceId: device.id });
       this.schedule(this.parameters.ospfHelloInterval, { type: "ospf-periodic", deviceId: device.id }, true);
+    }
+    // SD-WAN : membres réputés en service au départ. La première série de sondes est un échange (comme le
+    // démarrage OSPF) : « Terminer les échanges » la calcule ; les suivantes sont des tâches de fond.
+    for (const device of this.network.devices.values()) {
+      const config = device.firewall?.sdwan;
+      if (!config) continue;
+      const members = config.members.map((member, index) => ({
+        portId: member.interface,
+        gateway: member.gateway,
+        priority: member.priority,
+        identifier: SDWAN_IDENTIFIER_BASE + index,
+        state: "up" as const,
+        failures: 0,
+        successes: 0,
+        lastRtt: null,
+        sequence: 0,
+        pending: null,
+      }));
+      const state: SdwanState = { members, active: null };
+      state.active = bestSdwanMember(state);
+      this.sdwan.set(device.id, state);
+      this.schedule(0, { type: "sdwan-probe", deviceId: device.id });
     }
   }
 
@@ -1303,6 +1351,12 @@ export class Simulation {
       case "app-wait":
         this.onAppWait(value.connectionId);
         return;
+      case "sdwan-probe":
+        this.onSdwanProbe(value.deviceId);
+        return;
+      case "sdwan-timeout":
+        this.onSdwanTimeout(value.deviceId, value.portId, value.sequence);
+        return;
       case "fw-expiry":
         this.onFirewallExpiry(value.deviceId, value.key, value.generation);
         return;
@@ -1386,7 +1440,116 @@ export class Simulation {
   private isUp = (port: RuntimePort): boolean => isPortUp(this.network, port);
 
   private routes(device: RuntimeDevice): Route[] {
-    return routingTable(device, this.isUp, [...this.bgpRoutes(device), ...this.ospfRoutes(device), ...this.ripRoutes(device)]);
+    return routingTable(device, this.isUp, [...this.sdwanRoutes(device), ...this.bgpRoutes(device), ...this.ospfRoutes(device), ...this.ripRoutes(device)]);
+  }
+
+  /** Route par défaut SD-WAN : vers la passerelle du membre actif, sur son interface. */
+  private sdwanRoutes(device: RuntimeDevice): Route[] {
+    const state = this.sdwan.get(device.id);
+    const member = state?.members.find((item) => item.portId === state.active);
+    const port = member ? device.portById.get(member.portId) : undefined;
+    const gateway = member ? parseIpv4(member.gateway) : null;
+    if (!member || !port || gateway === null) return [];
+    const up = this.isUp(port);
+    return [{ kind: "sdwan", destination: 0, prefixLength: 0, nextHop: gateway, port, active: up, reason: up ? null : "interface-down", metric: member.priority }];
+  }
+
+  /** Sondes SD-WAN : un écho ICMP par membre, émis par son interface vers la cible (ou sa passerelle), sans la table de routage. */
+  private onSdwanProbe(deviceId: string): void {
+    const device = this.device(deviceId);
+    const config = device.firewall?.sdwan;
+    const state = this.sdwan.get(deviceId);
+    if (!config || !state) return;
+    for (const member of state.members) {
+      const port = device.portById.get(member.portId);
+      const gateway = parseIpv4(member.gateway);
+      if (!port?.ipv4 || gateway === null) continue;
+      member.sequence += 1;
+      member.pending = { sequence: member.sequence, sentAt: this.clock };
+      const target = config.target ?? member.gateway;
+      const targetValue = parseIpv4(target) ?? gateway;
+      const state = this.state(device.id);
+      const identification = state.nextIdentification;
+      state.nextIdentification = (state.nextIdentification + 1) & 0xffff;
+      const exchange = `sdwan-${deviceId}-${member.portId}#${String(member.sequence)}`;
+      const packet: Ipv4Packet = {
+        kind: "ipv4",
+        source: port.ipv4.address,
+        destination: target,
+        ttl: this.initialTtl(device),
+        identification,
+        payload: { kind: "icmp", type: "echo-request", identifier: member.identifier, sequence: member.sequence, dataLength: PING_DEFAULTS.dataLength },
+      };
+      // Sonde forcée sur l'interface du membre : cible directe si elle est sur son réseau, sinon via sa passerelle.
+      // Interface coupée : rien ne part, la sonde sera comptée perdue à l'expiration.
+      if (this.isUp(port)) {
+        this.emit("sdwan.probe-sent", { interface: member.portId, target, sequence: member.sequence }, { device, port, exchange, pdu: packet });
+        const direct = networkAddress(targetValue, port.ipv4.prefixLength) === port.ipv4.network;
+        this.resolveAndSend(device, port, direct ? targetValue : gateway, packet, { kind: "local" }, exchange);
+      }
+      this.schedule(this.clock + fromSeconds(config.intervalSeconds), { type: "sdwan-timeout", deviceId, portId: member.portId, sequence: member.sequence }, true);
+    }
+    this.schedule(this.clock + fromSeconds(config.intervalSeconds), { type: "sdwan-probe", deviceId }, true);
+  }
+
+  /** Réponse à une sonde : réussite comptée ; vrai si l'écho appartient bien à une sonde en attente. */
+  private sdwanReply(device: RuntimeDevice, packet: Ipv4Packet, identifier: number, sequence: number, exchange: string | null): boolean {
+    const state = this.sdwan.get(device.id);
+    const config = device.firewall?.sdwan;
+    const member = state?.members.find((item) => item.identifier === identifier);
+    if (!state || !config || !member) return false;
+    if (member.pending?.sequence !== sequence) return true;
+    member.lastRtt = this.clock - member.pending.sentAt;
+    member.pending = null;
+    member.failures = 0;
+    member.successes += 1;
+    this.emit("sdwan.probe-reply", { interface: member.portId, from: packet.source, rtt: member.lastRtt, successes: member.successes }, { device, exchange, pdu: packet });
+    if (member.state === "down" && member.successes >= config.recoveries) {
+      member.state = "up";
+      this.emit("sdwan.member-up", { interface: member.portId, successes: member.successes }, { device });
+      this.updateSdwanActive(device, state);
+    }
+    this.dirtyDevices.add(device.id);
+    return true;
+  }
+
+  private onSdwanTimeout(deviceId: string, portId: string, sequence: number): void {
+    const state = this.sdwan.get(deviceId);
+    const device = this.device(deviceId);
+    const config = device.firewall?.sdwan;
+    const member = state?.members.find((item) => item.portId === portId);
+    if (!state || !config || member?.pending?.sequence !== sequence) return;
+    member.pending = null;
+    member.successes = 0;
+    member.failures += 1;
+    this.emit("sdwan.probe-lost", { interface: portId, sequence, failures: member.failures }, { device });
+    if (member.state === "up" && member.failures >= config.failures) {
+      member.state = "down";
+      this.emit("sdwan.member-down", { interface: portId, failures: member.failures }, { device });
+      this.updateSdwanActive(device, state);
+    }
+    this.dirtyDevices.add(deviceId);
+  }
+
+  private updateSdwanActive(device: RuntimeDevice, state: SdwanState): void {
+    const next = bestSdwanMember(state);
+    if (next === state.active) return;
+    // Choix NetForge : les sessions traduites vers l'adresse de l'ancien membre ne peuvent plus recevoir
+    // de réponse ; elles sont supprimées pour que le paquet suivant soit réévalué et sorte par le nouveau lien.
+    const previous = state.active === null ? undefined : device.portById.get(state.active)?.ipv4?.address;
+    const firewall = this.firewalls.get(device.id);
+    let flushed = 0;
+    if (previous !== undefined && firewall) {
+      for (const [key, session] of [...firewall.sessions]) {
+        if (session.natSource !== previous) continue;
+        firewall.sessions.delete(key);
+        firewall.replies.delete(tupleKey(session.protocol, session.natDestination, session.natDestinationPort, session.natSource, session.natSourcePort));
+        flushed += 1;
+      }
+    }
+    this.emit("sdwan.switch", { from: state.active, to: next, flushed }, { device });
+    state.active = next;
+    this.dirtyDevices.add(device.id);
   }
 
   /** Routes RIP apprises et utilisables (métrique inférieure à 16) ; un réseau local reste une route connectée. */
@@ -2258,6 +2421,7 @@ export class Simulation {
       : undefined;
     // 4. Paquet destiné au pare-feu lui-même : seul le ping autorisé sur l'interface de réception lui est remis.
     if (!vip && this.ownsAddress(device, destinationValue)) {
+      if (payload.kind === "icmp" && payload.type === "echo-reply" && this.sdwanReply(device, packet, payload.identifier, payload.sequence, exchange)) return;
       if (payload.kind === "icmp" && payload.type === "echo-request" && firewall.adminPing.has(port.portId)) {
         this.emit("ip.local", { destination: packet.destination }, where);
         this.deliverLocal(device, packet, exchange, port);
@@ -2521,6 +2685,16 @@ export class Simulation {
         })),
       log: [...(state?.log ?? [])],
       wallClock: this.firewallMinute(firewall),
+      sdwan: (() => {
+        const sdwan = this.sdwan.get(device.id);
+        return sdwan
+          ? {
+              active: sdwan.active,
+              target: firewall.sdwan?.target ?? null,
+              members: sdwan.members.map((member) => ({ interface: member.portId, gateway: member.gateway, priority: member.priority, state: member.state, failures: member.failures, successes: member.successes, lastRtt: member.lastRtt })),
+            }
+          : null;
+      })(),
     };
   }
 
@@ -5875,6 +6049,12 @@ function pingView(session: PingSession): PingView {
       }),
     ),
   };
+}
+
+/** Membre SD-WAN préféré parmi ceux en service : plus petite priorité, puis ordre de configuration. */
+function bestSdwanMember(state: SdwanState): string | null {
+  const up = state.members.filter((member) => member.state === "up");
+  return up.reduce<SdwanMemberState | null>((best, member) => (best === null || member.priority < best.priority ? member : best), null)?.portId ?? null;
 }
 
 function connectionView(connection: AppConnection): ConnectionView {

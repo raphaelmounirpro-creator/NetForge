@@ -23,7 +23,11 @@ export const DEFAULT_FIREWALL_CLOCK = { day: "mon", minutes: 9 * 60 } as const;
 /** Mot réservé d'une politique : NAT source vers l'adresse de l'interface de sortie. */
 export const NAT_INTERFACE = "interface";
 
+/** SD-WAN (v21) : sondes toutes les 2 s, membre perdu après 3 échecs, rétabli après 2 réussites. */
+export const SDWAN_DEFAULTS = { intervalSeconds: 2, failures: 3, recoveries: 2 } as const;
+
 export const FIREWALL_LIMITS = {
+  sdwanMembers: 4,
   profiles: 16,
   pools: 16,
   virtualIps: 32,
@@ -53,9 +57,10 @@ export type FirewallPool = FirewallConfig["pools"][number];
 export type FirewallVirtualIp = FirewallConfig["virtualIps"][number];
 export type FirewallSchedule = FirewallConfig["schedules"][number];
 export type FirewallProfile = FirewallConfig["profiles"][number];
+export type FirewallSdwan = NonNullable<FirewallConfig["sdwan"]>;
 
 export function emptyFirewall(): FirewallConfig {
-  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK }, profiles: [] };
+  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK }, profiles: [], sdwan: null };
 }
 
 export function isWeekDay(value: string): value is WeekDay {

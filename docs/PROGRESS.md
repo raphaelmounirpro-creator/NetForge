@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 10 — NG Firewall
 
-**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires) et 4 (profils de sécurité simulés) terminées et vérifiées le 2026-11-14.
+**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires), 4 (profils de sécurité simulés) et 5a (SD-WAN) terminées et vérifiées le 2026-11-14. Tranche 5 découpée : 5a SD-WAN, 5b VPN IPsec pédagogique.
 
 ### Périmètre retenu
 
@@ -50,8 +50,31 @@ La ligne « phase 10 » de la feuille de route (FW-01 à FW-04 ; spécification 
 | Pare-feu | Règle masquée signalée avec la règle qui la masque ; console et formulaires équivalents | atteint : `project/firewall.test.ts` (règles masquées calculées à la main, console et formulaires identiques, configuration rejouable), `firewall.spec.ts` (avertissement affiché, politique créée au formulaire et à la console) |
 | NAT | Source traduite et retour détraduit ; serveur de la DMZ publié joignable depuis le WAN par l'adresse publique ; ordre NAT destination → routage → politique → NAT source testé ; politique hors horaire non appliquée | atteint : `engine/firewall-nat.test.ts` (NAT par l'interface et par plage avec ARP mandataire, absence de retour sans NAT, erreur ICMP détraduite, échos traduits, redirection de port avec politique sur la destination traduite, adresse entière publiée, horaires : samedi, fin de plage, tour de la semaine), `project/firewall-nat.test.ts` (console et formulaires équivalents, migration v18 → v19), `nat.spec.ts` (sortie traduite, publication, sessions traduites, horloge réglée et refus expliqué) |
 | Profils | Catégorie, application, signature et fichier de test bloqués, chacun expliqué par des métadonnées documentées ; aucune cryptographie revendiquée | atteint : `engine/firewall-security.test.ts` (chaque blocage en HTTP, comportement HTTPS sans et avec inspection TLS), `project/security.test.ts` (métadonnées, profils, console, migration), `i18n/simulation.test.ts` (textes sur traces réelles), `security.spec.ts` ; table et sources dans [protocols/pare-feu.md](protocols/pare-feu.md) |
-| VPN, SD-WAN | Trafic entre sites par le tunnel ; tunnel coupé observable ; sonde dégradée → bascule SD-WAN observable | à faire |
+| SD-WAN | Sonde dégradée → bascule SD-WAN observable | atteint : `engine/firewall-sdwan.test.ts` (pertes datées, mise hors service au seuil, bascule et NAT par le nouveau lien, retour au rétablissement, câble coupé, plus aucun membre, sondes vers la passerelle, déterminisme), `project/sdwan.test.ts` (membres, sondes, console équivalente et rejouable, migration v20 → v21), `i18n/simulation.test.ts` (textes sur traces réelles), `sdwan.spec.ts` (bascule observée dans Edge) |
+| VPN | Trafic entre sites par le tunnel ; tunnel coupé observable | à faire |
 | HA | Bascule actif/passif observable, sessions conservées ; pare-feux logiques isolés | à faire |
+
+### Vérifications de la tranche SD-WAN (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche profils commitée (`2b28172`).
+- Pas de norme pour les sondes SD-WAN : comportement NetForge documenté ([protocols/pare-feu.md](protocols/pare-feu.md), D-070) ; seul l'écho ICMP (RFC 792) est repris.
+- Préférence des routes statiques passée de 1 à 2 (la route SD-WAN prend 1) : les 283 tests du moteur antérieurs passent sans modification.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **714 tests** : format 250, moteur 288, interface 121, contrats 2, API 53 sur PostgreSQL réel ;
+  - bundle principal 1 545 kB (442 kB gzip), Worker 367 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **54 parcours** réussis au premier passage, dont les 2 de `sdwan.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15).
+- Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : section SD-WAN de l'onglet Pare-feu (membres, sondes), panneau d'exécution après la bascule (membre hors service marqué ✕ et en rouge, pertes, dernier aller-retour).
+- Défauts trouvés et corrigés en route :
+  - gabarit de bascule au français fautif (« de le lien »), repéré par le test des textes : réécrit (« du lien … au lien … ») avec une variante pour le premier lien rétabli ;
+  - première série de sondes planifiée en tâche de fond : « Terminer les échanges » restait grisé au démarrage ; elle est désormais un échange, comme le démarrage OSPF.
+- Format **v21**, moteur **0.19.0**, correcteur **v15**, exercices **v5**.
+- Limites connues : voir [protocols/pare-feu.md](protocols/pare-feu.md) et D-070.
+  - Choix du lien par priorité et disponibilité seulement (pas de seuils de latence ou de gigue, pas de répartition de charge).
+  - Coupure de l'interface constatée par les sondes seulement.
+  - Pas de critère d'exercice SD-WAN.
 
 ### Vérifications de la tranche profils de sécurité (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

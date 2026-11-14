@@ -200,6 +200,12 @@ export const TRACE_CODES = [
   "web.request-received",
   "web.response-received",
   "app.reset",
+  "sdwan.probe-sent",
+  "sdwan.probe-reply",
+  "sdwan.probe-lost",
+  "sdwan.member-down",
+  "sdwan.member-up",
+  "sdwan.switch",
   // Limites
   "sim.interrupted",
 ] as const;

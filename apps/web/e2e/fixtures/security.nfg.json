@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 20,
+  "schemaVersion": 21,
   "models": {
     "catalog": 4
   },
@@ -239,7 +239,8 @@
             "antivirus": true,
             "tlsInspection": false
           }
-        ]
+        ],
+        "sdwan": null
       }
     },
     "r1": {

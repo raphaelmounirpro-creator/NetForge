@@ -19,7 +19,7 @@ Le moteur simule Ethernet, ARP, IPv4 et ICMP (phase 2), VLAN, STP, DHCP et DNS (
 | [VRRP version 3 (IPv4)](vrrp.md) | Pédagogique simplifié — un groupe par interface, Accept_Mode faux |
 | [ICMP et ping](icmp-ping.md) | Pédagogique simplifié (sous-ensemble) |
 | [Applications de test : connexions TCP et UDP](applications.md) | Pédagogique simplifié — ouverture et fermeture TCP, demande et réponse UDP, sans contenu applicatif |
-| [Pare-feu NG-100 : zones, politiques, suivi de connexions, NAT et horaires](pare-feu.md) | Pédagogique simplifié — politiques ordonnées, sessions aux durées de netfilter, NAT source et de destination, horaires |
+| [Pare-feu NG-100 : zones, politiques, suivi de connexions, NAT, horaires, profils et SD-WAN](pare-feu.md) | Pédagogique simplifié — politiques ordonnées, sessions aux durées de netfilter, NAT source et de destination, horaires, profils simulés, SD-WAN à sondes ICMP |
 | [Réseau optique FTTH : bilan, mesures et pannes](ftth-bilan-optique.md) | Pédagogique simplifié — calcul statique |
 | [PON : GPON et XGS-PON, enregistrement des ONT, services et débits](pon.md) | Pédagogique simplifié — activation déduite, sans messages PLOAM ; partage max-min |
 | [Réflectomètre (OTDR)](otdr.md) | Pédagogique simplifié — trace calculée, une branche, sans bruit ni zone morte |

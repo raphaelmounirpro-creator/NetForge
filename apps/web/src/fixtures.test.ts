@@ -1,4 +1,4 @@
-import { appsScenario, bgpScenario, dhcpScenario, firewallScenario, natScenario, securityScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario } from "@netforge/engine";
+import { appsScenario, bgpScenario, dhcpScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario } from "@netforge/engine";
 import { parseNfgText, serializeNfg, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 
@@ -26,6 +26,7 @@ const expected: Record<string, NfgDocument> = {
   "firewall.nfg.json": firewallScenario(),
   "nat.nfg.json": natScenario(),
   "security.nfg.json": securityScenario(),
+  "sdwan.nfg.json": sdwanScenario(),
 };
 
 describe("projets de référence des parcours navigateur", () => {

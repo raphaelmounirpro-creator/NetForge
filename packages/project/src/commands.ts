@@ -3,6 +3,7 @@ import { APPLICATIONS, WEB_CATEGORIES } from "./security.js";
 import {
   emptyFirewall,
   FIREWALL_LIMITS,
+  SDWAN_DEFAULTS,
   MINUTES_PER_DAY,
   NAT_INTERFACE,
   isWeekDay,
@@ -1022,6 +1023,45 @@ export function setFirewallProfile(doc: NfgDocument, params: { deviceId: string;
     tlsInspection: value.tlsInspection,
   };
   return withFirewall(doc, context, { ...firewall, profiles: upsertNamed(firewall.profiles, profile) });
+}
+
+/**
+ * Membre SD-WAN (v21) : interface, passerelle et priorité (la plus petite
+ * préférée) ; null le retire. Le premier membre crée le SD-WAN avec les
+ * sondes par défaut ; le retrait du dernier le supprime.
+ */
+export function setSdwanMember(doc: NfgDocument, params: { deviceId: string; portId: string; value: { gateway: string; priority: number } | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { device, firewall } = context;
+  if (!findPort(device.model, params.portId)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
+  const members = firewall.sdwan?.members ?? [];
+  if (params.value === null) {
+    if (!members.some((item) => item.interface === params.portId)) return fail(error("sdwan.not-member", { portId: params.portId }));
+    const rest = members.filter((item) => item.interface !== params.portId);
+    return withFirewall(doc, context, { ...firewall, sdwan: rest.length === 0 || !firewall.sdwan ? null : { ...firewall.sdwan, members: rest } });
+  }
+  const { gateway, priority } = params.value;
+  if (!isIpv4Address(gateway)) return fail(error("ipv4.invalid-address", { value: gateway }));
+  if (!Number.isInteger(priority) || priority < 1 || priority > 100) return fail(error("sdwan.invalid-member", { portId: params.portId }));
+  const exists = members.some((item) => item.interface === params.portId);
+  if (!exists && members.length >= FIREWALL_LIMITS.sdwanMembers) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.sdwanMembers }));
+  const member = { interface: params.portId, gateway, priority };
+  const next = exists ? members.map((item) => (item.interface === params.portId ? member : item)) : [...members, member];
+  const base = firewall.sdwan ?? { members: [], target: null, ...SDWAN_DEFAULTS };
+  return withFirewall(doc, context, { ...firewall, sdwan: { ...base, members: next } });
+}
+
+/** Sondes SD-WAN (v21) : cible (null : passerelle de chaque membre), intervalle, seuils d'échecs et de réussites. */
+export function setSdwanProbe(doc: NfgDocument, params: { deviceId: string; target: string | null; intervalSeconds: number; failures: number; recoveries: number }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { firewall } = context;
+  if (!firewall.sdwan) return fail(error("sdwan.not-member", { portId: "" }));
+  if (params.target !== null && !isIpv4Address(params.target)) return fail(error("ipv4.invalid-address", { value: params.target }));
+  const valid = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max;
+  if (!valid(params.intervalSeconds, 60) || !valid(params.failures, 10) || !valid(params.recoveries, 10)) return fail(error("sdwan.invalid-probe", {}));
+  return withFirewall(doc, context, { ...firewall, sdwan: { ...firewall.sdwan, target: params.target, intervalSeconds: params.intervalSeconds, failures: params.failures, recoveries: params.recoveries } });
 }
 
 /** Horloge simulée (v19) : jour et heure du pare-feu au démarrage de la simulation. */

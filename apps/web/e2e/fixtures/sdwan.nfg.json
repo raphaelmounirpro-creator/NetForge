@@ -1,0 +1,474 @@
+{
+  "format": "netforge-project",
+  "schemaVersion": 21,
+  "models": {
+    "catalog": 4
+  },
+  "metadata": {
+    "id": "sdwan",
+    "name": "Pare-feu : SD-WAN à deux liens",
+    "description": "",
+    "createdAt": "2026-11-11T08:00:00.000Z",
+    "updatedAt": "2026-11-11T08:00:00.000Z"
+  },
+  "topology": {
+    "devices": [
+      {
+        "id": "pc1",
+        "model": "PC",
+        "name": "PC1",
+        "location": null
+      },
+      {
+        "id": "fw1",
+        "model": "NG-100",
+        "name": "FW1",
+        "location": null
+      },
+      {
+        "id": "r1",
+        "model": "R-200",
+        "name": "R1",
+        "location": null
+      },
+      {
+        "id": "r2",
+        "model": "R-200",
+        "name": "R2",
+        "location": null
+      },
+      {
+        "id": "r3",
+        "model": "R-200",
+        "name": "R3",
+        "location": null
+      },
+      {
+        "id": "ext",
+        "model": "PC",
+        "name": "EXT",
+        "location": null
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "endpoints": [
+          {
+            "deviceId": "pc1",
+            "portId": "eth0"
+          },
+          {
+            "deviceId": "fw1",
+            "portId": "ge0"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l2",
+        "endpoints": [
+          {
+            "deviceId": "fw1",
+            "portId": "ge2"
+          },
+          {
+            "deviceId": "r1",
+            "portId": "ge0"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l3",
+        "endpoints": [
+          {
+            "deviceId": "fw1",
+            "portId": "ge3"
+          },
+          {
+            "deviceId": "r2",
+            "portId": "ge0"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l4",
+        "endpoints": [
+          {
+            "deviceId": "r1",
+            "portId": "ge1"
+          },
+          {
+            "deviceId": "r3",
+            "portId": "ge0"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l5",
+        "endpoints": [
+          {
+            "deviceId": "r2",
+            "portId": "ge1"
+          },
+          {
+            "deviceId": "r3",
+            "portId": "ge1"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l6",
+        "endpoints": [
+          {
+            "deviceId": "r3",
+            "portId": "ge2"
+          },
+          {
+            "deviceId": "ext",
+            "portId": "eth0"
+          }
+        ],
+        "fiber": null
+      }
+    ]
+  },
+  "configurations": {
+    "pc1": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.168.1.10",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": "192.168.1.1",
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "fw1": {
+      "interfaces": {
+        "ge0": {
+          "ipv4": {
+            "address": "192.168.1.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        },
+        "ge2": {
+          "ipv4": {
+            "address": "203.0.113.2",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        },
+        "ge3": {
+          "ipv4": {
+            "address": "192.0.2.2",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": {
+        "zones": {
+          "ge0": "lan",
+          "ge2": "wan",
+          "ge3": "wan"
+        },
+        "adminPing": [],
+        "addresses": [
+          {
+            "name": "LAN_NET",
+            "address": "192.168.1.0",
+            "prefixLength": 24
+          }
+        ],
+        "addressGroups": [],
+        "services": [],
+        "serviceGroups": [],
+        "policies": [
+          {
+            "id": 10,
+            "name": "",
+            "enabled": true,
+            "sources": [
+              "LAN_NET"
+            ],
+            "destinations": [
+              "all"
+            ],
+            "services": [
+              "ALL"
+            ],
+            "action": "accept",
+            "log": true,
+            "sourceNat": "interface",
+            "schedule": null,
+            "profile": null,
+            "from": [
+              "lan"
+            ],
+            "to": [
+              "wan"
+            ]
+          }
+        ],
+        "pools": [],
+        "virtualIps": [],
+        "schedules": [],
+        "clock": {
+          "day": "mon",
+          "minutes": 540
+        },
+        "profiles": [],
+        "sdwan": {
+          "members": [
+            {
+              "interface": "ge2",
+              "gateway": "203.0.113.1",
+              "priority": 1
+            },
+            {
+              "interface": "ge3",
+              "gateway": "192.0.2.1",
+              "priority": 2
+            }
+          ],
+          "target": "198.51.100.10",
+          "intervalSeconds": 2,
+          "failures": 3,
+          "recoveries": 2
+        }
+      }
+    },
+    "r1": {
+      "interfaces": {
+        "ge0": {
+          "ipv4": {
+            "address": "203.0.113.1",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        },
+        "ge1": {
+          "ipv4": {
+            "address": "10.0.13.1",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [
+        {
+          "destination": "0.0.0.0",
+          "prefixLength": 0,
+          "nextHop": "10.0.13.2"
+        }
+      ],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "r2": {
+      "interfaces": {
+        "ge0": {
+          "ipv4": {
+            "address": "192.0.2.1",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        },
+        "ge1": {
+          "ipv4": {
+            "address": "10.0.23.1",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [
+        {
+          "destination": "0.0.0.0",
+          "prefixLength": 0,
+          "nextHop": "10.0.23.2"
+        }
+      ],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "r3": {
+      "interfaces": {
+        "ge0": {
+          "ipv4": {
+            "address": "10.0.13.2",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        },
+        "ge1": {
+          "ipv4": {
+            "address": "10.0.23.2",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        },
+        "ge2": {
+          "ipv4": {
+            "address": "198.51.100.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [
+        {
+          "destination": "203.0.113.0",
+          "prefixLength": 30,
+          "nextHop": "10.0.13.1"
+        },
+        {
+          "destination": "192.0.2.0",
+          "prefixLength": 30,
+          "nextHop": "10.0.23.1"
+        }
+      ],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "ext": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "198.51.100.10",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": "198.51.100.1",
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [
+        {
+          "protocol": "tcp",
+          "port": 80
+        }
+      ],
+      "firewall": null
+    }
+  },
+  "faults": [],
+  "layout": {
+    "devices": {
+      "pc1": {
+        "x": 80,
+        "y": 220
+      },
+      "fw1": {
+        "x": 300,
+        "y": 220
+      },
+      "r1": {
+        "x": 520,
+        "y": 120
+      },
+      "r2": {
+        "x": 520,
+        "y": 320
+      },
+      "r3": {
+        "x": 740,
+        "y": 220
+      },
+      "ext": {
+        "x": 960,
+        "y": 220
+      }
+    },
+    "annotations": []
+  }
+}

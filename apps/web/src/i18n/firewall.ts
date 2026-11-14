@@ -1,7 +1,7 @@
 import type { FirewallLogView, FirewallSessionView, FirewallView } from "@netforge/engine";
 import { formatClockTime, type FirewallConfig, type FirewallProfile, type FirewallSchedule, type FirewallVirtualIp } from "@netforge/project";
 import { fill, messages } from "./index";
-import { formatSimTime } from "./simulation";
+import { formatDuration, formatSimTime } from "./simulation";
 
 /** Textes de l'état d'exécution du pare-feu, partagés par le panneau et la console. */
 const t = messages.firewall;
@@ -61,6 +61,31 @@ export function profileText(item: FirewallProfile): string {
 
 export function firewallClockText(clock: { readonly day: keyof typeof t.days; readonly minutes: number }): string {
   return fill(r.wallClock, { day: t.days[clock.day], time: `${String(Math.floor(clock.minutes / 60)).padStart(2, "0")}:${String(clock.minutes % 60).padStart(2, "0")}` });
+}
+
+/** État SD-WAN : membre actif, cible des sondes, puis chaque membre (configuration et état). */
+export function sdwanLines(view: FirewallView): Array<{ label: string; detail: string; up: boolean }> | null {
+  const sdwan = view.sdwan;
+  if (!sdwan) return null;
+  return sdwan.members.map((member) => ({
+    label: fill(r.sdwanMember, { interface: member.interface, gateway: member.gateway, priority: member.priority }),
+    detail: fill(r.sdwanMemberState, {
+      state: r.sdwanStates[member.state],
+      failures: member.failures,
+      successes: member.successes,
+      rtt: member.lastRtt === null ? "" : fill(r.sdwanRtt, { rtt: formatDuration(member.lastRtt) }),
+    }),
+    up: member.state === "up",
+  }));
+}
+
+export function sdwanSummary(view: FirewallView): string[] {
+  const sdwan = view.sdwan;
+  if (!sdwan) return [r.sdwanNone];
+  return [
+    sdwan.active === null ? r.sdwanNoActive : fill(r.sdwanActive, { interface: sdwan.active }),
+    sdwan.target === null ? r.sdwanTargetGateway : fill(r.sdwanTarget, { target: sdwan.target }),
+  ];
 }
 
 /** Politiques dans l'ordre avec leurs compteurs, puis le refus implicite. */

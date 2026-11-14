@@ -24,6 +24,8 @@ import {
   setFirewallSchedule,
   setFirewallClock,
   setFirewallProfile,
+  setSdwanMember,
+  setSdwanProbe,
   type Application,
   type WebCategory,
   type WeekDay,
@@ -207,6 +209,38 @@ export function securityScenario(options: { tlsInspection?: boolean } = {}): Nfg
     .policy("fw1", 20, { from: ["lan"], to: ["wan"], sources: ["LAN_NET"], services: ["HTTP", "HTTPS"], sourceNat: "interface", profile: "STRICT", log: true });
   for (const site of sites) builder.dnsRecord("r1", site, "198.51.100.10");
   return builder.build();
+}
+
+/**
+ * SD-WAN (v21) : FW1 a deux liens WAN, ge2 (203.0.113.2/30 → R1, priorité 1)
+ * et ge3 (192.0.2.2/30 → R2, priorité 2), tous deux en zone WAN, sans route
+ * statique par défaut. R1 et R2 rejoignent R3, qui dessert EXT
+ * (198.51.100.10, TCP 80) et renvoie chaque réseau WAN vers son routeur.
+ * Sondes vers EXT toutes les 2 s, 3 pertes pour la panne, 2 réponses pour
+ * le rétablissement. Politique 10 : LAN → WAN, tout, NAT sur l'interface,
+ * journalisée. Option : sondes vers la passerelle de chaque membre.
+ */
+export function sdwanScenario(options: { probeGateway?: boolean } = {}): NfgDocument {
+  return new ScenarioBuilder("sdwan", "Pare-feu : SD-WAN à deux liens")
+    .device("pc1", "PC", 80, 220).device("fw1", "NG-100", 300, 220)
+    .device("r1", "R-200", 520, 120).device("r2", "R-200", 520, 320)
+    .device("r3", "R-200", 740, 220).device("ext", "PC", 960, 220)
+    .link("pc1", "eth0", "fw1", "ge0").link("fw1", "ge2", "r1", "ge0").link("fw1", "ge3", "r2", "ge0")
+    .link("r1", "ge1", "r3", "ge0").link("r2", "ge1", "r3", "ge1").link("r3", "ge2", "ext", "eth0")
+    .ip("pc1", "eth0", "192.168.1.10/24").gateway("pc1", "192.168.1.1")
+    .ip("fw1", "ge0", "192.168.1.1/24").ip("fw1", "ge2", "203.0.113.2/30").ip("fw1", "ge3", "192.0.2.2/30")
+    .ip("r1", "ge0", "203.0.113.1/30").ip("r1", "ge1", "10.0.13.1/30").route("r1", "0.0.0.0/0", "10.0.13.2")
+    .ip("r2", "ge0", "192.0.2.1/30").ip("r2", "ge1", "10.0.23.1/30").route("r2", "0.0.0.0/0", "10.0.23.2")
+    .ip("r3", "ge0", "10.0.13.2/30").ip("r3", "ge1", "10.0.23.2/30").ip("r3", "ge2", "198.51.100.1/24")
+    .route("r3", "203.0.113.0/30", "10.0.13.1").route("r3", "192.0.2.0/30", "10.0.23.1")
+    .ip("ext", "eth0", "198.51.100.10/24").gateway("ext", "198.51.100.1").listen("ext", "tcp", 80)
+    .zone("fw1", "ge0", "lan").zone("fw1", "ge2", "wan").zone("fw1", "ge3", "wan")
+    .fwAddress("fw1", "LAN_NET", "192.168.1.0/24")
+    .policy("fw1", 10, { from: ["lan"], to: ["wan"], sources: ["LAN_NET"], sourceNat: "interface", log: true })
+    .sdwanMember("fw1", "ge2", "203.0.113.1", 1)
+    .sdwanMember("fw1", "ge3", "192.0.2.1", 2)
+    .sdwanProbe("fw1", options.probeGateway === true ? null : "198.51.100.10", 2, 3, 2)
+    .build();
 }
 
 /**
@@ -605,6 +639,16 @@ export class ScenarioBuilder {
   fwProfile(deviceId: string, name: string, categories: readonly WebCategory[], applications: readonly Application[], options: { ips?: boolean; antivirus?: boolean; tlsInspection?: boolean } = {}): this {
     const value = { categories: [...categories], applications: [...applications], ips: options.ips ?? false, antivirus: options.antivirus ?? false, tlsInspection: options.tlsInspection ?? false };
     this.doc = ok(setFirewallProfile(this.doc, { deviceId, name, value }));
+    return this;
+  }
+
+  sdwanMember(deviceId: string, portId: string, gateway: string, priority: number): this {
+    this.doc = ok(setSdwanMember(this.doc, { deviceId, portId, value: { gateway, priority } }));
+    return this;
+  }
+
+  sdwanProbe(deviceId: string, target: string | null, intervalSeconds: number, failures: number, recoveries: number): this {
+    this.doc = ok(setSdwanProbe(this.doc, { deviceId, target, intervalSeconds, failures, recoveries }));
     return this;
   }
 

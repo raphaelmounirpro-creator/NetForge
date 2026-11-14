@@ -5,6 +5,7 @@ import {
   firewallScenario,
   natScenario,
   securityScenario,
+  sdwanScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -886,5 +887,52 @@ describe("profils de sécurité : textes", () => {
       "Bloquée par FW1 (antivirus : eicar.com) : page de blocage reçue.",
       "Réponse 200 de 198.51.100.10 : x (1088 octets annoncés).",
     ]);
+  });
+});
+
+describe("SD-WAN : textes", () => {
+  const second = 1_000_000_000;
+  function sdwanRun(cuts: readonly string[]) {
+    const created = createSimulation(sdwanScenario());
+    if (!created.ok) throw new Error("document refusé");
+    const sim = created.simulation;
+    const trace: TraceEntry[] = [...sim.run({ until: second, maxEvents: 200_000 }).trace];
+    for (const linkId of cuts) sim.enqueue({ type: "set-link", linkId, up: false });
+    trace.push(...sim.run({ until: 9 * second, maxEvents: 200_000 }).trace);
+    sim.enqueue({ type: "ping", deviceId: "pc1", destination: "198.51.100.10", count: 1 });
+    trace.push(...sim.run({ until: 12 * second, maxEvents: 200_000 }).trace);
+    for (const linkId of cuts) sim.enqueue({ type: "set-link", linkId, up: true });
+    trace.push(...sim.run({ until: 20 * second, maxEvents: 200_000 }).trace);
+    return { trace, snapshot: sim.snapshot() };
+  }
+  const runs = [sdwanRun(["l4"]), sdwanRun(["l2", "l3"])];
+
+  it("explique sondes, pannes, rétablissements et bascules aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const { trace, snapshot } of runs) {
+      const names = buildNameIndex(snapshot.devices);
+      for (const entry of trace) {
+        if (!entry.code.startsWith("sdwan.")) continue;
+        seen.add(entry.code === "sdwan.switch" && entry.params["to"] === null ? "sdwan.switch/none" : entry.code === "sdwan.switch" && entry.params["from"] === null ? "sdwan.switch/restored" : entry.code);
+        for (const level of ["beginner", "technical"] as const) {
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+        }
+      }
+    }
+    for (const code of ["sdwan.probe-sent", "sdwan.probe-reply", "sdwan.probe-lost", "sdwan.member-down", "sdwan.member-up", "sdwan.switch", "sdwan.switch/none", "sdwan.switch/restored"]) expect(seen, code).toContain(code);
+    expect(traceCategory("sdwan.switch")).toBe("firewall");
+  });
+
+  it("formule la panne d'un lien et la bascule", () => {
+    const { trace, snapshot } = runs[0] ?? { trace: [], snapshot: undefined };
+    if (!snapshot) throw new Error("scénario attendu");
+    const names = buildNameIndex(snapshot.devices);
+    const text = (code: string, index = 0) => {
+      const entry = trace.filter((item) => item.code === code)[index];
+      return entry ? formatTrace(entry, names) : "";
+    };
+    expect(text("sdwan.member-down")).toBe("FW1 déclare le lien ge2 hors service après 3 sondes perdues de suite.");
+    expect(text("sdwan.switch")).toBe("FW1 fait passer le trafic sortant du lien ge2 au lien ge3.");
+    expect(text("sdwan.switch", 1)).toBe("FW1 fait passer le trafic sortant du lien ge3 au lien ge2 ; sessions supprimées : 1.");
   });
 });

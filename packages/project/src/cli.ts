@@ -1,6 +1,6 @@
 import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
 import type { Application, WebCategory } from "./security.js";
-import { DEFAULT_FIREWALL_CLOCK, FIREWALL_LIMITS, formatClockTime, isFirewallZone, isWeekDay, parseClockTime, parsePortRange } from "./firewall.js";
+import { DEFAULT_FIREWALL_CLOCK, SDWAN_DEFAULTS, FIREWALL_LIMITS, formatClockTime, isFirewallZone, isWeekDay, parseClockTime, parsePortRange } from "./firewall.js";
 import { getModel, type DeviceKind } from "./catalog.js";
 import {
   addStaticRoute,
@@ -26,6 +26,8 @@ import {
   setFirewallSchedule,
   setFirewallClock,
   setFirewallProfile,
+  setSdwanMember,
+  setSdwanProbe,
   deleteFirewallPolicy,
   moveFirewallPolicy,
   setInterfaceDhcp,
@@ -119,6 +121,7 @@ export type CliRequest =
   | { readonly kind: "show-firewall-sessions" }
   | { readonly kind: "show-firewall-log" }
   | { readonly kind: "show-firewall-objects" }
+  | { readonly kind: "show-sdwan" }
   | { readonly kind: "clear-table"; readonly table: "arp" | "mac" }
   | { readonly kind: "help"; readonly entries: readonly CliHelpEntry[] }
   | { readonly kind: "clear-screen" };
@@ -1555,6 +1558,58 @@ const COMMANDS: readonly CommandSpec[] = [
     },
   },
   {
+    id: "sdwan-member",
+    words: ["sdwan", "member"],
+    syntax: "<port> <passerelle> [priority <1-100>] | <port> delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["port", "passerelle"],
+    maxArgs: 4,
+    run: ({ device, mode, args }) => {
+      const [portText = "", second = "", keyword, priorityText] = args;
+      const portId = portText.toLowerCase();
+      if (second.toLowerCase() === "delete" && args.length === 2) return ok(mode, { edit: (doc) => setSdwanMember(doc, { deviceId: device.id, portId, value: null }) });
+      if (keyword !== undefined && keyword.toLowerCase() !== "priority") return fail(mode, "cli.unexpected-argument", { word: keyword });
+      if (keyword !== undefined && priorityText === undefined) return fail(mode, "cli.missing-argument", { argument: "priority" });
+      const priority = priorityText === undefined ? 10 : Number(priorityText);
+      return ok(mode, { edit: (doc) => setSdwanMember(doc, { deviceId: device.id, portId, value: { gateway: second, priority } }) });
+    },
+  },
+  {
+    id: "sdwan-probe",
+    words: ["sdwan", "probe"],
+    syntax: "<cible|gateway> [interval <s>] [failures <n>] [recoveries <n>]",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["cible"],
+    maxArgs: 7,
+    run: ({ device, mode, args }) => {
+      const [targetText = "", ...rest] = args;
+      const values: Record<string, number> = { interval: SDWAN_DEFAULTS.intervalSeconds, failures: SDWAN_DEFAULTS.failures, recoveries: SDWAN_DEFAULTS.recoveries };
+      for (let index = 0; index < rest.length; index += 2) {
+        const word = (rest[index] ?? "").toLowerCase();
+        const value = rest[index + 1];
+        if (!(word in values)) return fail(mode, "cli.unexpected-argument", { word: rest[index] ?? "" });
+        if (value === undefined) return fail(mode, "cli.missing-argument", { argument: word });
+        values[word] = /^\d{1,2}$/.test(value) ? Number(value) : Number.NaN;
+      }
+      const target = targetText.toLowerCase() === "gateway" ? null : targetText;
+      return ok(mode, {
+        edit: (doc) => setSdwanProbe(doc, { deviceId: device.id, target, intervalSeconds: values["interval"] ?? Number.NaN, failures: values["failures"] ?? Number.NaN, recoveries: values["recoveries"] ?? Number.NaN }),
+      });
+    },
+  },
+  {
+    id: "show-sdwan",
+    words: ["show", "sdwan"],
+    syntax: "",
+    modes: ALL_MODES,
+    devices: ["firewall"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-sdwan" } }),
+  },
+  {
     id: "clock",
     words: ["clock"],
     syntax: "<jour> <hh:mm>",
@@ -1895,6 +1950,11 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
           .filter(Boolean)
           .join(" "),
       );
+    }
+    for (const member of firewall.sdwan?.members ?? []) lines.push(`sdwan member ${member.interface} ${member.gateway} priority ${String(member.priority)}`);
+    const sdwan = firewall.sdwan;
+    if (sdwan && (sdwan.target !== null || sdwan.intervalSeconds !== SDWAN_DEFAULTS.intervalSeconds || sdwan.failures !== SDWAN_DEFAULTS.failures || sdwan.recoveries !== SDWAN_DEFAULTS.recoveries)) {
+      lines.push(`sdwan probe ${sdwan.target ?? "gateway"} interval ${String(sdwan.intervalSeconds)} failures ${String(sdwan.failures)} recoveries ${String(sdwan.recoveries)}`);
     }
     if (firewall.clock.day !== DEFAULT_FIREWALL_CLOCK.day || firewall.clock.minutes !== DEFAULT_FIREWALL_CLOCK.minutes) lines.push(`clock ${firewall.clock.day} ${formatClockTime(firewall.clock.minutes)}`);
     for (const policy of firewall.policies) {

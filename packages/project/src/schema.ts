@@ -28,7 +28,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 20;
+export const CURRENT_SCHEMA_VERSION = 21;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -200,6 +200,23 @@ const firewallSchema = z.strictObject({
       }),
     )
     .max(FIREWALL_LIMITS.profiles),
+  /**
+   * SD-WAN (v21) : membres (interface, passerelle, priorité : la plus petite
+   * préférée) ; sondes ICMP vers la cible (null : la passerelle de chaque
+   * membre) ; seuils d'échecs et de réussites consécutifs. null : pas de SD-WAN.
+   */
+  sdwan: z
+    .strictObject({
+      members: z
+        .array(z.strictObject({ interface: portIdSchema, gateway: ipv4AddressSchema, priority: z.int().min(1).max(100) }))
+        .min(1)
+        .max(FIREWALL_LIMITS.sdwanMembers),
+      target: ipv4AddressSchema.nullable(),
+      intervalSeconds: z.int().min(1).max(60),
+      failures: z.int().min(1).max(10),
+      recoveries: z.int().min(1).max(10),
+    })
+    .nullable(),
 });
 
 const deviceConfigSchema = z.strictObject({

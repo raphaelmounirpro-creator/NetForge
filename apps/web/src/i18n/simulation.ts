@@ -119,6 +119,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "app":
       return "app";
     case "fw":
+    case "sdwan":
       return "firewall";
     case "ip":
       return "ip";
@@ -252,6 +253,8 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
       return params["protocol"] === "udp" ? `${entry.code}.udp` : entry.code;
     case "fw.blocked":
       return params["action"] === "reset" ? "fw.blocked.reset" : entry.code;
+    case "sdwan.switch":
+      return params["to"] === null ? "sdwan.switch.none" : params["from"] === null ? "sdwan.switch.restored" : entry.code;
     case "web.response-received":
       return typeof params["blockedBy"] === "string" ? "web.response-received.blocked" : entry.code;
     case "fw.deny":
@@ -315,6 +318,9 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code === "dns.send-failed" || entry.code === "ping.unresolved" || entry.code === "app.unresolved") values["reasonText"] = dnsStatusText(params["reason"]);
   if (typeof params["protocol"] === "string") values["protocolText"] = params["protocol"].toUpperCase();
   if (entry.code.startsWith("fw.") || entry.code.startsWith("web.")) Object.assign(values, firewallValues(params));
+  if (entry.code === "sdwan.switch") {
+    values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
+  }
   if (entry.code === "app.sent") values["retryText"] = typeof params["attempt"] === "number" && params["attempt"] > 1 ? fill(t.connectRetry, { attempt: params["attempt"] }) : "";
   if (entry.code === "dns.ignored" && typeof params["reason"] === "string" && params["reason"] in t.dnsIgnored) {
     values["reasonText"] = t.dnsIgnored[params["reason"] as keyof typeof t.dnsIgnored];

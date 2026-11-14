@@ -6,6 +6,7 @@ import {
   type AddressSet,
   type FirewallAction,
   type FirewallProfile,
+  type FirewallSdwan,
   type FirewallSchedule,
   type FirewallVirtualIp,
   WEEK_DAYS,
@@ -142,6 +143,7 @@ export interface RuntimeFirewall {
   readonly virtualIps: readonly FirewallVirtualIp[];
   /** Horloge au démarrage : minute de la semaine (lundi 0 h 00 = 0). */
   readonly clockStart: number;
+  readonly sdwan: FirewallSdwan | null;
   /** Dans l'ordre d'évaluation ; une politique aux références introuvables (refusée par la validation) est ignorée. */
   readonly policies: readonly RuntimeFirewallPolicy[];
 }
@@ -286,6 +288,7 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
     })),
     virtualIps: config.virtualIps,
     clockStart: WEEK_DAYS.indexOf(config.clock.day) * MINUTES_PER_DAY + config.clock.minutes,
+    sdwan: config.sdwan,
     policies,
   };
 }

@@ -191,6 +191,11 @@ export const ISSUE_CODES = [
   "firewall.unknown-schedule",
   "firewall.unknown-profile",
   "firewall.invalid-profile",
+  "sdwan.invalid-member",
+  "sdwan.duplicate-member",
+  "sdwan.gateway-not-connected",
+  "sdwan.invalid-probe",
+  "sdwan.not-member",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];

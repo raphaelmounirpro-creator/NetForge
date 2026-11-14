@@ -15,6 +15,8 @@ import {
   setFirewallPool,
   setFirewallSchedule,
   setFirewallVirtualIp,
+  setSdwanMember,
+  setSdwanProbe,
   WEEK_DAYS,
   WEB_CATEGORIES,
   APPLICATIONS,
@@ -455,6 +457,7 @@ export function FirewallTab({ projectId, doc, device, disabled }: { projectId: s
       <PoolSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <VipSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
       <ProfileSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
+      <SdwanSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
       <ScheduleSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <ClockForm key={`${firewall.clock.day}-${String(firewall.clock.minutes)}`} projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
     </div>
@@ -667,6 +670,81 @@ function ProfileSection({ projectId, deviceId, firewall, disabled }: { projectId
       </form>
       <ErrorLine error={error} />
     </section>
+  );
+}
+
+/** SD-WAN : mêmes commandes que « sdwan member » et « sdwan probe » à la console. */
+function SdwanSection({ projectId, device, firewall, disabled }: { projectId: string; device: Device; firewall: FirewallConfig; disabled: boolean }) {
+  const titleId = useId();
+  const ports = getModel(device.model).ports.map((port) => port.id);
+  const [iface, setIface] = useState(ports[0] ?? "");
+  const [gateway, setGateway] = useState("");
+  const [priority, setPriority] = useState("1");
+  const [error, setError] = useState<string | null>(null);
+  const sdwan = firewall.sdwan;
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const value = { gateway: gateway.trim(), priority: Number(priority.trim()) };
+    const message = errorsOf(useLabStore.getState().apply(projectId, (doc) => setSdwanMember(doc, { deviceId: device.id, portId: iface, value })));
+    setError(message);
+    if (message === null) setGateway("");
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 id={titleId} className="text-sm font-semibold text-text">
+        {t.sdwanTitle}
+      </h4>
+      <p className="text-xs text-text-muted">{t.sdwanHint}</p>
+      <NamedList
+        title={t.sdwanMembers}
+        rows={(sdwan?.members ?? []).map((member) => ({ name: member.interface, text: fill(t.sdwanMemberText, { gateway: member.gateway, priority: member.priority }) }))}
+        disabled={disabled}
+        onRemove={(target) => {
+          setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setSdwanMember(doc, { deviceId: device.id, portId: target, value: null }))));
+        }}
+      />
+      <form onSubmit={submit} noValidate aria-label={t.sdwanMembers} className="flex flex-wrap items-end gap-2">
+        <SelectField label={t.sdwanInterface} value={iface} className="w-24" disabled={disabled} options={ports.map((port) => ({ value: port, label: port }))} onChange={(event) => { setIface(event.target.value); }} />
+        <TextField label={t.sdwanGateway} value={gateway} inputMode="decimal" spellCheck={false} className="w-36" disabled={disabled} onChange={(event) => { setGateway(event.target.value); }} />
+        <TextField label={t.sdwanPriority} hint={t.sdwanPriorityHint} value={priority} inputMode="numeric" className="w-36" disabled={disabled} onChange={(event) => { setPriority(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary" disabled={disabled}>
+          {t.saveObject}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+      {sdwan ? (
+        <SdwanProbeForm key={`${sdwan.target ?? ""}-${String(sdwan.intervalSeconds)}-${String(sdwan.failures)}-${String(sdwan.recoveries)}`} projectId={projectId} deviceId={device.id} sdwan={sdwan} disabled={disabled} />
+      ) : (
+        <p className="text-xs text-text-muted">{t.sdwanNoProbe}</p>
+      )}
+    </section>
+  );
+}
+
+function SdwanProbeForm({ projectId, deviceId, sdwan, disabled }: { projectId: string; deviceId: string; sdwan: NonNullable<FirewallConfig["sdwan"]>; disabled: boolean }) {
+  const [target, setTarget] = useState(sdwan.target ?? "");
+  const [intervalText, setIntervalText] = useState(String(sdwan.intervalSeconds));
+  const [failures, setFailures] = useState(String(sdwan.failures));
+  const [recoveries, setRecoveries] = useState(String(sdwan.recoveries));
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const params = { deviceId, target: target.trim() === "" ? null : target.trim(), intervalSeconds: Number(intervalText.trim()), failures: Number(failures.trim()), recoveries: Number(recoveries.trim()) };
+    setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setSdwanProbe(doc, params))));
+  };
+  return (
+    <form onSubmit={submit} noValidate aria-label={t.sdwanProbes} className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-end gap-2">
+        <TextField label={t.sdwanTarget} hint={t.sdwanTargetHint} value={target} inputMode="decimal" spellCheck={false} className="min-w-48 flex-1" disabled={disabled} onChange={(event) => { setTarget(event.target.value); }} />
+        <TextField label={t.sdwanInterval} value={intervalText} inputMode="numeric" className="w-28" disabled={disabled} onChange={(event) => { setIntervalText(event.target.value); }} />
+        <TextField label={t.sdwanFailures} value={failures} inputMode="numeric" className="w-36" disabled={disabled} onChange={(event) => { setFailures(event.target.value); }} />
+        <TextField label={t.sdwanRecoveries} value={recoveries} inputMode="numeric" className="w-44" disabled={disabled} onChange={(event) => { setRecoveries(event.target.value); }} />
+      </div>
+      <Button type="submit" size="sm" variant="secondary" disabled={disabled} className="self-start">
+        {t.sdwanProbeSave}
+      </Button>
+      <ErrorLine error={error} />
+    </form>
   );
 }
 

@@ -428,3 +428,12 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Visibilité du HTTPS** : le nom d'hôte reste lisible, comme l'indication de nom de serveur en clair, ce qui permet de filtrer par catégorie et par application. Le chemin et le fichier ne sont lisibles qu'avec l'« inspection TLS », pédagogique. Aucune cryptographie n'est revendiquée (règle de docs/protocols/README.md).
 - **Blocage visible** : page 403 qui nomme le pare-feu et la cause quand le flux est lisible, sinon RST. Le poste distingue ainsi un refus explicite d'une connexion coupée.
 - **Versions** : format v20 (migration : aucun profil), moteur 0.18.0, correcteur v15. Le format d'exercice est inchangé (v5) : pas de critère « requête web » dans cette tranche, les critères de connexion restent disponibles.
+
+## D-070 — SD-WAN à sondes ICMP, format v21 (phase 10)
+
+- **Route par défaut injectée** plutôt qu'un aiguillage par politique : le membre actif fournit une route 0.0.0.0/0 de type « SD-WAN », visible dans la table de routage et dans l'inspecteur. Sa préférence (1) la place avant les routes statiques, désormais à 2 ; aucune autre comparaison de route n'en est changée (les tests de routage antérieurs passent sans modification).
+- **Sondes forcées sur l'interface du membre** : la sonde ne suit pas la table de routage, sinon tous les liens seraient testés par le membre actif. Cible configurable ; à défaut, la passerelle de chaque membre — limite montrée par un test (panne lointaine inaperçue).
+- **Seuils consécutifs** (pertes, puis réponses) plutôt que des mesures de qualité (latence, gigue, taux de pertes) : l'objectif de la spécification est une bascule observable et expliquée ; les seuils de qualité sont une extension possible.
+- **Sessions de l'ancien lien supprimées à la bascule** : sans cela, un flux en cours garderait la traduction vers l'adresse du lien perdu et ne recevrait plus de réponse. Choix NetForge, documenté, sans revendiquer le comportement d'un constructeur.
+- **Première série de sondes = échange** (comme le démarrage OSPF) : « Terminer les échanges » calcule l'état initial ; les séries suivantes sont des tâches de fond.
+- **Versions** : format v21 (migration : aucun SD-WAN), moteur 0.19.0. Correcteur inchangé (v15) : un document sans SD-WAN reçoit exactement les mêmes résultats. Exercices inchangés (v5).

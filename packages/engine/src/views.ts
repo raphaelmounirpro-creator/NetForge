@@ -269,6 +269,12 @@ export interface FirewallView {
   readonly log: readonly FirewallLogView[];
   /** Horloge simulée du pare-feu à l'instant du relevé (horaires des politiques). */
   readonly wallClock: { readonly day: WeekDay; readonly minutes: number };
+  /** SD-WAN : membre actif (null : aucun en service) et état de chaque membre selon ses sondes. */
+  readonly sdwan: {
+    readonly active: string | null;
+    readonly target: string | null;
+    readonly members: ReadonlyArray<{ readonly interface: string; readonly gateway: string; readonly priority: number; readonly state: "up" | "down"; readonly failures: number; readonly successes: number; readonly lastRtt: SimTime | null }>;
+  } | null;
 }
 
 /** Entrée de la table RIP : réseau local (annoncé), route apprise valide, ou en cours de suppression. */

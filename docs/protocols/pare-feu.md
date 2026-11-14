@@ -1,6 +1,6 @@
 # Pare-feu NG-100 : zones, politiques et suivi de connexions
 
-Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4).
+Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4), puis SD-WAN à sondes ICMP (tranche 5).
 
 Le NG-100 est un équipement générique : il ne reproduit l'interface ni le comportement d'aucun produit commercial. Ses six ports RJ45 (ge0 à ge5) sont des interfaces routées. On peut leur donner une adresse IPv4 et des routes statiques, comme à un routeur. Il ne fait pas de routage dynamique et n'a pas de sous-interface.
 
@@ -17,6 +17,7 @@ Références consultées le 2026-11-14 :
 - **RFC 792** et **RFC 1122** §3.2.2 : erreurs ICMP et datagramme cité (8 premiers octets).
 - **RFC 2606**, *Reserved Top Level DNS Names*, §2 — https://www.rfc-editor.org/rfc/rfc2606 : « .example » est réservé aux exemples ; tous les sites de la table des catégories l'utilisent.
 - **EICAR**, fichier de test antivirus — https://www.eicar.org/download-anti-malware-testfile/ : noms publiés (eicar.com, eicar.com.txt, eicar.com.zip, eicar.com-2.zip) et tailles (68, 68, 184 et 308 octets). Seuls le nom et la taille sont simulés, jamais le contenu.
+- **RFC 792** (écho ICMP) : les sondes SD-WAN sont des échos ordinaires. Aucune norme ne fixe les sondes, les seuils ni le choix du membre d'un SD-WAN : ce comportement est un choix NetForge, décrit ci-dessous, sans reprendre la configuration d'un constructeur.
 - Ordre « NAT de destination avant le choix de la route, filtrage sur la destination traduite, NAT source après » : celui de netfilter (chaînes PREROUTING, FORWARD, POSTROUTING), repris comme modèle pédagogique ; la documentation de netfilter n'a pas été citée ligne à ligne.
 
 ## Ordre de traitement
@@ -91,6 +92,25 @@ Une requête web suit ces étapes : résolution du nom, connexion TCP, requête 
 - sinon (HTTPS sans inspection), le client reçoit un RST ;
 - chaque blocage est journalisé (type d'événement et détail) et expliqué dans la trace.
 
+## SD-WAN (sondes et bascule)
+
+Un pare-feu peut répartir sa sortie vers Internet entre **deux à quatre liens** (membres). Chaque membre est une interface, une passerelle et une priorité de 1 à 100 (la plus petite est préférée).
+
+- **Route par défaut SD-WAN** : 0.0.0.0/0 vers la passerelle du **membre actif**, sur son interface.
+  - Type « SD-WAN », préférence 1 : à préfixe égal, elle passe avant une route statique (2) et les routes dynamiques ; une route plus précise reste prioritaire (préfixe le plus long d'abord).
+  - Aucun membre en service : la route disparaît ; le trafic suit les autres routes de la table, s'il y en a.
+- **Sondes** : à chaque intervalle (2 s par défaut), un écho ICMP par membre.
+  - Il part de l'adresse de l'interface du membre, **par cette interface**, sans consulter la table de routage : chaque lien est testé, même celui qui ne porte pas le trafic.
+  - Cible : une adresse choisie (par exemple un serveur au-delà des opérateurs), ou, à défaut, la passerelle de chaque membre.
+  - Une sonde sans réponse à l'émission de la suivante est **perdue**. Interface coupée : rien ne part, la sonde est perdue.
+  - Les réponses sont reconnues à leur identifiant ICMP (propre à chaque membre) ; elles ne passent pas par les politiques, comme le trafic émis par le pare-feu lui-même.
+- **Seuils** : un membre en service passe **hors service** après N sondes perdues de suite (3 par défaut) ; un membre hors service revient après M réponses de suite (2 par défaut). Une réponse remet le compteur de pertes à zéro, une perte celui des réponses.
+- **Membre actif** : le membre en service de plus petite priorité (à égalité, le premier configuré). Il change dès qu'un membre change d'état ; la trace « bascule » le montre.
+- **Sessions à la bascule** (choix NetForge) : les sessions dont la source traduite est l'adresse de l'ancien membre sont supprimées, car leurs réponses reviendraient par le lien perdu. Le paquet suivant du même flux est évalué comme un nouveau flux : il sort par le nouveau lien, avec son adresse en NAT source.
+- **Démarrage** : tous les membres sont réputés en service ; la première série de sondes (à 0 s) est un échange que « Terminer les échanges » calcule, les suivantes sont des tâches de fond (visibles en lecture ou en avançant pas à pas).
+
+Exemple (scénario `sdwanScenario`) : ge2 (priorité 1) et ge3 (priorité 2), sondes vers 198.51.100.10. La coupure entre R1 et R3 laisse le câble de FW1 branché : seules les sondes la révèlent. Pertes constatées à 4, 6 et 8 s ; à 8 s, ge2 passe hors service et le trafic sort par ge3, traduit en 192.0.2.2. Avec des sondes vers la passerelle, la même panne passe inaperçue et le trafic est perdu : la cible des sondes compte.
+
 ## Horaires
 
 - **Horloge simulée** : chaque pare-feu a un jour et une heure au démarrage de la simulation (lundi 9 h 00 par défaut). Le temps simulé les fait avancer ; dimanche minuit passe au lundi.
@@ -139,6 +159,11 @@ Une requête web suit ces étapes : résolution du nom, connexion TCP, requête 
   - plages limitées aux 256 premières adresses ;
   - pas de durée de vie propre aux traductions : elles suivent la session.
 - **Pas de routage dynamique sur le pare-feu.**
+- **SD-WAN** :
+  - choix du lien par priorité et disponibilité seulement : pas de répartition de charge, de seuils de latence, de gigue ou de pertes en pourcentage, ni de règles par application ;
+  - une coupure de l'interface d'un membre n'est constatée que par les sondes (pas de bascule immédiate sur l'état du lien) ;
+  - pas de « retour retardé » : un membre rétabli redevient actif aussitôt s'il a la meilleure priorité ;
+  - sondes ICMP uniquement (ni TCP, ni HTTP, ni DNS).
 - **Profils** :
   - métadonnées fictives et figées (pas de base de catégories ni de signatures réelles) ;
   - IPS limité au chemin de la requête ;
@@ -164,6 +189,14 @@ Une requête web suit ces étapes : résolution du nom, connexion TCP, requête 
   - interface sans zone ;
   - règle masquée jamais appliquée ;
   - expirations.
+- `packages/engine/src/firewall-sdwan.test.ts` (scénario `sdwanScenario`) :
+  - chaque lien sondé par son interface, trafic par le membre de meilleure priorité, route SD-WAN ;
+  - panne au-delà du premier routeur : pertes datées, mise hors service à 8 s, bascule, session de l'ancien lien supprimée, NAT par le nouveau lien ; retour après 2 réponses ;
+  - câble du membre coupé, puis plus aucun membre : route retirée ;
+  - sondes vers la passerelle : panne lointaine inaperçue ;
+  - déterminisme.
+- `packages/project/src/sdwan.test.ts` : membres et sondes (création, retrait, refus, passerelle hors réseau signalée), console équivalente et rejouable, migration v20 → v21.
+- `apps/web/e2e/sdwan.spec.ts` : membres au formulaire, bascule observée en lecture accélérée, `show sdwan`, ping traduit par le nouveau lien ; formulaire et console équivalents.
 - `packages/engine/src/firewall-security.test.ts` (scénario `securityScenario`) :
   - requête web livrée ;
   - catégorie bloquée en HTTP (page) et en HTTPS (réinitialisation) ;

@@ -109,6 +109,16 @@ function checkFirewall(doc: NfgDocument): Issue[] {
     for (const schedule of firewall.schedules) {
       if (schedule.start >= schedule.end) issues.push(error("firewall.invalid-schedule", { ...base, name: schedule.name }));
     }
+    // SD-WAN (v21) : membres sur des ports connus, sans doublon ; passerelle dans le réseau de l'interface (avertissement).
+    const members = firewall.sdwan?.members ?? [];
+    for (const [index, member] of members.entries()) {
+      if (!findPort(device.model, member.interface)) issues.push(error("firewall.unknown-port", { ...base, portId: member.interface }));
+      if (members.findIndex((item) => item.interface === member.interface) !== index) issues.push(error("sdwan.duplicate-member", { ...base, portId: member.interface }));
+      const ipv4 = config?.interfaces[member.interface]?.ipv4;
+      const gateway = parseIpv4(member.gateway);
+      const own = ipv4 ? parseIpv4(ipv4.address) : null;
+      if (!ipv4 || gateway === null || own === null || !inSameSubnet(gateway, own, ipv4.prefixLength)) issues.push(warning("sdwan.gateway-not-connected", { ...base, portId: member.interface, gateway: member.gateway }));
+    }
     for (const family of [firewall.pools, firewall.virtualIps, firewall.schedules, firewall.profiles]) {
       const names = family.map((item) => item.name);
       for (const name of names.filter((item, index) => names.indexOf(item) !== index)) issues.push(error("firewall.duplicate-name", { ...base, name }));
