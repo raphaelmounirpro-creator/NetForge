@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { APP_PORT_MAX, APP_PORT_MIN, APP_PROTOCOLS, compareListening, MAX_LISTENING_PORTS } from "./apps.js";
-import { FIREWALL_ACTIONS, FIREWALL_LIMITS, FIREWALL_NAME_PATTERN, FIREWALL_ZONES } from "./firewall.js";
+import { FIREWALL_ACTIONS, FIREWALL_LIMITS, FIREWALL_NAME_PATTERN, FIREWALL_ZONES, MINUTES_PER_DAY, WEEK_DAYS } from "./firewall.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS } from "./catalog.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
 import { DNS_MAX_RECORDS, normalizeDnsName } from "./dns.js";
@@ -27,7 +27,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 18;
+export const CURRENT_SCHEMA_VERSION = 19;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -149,9 +149,38 @@ const firewallSchema = z.strictObject({
         services: objectListSchema,
         action: z.enum(FIREWALL_ACTIONS),
         log: z.boolean(),
+        /** NAT source (v19) : « interface » (adresse de l'interface de sortie) ou nom d'une plage ; null sans traduction. */
+        sourceNat: firewallName.nullable(),
+        /** Horaire (v19) : la politique ne s'applique que pendant cette plage ; null : toujours. */
+        schedule: firewallName.nullable(),
       }),
     )
     .max(FIREWALL_LIMITS.policies),
+  /** Plages d'adresses du NAT source (v19). */
+  pools: z.array(z.strictObject({ name: firewallName, start: ipv4AddressSchema, end: ipv4AddressSchema })).max(FIREWALL_LIMITS.pools),
+  /**
+   * Adresses virtuelles (NAT de destination, v19) : un flux reçu sur l'interface
+   * vers l'adresse externe (et le port, s'il est précisé) est redirigé vers l'adresse interne.
+   */
+  virtualIps: z
+    .array(
+      z.strictObject({
+        name: firewallName,
+        interface: portIdSchema,
+        external: ipv4AddressSchema,
+        mapped: ipv4AddressSchema,
+        protocol: z.enum(["tcp", "udp"]).nullable(),
+        externalPort: z.int().min(APP_PORT_MIN).max(APP_PORT_MAX).nullable(),
+        mappedPort: z.int().min(APP_PORT_MIN).max(APP_PORT_MAX).nullable(),
+      }),
+    )
+    .max(FIREWALL_LIMITS.virtualIps),
+  /** Horaires (v19) : jours et plage « début inclus, fin exclue » en minutes depuis minuit. */
+  schedules: z
+    .array(z.strictObject({ name: firewallName, days: z.array(z.enum(WEEK_DAYS)).min(1).max(7), start: z.int().min(0).max(MINUTES_PER_DAY - 1), end: z.int().min(1).max(MINUTES_PER_DAY) }))
+    .max(FIREWALL_LIMITS.schedules),
+  /** Horloge simulée (v19) : jour et heure du pare-feu au démarrage de la simulation. */
+  clock: z.strictObject({ day: z.enum(WEEK_DAYS), minutes: z.int().min(0).max(MINUTES_PER_DAY - 1) }),
 });
 
 const deviceConfigSchema = z.strictObject({

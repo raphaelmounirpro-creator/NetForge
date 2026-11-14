@@ -273,6 +273,27 @@ function migrateV17toV18(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** Version 18 → 19 : pare-feu sans NAT, sans adresse virtuelle ni horaire ; horloge lundi 9 h 00. */
+function migrateV18toV19(doc: Record<string, unknown>): Record<string, unknown> {
+  const configs = doc["configurations"];
+  const upgrade = (firewall: unknown) =>
+    isRecord(firewall)
+      ? {
+          ...firewall,
+          policies: Array.isArray(firewall["policies"]) ? firewall["policies"].map((policy: unknown) => (isRecord(policy) ? { ...policy, sourceNat: null, schedule: null } : policy)) : firewall["policies"],
+          pools: [],
+          virtualIps: [],
+          schedules: [],
+          clock: { day: "mon", minutes: 540 },
+        }
+      : firewall;
+  return {
+    ...doc,
+    schemaVersion: 19,
+    configurations: isRecord(configs) ? Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, isRecord(config) ? { ...config, firewall: upgrade(config["firewall"]) } : config])) : configs,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -295,6 +316,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   15: migrateV15toV16,
   16: migrateV16toV17,
   17: migrateV17toV18,
+  18: migrateV18toV19,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

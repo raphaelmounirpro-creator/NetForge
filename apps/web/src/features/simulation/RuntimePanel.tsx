@@ -2,7 +2,7 @@ import type { DeviceView } from "@netforge/engine";
 import { useId, useMemo, type ReactNode } from "react";
 import { Button } from "../../components/ui/Button";
 import { compareNames, fill, messages } from "../../i18n";
-import { firewallHitLines, firewallLogText, firewallSessionText } from "../../i18n/firewall";
+import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText } from "../../i18n/firewall";
 import { buildNameIndex, formatSimTime, ospfSequence, type NameIndex } from "../../i18n/simulation";
 import { useLabStore, type Selection } from "../lab/store";
 import { simulation } from "./services";
@@ -212,6 +212,7 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
       {device.firewall && (
         <>
           <EntryList title={messages.firewall.runtime.policies} empty={null}>
+            <li className="text-xs text-text-muted">{firewallClockText(device.firewall.wallClock)}</li>
             {firewallHitLines(device.firewall).map((line) => (
               <Entry key={line.label} main={line.label} detail={line.detail} />
             ))}

@@ -1,6 +1,6 @@
 # Pare-feu NG-100 : zones, politiques et suivi de connexions
 
-Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions. Le NAT et les horaires arrivent avec la tranche 3.
+Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3).
 
 Le NG-100 est un équipement générique : il ne reproduit l'interface ni le comportement d'aucun produit commercial. Ses six ports RJ45 (ge0 à ge5) sont des interfaces routées. On peut leur donner une adresse IPv4 et des routes statiques, comme à un routeur. Il ne fait pas de routage dynamique et n'a pas de sous-interface.
 
@@ -15,37 +15,67 @@ Références consultées le 2026-11-14 :
 - **RFC 1812**, *Requirements for IP Version 4 Routers*, §5.2.7.1 — https://www.rfc-editor.org/rfc/rfc1812. Code 13 « Communication Administratively Prohibited » : un routeur qui filtre administrativement un paquet *devrait* l'utiliser, et *peut* offrir l'option de ne rien envoyer.
 - **RFC 9293** (TCP) §3.5 : ouverture par un SYN, fermeture par des FIN ; RST.
 - **RFC 792** et **RFC 1122** §3.2.2 : erreurs ICMP et datagramme cité (8 premiers octets).
+- Ordre « NAT de destination avant le choix de la route, filtrage sur la destination traduite, NAT source après » : celui de netfilter (chaînes PREROUTING, FORWARD, POSTROUTING), repris comme modèle pédagogique ; la documentation de netfilter n'a pas été citée ligne à ligne.
 
 ## Ordre de traitement
 
-Chaque paquet IPv4 reçu par le pare-feu suit cet ordre, testé par `packages/engine/src/firewall.test.ts`. Les emplacements du NAT sont réservés pour la tranche 3.
+Chaque paquet IPv4 individuel reçu par le pare-feu suit cet ordre. Il est testé par `packages/engine/src/firewall.test.ts` et `firewall-nat.test.ts`. Les diffusions et les groupes (DHCP, RIP, OSPF) restent traités comme sur un routeur.
 
-1. **Trafic destiné au pare-feu** (l'une de ses adresses). Seul le ping est accepté, et seulement si l'interface de réception autorise l'accès d'administration. Tout autre paquet est ignoré sans réponse (« accès d'administration refusé »).
-2. **TTL** : à 1, le paquet est abandonné et une erreur « temps dépassé » part vers la source, comme pour un routeur.
-3. **Session existante** :
-   - si le quintuplet (protocole, adresses, ports, ou identifiant de l'écho ICMP) correspond à une session dans un sens ou dans l'autre, le paquet est relayé sans nouvelle décision ;
-   - l'état de la session avance et sa durée de vie repart ;
-   - *(tranche 3 : traduction d'adresses de la session).*
-4. **Erreur ICMP** : relayée seulement si le datagramme qu'elle cite appartient à une session (trafic lié) ; refusée sinon.
-5. **Nouveau flux** : il doit s'ouvrir correctement. Un segment TCP sans SYN, ou une réponse d'écho sans demande, est refusé (« hors session »).
-6. *(Tranche 3 : NAT de destination, avant le choix de la route.)*
-7. **Route** vers la destination. Sans route, le pare-feu renvoie une erreur ICMP comme un routeur, avant toute politique.
-8. **Zones** :
+1. **Erreur ICMP** : relayée seulement si le datagramme qu'elle cite appartient à une session (trafic lié), sinon refusée. Elle est détraduite au passage : une erreur adressée à l'adresse publique est remise au poste interne, en citant ses propres adresse et port.
+2. **Session existante** :
+   - le quintuplet (protocole, adresses, ports, ou identifiant de l'écho ICMP) correspond à une session, dans un sens ou dans l'autre ;
+   - le paquet reçoit la traduction de la session, puis il est relayé sans nouvelle décision ;
+   - les réponses à un flux traduit, adressées à l'adresse du pare-feu, sont reconnues ici, avant toute remise locale.
+3. **NAT de destination** : si le flux vise une adresse virtuelle liée à l'interface de réception (et son port, s'il est précisé), la destination devient l'adresse interne (et le port interne).
+4. **Trafic destiné au pare-feu** (l'une de ses adresses, sans adresse virtuelle) : seul le ping est accepté, et seulement si l'interface de réception autorise l'accès d'administration. Tout autre paquet est ignoré sans réponse.
+5. **Relais** :
+   - une diffusion dirigée est refusée ;
+   - un TTL à 1 provoque une erreur « temps dépassé » ;
+   - le nouveau flux doit s'ouvrir correctement : un segment TCP sans SYN, ou une réponse d'écho sans demande, est refusé (« hors session »).
+6. **Route** vers la destination **traduite**. Sans route, le pare-feu renvoie une erreur ICMP comme un routeur, avant toute politique.
+7. **Zones** :
    - la zone d'entrée est celle de l'interface de réception, la zone de sortie celle de l'interface choisie par la route ;
-   - une interface sans zone ne figure dans aucune politique : refus implicite, cause « aucune zone ».
-9. **Politiques** :
-   - la première politique **active** qui correspond s'applique, dans l'ordre de la liste ;
-   - elle doit correspondre à la zone d'entrée, à la zone de sortie, à la source, à la destination et au service (protocole et port de destination ; « PING » pour l'écho ICMP) ;
+   - une interface sans zone : refus implicite, cause « aucune zone ».
+8. **Politiques** :
+   - la première politique **active**, et **dans son horaire**, qui correspond s'applique, dans l'ordre de la liste ;
+   - elle doit correspondre à la zone d'entrée, à la zone de sortie, à la source, à la destination traduite et au service (protocole et port de destination traduits ; « PING » pour l'écho ICMP) ;
    - sans correspondance : **refus implicite**.
-10. **Action** :
-    - **accepter** : création de la session (*tranche 3 : NAT source*), puis relais ;
-    - **refuser** : abandon silencieux ; la source attend jusqu'à son délai ;
-    - **rejeter** : abandon et erreur ICMP « destination inaccessible », code 13, vers la source, qui échoue aussitôt.
-11. **Compteurs et journal** :
+   - Une politique qui aurait correspondu mais hors de son horaire est signalée dans l'explication.
+9. **Action** :
+   - **accepter** : NAT source s'il est demandé, création de la session (avec ses deux traductions), puis relais ;
+   - **refuser** : abandon silencieux ;
+   - **rejeter** : abandon et erreur ICMP « destination inaccessible », code 13, vers la source.
+10. **Compteurs et journal** :
     - chaque décision de politique (premier paquet d'un flux) incrémente le compteur de la politique, ou celui du refus implicite ;
-    - le journal du trafic garde les 100 dernières entrées : politiques journalisées et tous les refus implicites.
+    - le journal garde les 100 dernières entrées : politiques journalisées et tous les refus implicites, avec la destination traduite.
 
-Le trafic émis par le pare-feu lui-même n'est soumis à aucune politique : réponses au ping, erreurs ICMP, rejets.
+Le trafic émis par le pare-feu lui-même n'est soumis à aucune politique : réponses au ping, erreurs ICMP, rejets, réponses ARP.
+
+## NAT et publication de serveurs
+
+- **NAT source** (option d'une politique), appliqué après l'acceptation :
+  - « interface » : la source devient l'adresse de l'interface de sortie ;
+  - nom d'une plage : la source devient la première adresse de la plage qui a un port libre (256 adresses au plus).
+  - Le port source est conservé s'il est libre pour cette destination ; sinon le premier port libre à partir de 1024 est choisi (traduction de port, PAT).
+  - Pour l'écho ICMP, l'identifiant tient lieu de port.
+  - Sans aucun port libre, le flux est refusé (« plus aucun port libre »).
+- **Adresse virtuelle** (NAT de destination) :
+  - elle a une interface de réception, une adresse externe et une adresse interne ;
+  - avec un protocole et deux ports, seul ce port est redirigé (redirection de port, par exemple sur l'adresse de l'interface WAN) ; sans protocole, toute l'adresse l'est.
+  - Les politiques s'écrivent sur l'adresse **interne** (destination traduite).
+- **ARP mandataire** : le pare-feu répond à l'ARP pour deux sortes d'adresses qui ne sont pas les siennes :
+  - les adresses virtuelles de l'interface ;
+  - les adresses des plages comprises dans le réseau de l'interface.
+  - Le routeur voisin peut ainsi lui remettre les paquets destinés à ces adresses.
+- **Sessions traduites** : l'état d'exécution montre, pour chaque session, le flux d'origine et le flux traduit. Les réponses sont détraduites dans les deux sens.
+
+## Horaires
+
+- **Horloge simulée** : chaque pare-feu a un jour et une heure au démarrage de la simulation (lundi 9 h 00 par défaut). Le temps simulé les fait avancer ; dimanche minuit passe au lundi.
+- **Horaire** : des jours et une plage « début inclus, fin exclue » (00:00 à 24:00).
+  - Une politique liée à un horaire n'est évaluée que pendant celui-ci.
+  - Les sessions déjà ouvertes continuent après la fin de la plage ; seuls les nouveaux flux sont refusés.
+  - Une politique sous horaire ne masque jamais les suivantes : elle peut être inactive.
 
 ## Objets, zones et politiques
 
@@ -81,7 +111,12 @@ Le trafic émis par le pare-feu lui-même n'est soumis à aucune politique : ré
 ## Simplifications et limites
 
 - **États TCP réduits** : sans fenêtre ni contrôle des numéros de séquence ; un segment est rattaché à sa session par son seul quintuplet.
-- **Pas de NAT ni d'horaires** dans cette tranche, et pas de routage dynamique sur le pare-feu.
+- **NAT** :
+  - pas de NAT statique bidirectionnel automatique (une adresse virtuelle n'entraîne pas de NAT source symétrique) ;
+  - pas de « hairpin » (accès à une adresse publiée depuis le LAN) ;
+  - plages limitées aux 256 premières adresses ;
+  - pas de durée de vie propre aux traductions : elles suivent la session.
+- **Pas de routage dynamique sur le pare-feu.**
 - **Accès d'administration** limité au ping : pas de HTTPS ni de SSH d'administration.
 - **Pas d'objet plage d'adresses** (réseaux et hôtes seulement).
 - **Compteurs** : ils comptent les décisions (premiers paquets), sans octets ni débit.
@@ -101,6 +136,20 @@ Le trafic émis par le pare-feu lui-même n'est soumis à aucune politique : ré
   - interface sans zone ;
   - règle masquée jamais appliquée ;
   - expirations.
+- `packages/engine/src/firewall-nat.test.ts` (scénario `natScenario`) :
+  - NAT source par l'interface (port conservé, réponse détraduite) et par plage (ARP mandataire) ;
+  - absence de retour sans NAT ;
+  - erreur ICMP liée détraduite ;
+  - échos ICMP traduits ;
+  - redirection de port publiée, la politique sur la destination traduite ;
+  - autre port de l'adresse WAN refusé ;
+  - adresse entière par ARP mandataire ;
+  - horaires (samedi, fin de plage, tour de la semaine).
+- `packages/project/src/firewall-nat.test.ts` :
+  - plages, adresses virtuelles, horaires et horloge ;
+  - règle masquée et horaire ;
+  - console équivalente et rejouable ;
+  - migration v18 → v19.
 - `packages/project/src/firewall.test.ts` :
   - modèle et catalogue 4 ;
   - zones et ping ;
@@ -113,6 +162,10 @@ Le trafic émis par le pare-feu lui-même n'est soumis à aucune politique : ré
   - migration v17 → v18.
 - `packages/engine/src/evaluation.test.ts` : correction notée (politique placée avant le rejet), fonction « firewall ».
 - `apps/web/src/i18n/simulation.test.ts` : chaque décision du pare-feu expliquée aux deux niveaux sur des traces réelles.
+- `apps/web/e2e/nat.spec.ts` :
+  - sortie traduite et publication ;
+  - sessions traduites et horloge ;
+  - horaire réglé au formulaire et refus expliqué.
 - `apps/web/e2e/firewall.spec.ts` :
   - zones, politiques, règle masquée, politique créée puis déplacée ;
   - rejet et acceptation observés ;

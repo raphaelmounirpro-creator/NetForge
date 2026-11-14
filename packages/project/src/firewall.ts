@@ -14,7 +14,19 @@ export type FirewallZone = (typeof FIREWALL_ZONES)[number];
 export const FIREWALL_ACTIONS = ["accept", "deny", "reject"] as const;
 export type FirewallAction = (typeof FIREWALL_ACTIONS)[number];
 
+/** Jours de la semaine, du lundi au dimanche (horloge simulée et horaires). */
+export const WEEK_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export type WeekDay = (typeof WEEK_DAYS)[number];
+export const MINUTES_PER_DAY = 1440;
+/** Horloge par défaut d'un pare-feu au démarrage de la simulation : lundi 9 h 00. */
+export const DEFAULT_FIREWALL_CLOCK = { day: "mon", minutes: 9 * 60 } as const;
+/** Mot réservé d'une politique : NAT source vers l'adresse de l'interface de sortie. */
+export const NAT_INTERFACE = "interface";
+
 export const FIREWALL_LIMITS = {
+  pools: 16,
+  virtualIps: 32,
+  schedules: 16,
   addresses: 64,
   addressGroups: 32,
   services: 64,
@@ -36,8 +48,33 @@ export type FirewallGroup = FirewallConfig["addressGroups"][number];
 export type FirewallService = FirewallConfig["services"][number];
 export type FirewallPolicy = FirewallConfig["policies"][number];
 
+export type FirewallPool = FirewallConfig["pools"][number];
+export type FirewallVirtualIp = FirewallConfig["virtualIps"][number];
+export type FirewallSchedule = FirewallConfig["schedules"][number];
+
 export function emptyFirewall(): FirewallConfig {
-  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [] };
+  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK } };
+}
+
+export function isWeekDay(value: string): value is WeekDay {
+  return (WEEK_DAYS as readonly string[]).includes(value);
+}
+
+/** Heure « hh:mm » (00:00 à 24:00) en minutes depuis minuit, ou null. */
+export function parseClockTime(text: string): number | null {
+  const match = /^([01]?\d|2[0-4]):([0-5]\d)$/.exec(text.trim());
+  if (!match) return null;
+  const minutes = Number(match[1]) * 60 + Number(match[2]);
+  return minutes <= MINUTES_PER_DAY ? minutes : null;
+}
+
+export function formatClockTime(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** Plage horaire active à ce moment de la semaine (jour, minute du jour) : début inclus, fin exclue. */
+export function scheduleActive(schedule: FirewallSchedule, day: WeekDay, minutes: number): boolean {
+  return schedule.days.includes(day) && minutes >= schedule.start && minutes < schedule.end;
 }
 
 export function isFirewallZone(value: string): value is FirewallZone {
@@ -226,6 +263,7 @@ export function shadowedPolicies(config: FirewallConfig): ShadowedPolicy[] {
   resolved.forEach((current, index) => {
     const cover = resolved.slice(0, index).find(
       (earlier) =>
+        earlier.policy.schedule === null &&
         current.policy.from.every((zone) => earlier.policy.from.includes(zone)) &&
         current.policy.to.every((zone) => earlier.policy.to.includes(zone)) &&
         rangesCover(earlier.sources, current.sources) &&

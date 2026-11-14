@@ -402,3 +402,18 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - Les règles masquées sont calculées sur des plages d'adresses et de ports fusionnées, puis signalées en avertissement : un laboratoire de dépannage peut en contenir.
 - **Évaluations** : la fonction autorisée « firewall » protège zones, objets et politiques (exercices v5, correcteur v13). Les critères de connexion de la tranche 1 suffisent à noter une politique.
 - **Versions** : format v18 (migration : catalogue 4, aucun pare-feu), moteur 0.16.0.
+
+## D-068 — NAT, publication de serveurs et horaires du pare-feu, format v19 (phase 10)
+
+- **Ordre de netfilter** : NAT de destination avant la route, filtrage sur la destination traduite, NAT source après la politique. Les politiques s'écrivent donc sur l'adresse interne d'un serveur publié, comme une règle FORWARD.
+  - La recherche de session (et l'erreur ICMP liée) précède la remise locale : les réponses à un flux traduit sont adressées au pare-feu lui-même.
+  - Le comportement de la tranche 2 est inchangé ; ses tests passent sans modification.
+- **NAT source par politique** :
+  - « interface » ou une plage, avec port conservé si possible, sinon PAT ;
+  - l'écho ICMP traduit son identifiant ;
+  - les erreurs ICMP liées sont détraduites (adresse et port cités).
+- **Adresses virtuelles liées à une interface** : redirection de port ou adresse entière. Le pare-feu répond par ARP mandataire pour les adresses virtuelles et les adresses de plage de son réseau, sans quoi le routeur voisin ne pourrait pas les joindre.
+- **Horaires sur une horloge simulée par pare-feu** (jour et heure au démarrage, lundi 9 h 00 par défaut), plutôt qu'une horloge globale du projet : seul le pare-feu en a besoin dans cette phase.
+  - Une politique hors horaire est ignorée, et l'explication le dit.
+  - Une politique sous horaire ne masque pas les suivantes.
+- **Versions** : format v19 (migration : aucun NAT, aucune adresse virtuelle, aucun horaire, horloge lundi 9 h 00), moteur 0.17.0, correcteur v14. Le format d'exercice est inchangé (v5).

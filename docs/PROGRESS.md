@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 10 — NG Firewall
 
-**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test) et 2 (pare-feu NG-100 à états) terminées et vérifiées le 2026-11-14.
+**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états) et 3 (NAT, publication et horaires) terminées et vérifiées le 2026-11-14.
 
 ### Périmètre retenu
 
@@ -48,10 +48,36 @@ La ligne « phase 10 » de la feuille de route (FW-01 à FW-04 ; spécification 
 | Pare-feu | Ordre de traitement défini et testé : première politique correspondante appliquée, refus implicite, compteurs exacts | atteint : `engine/firewall.test.ts` (acceptation, rejet ICMP 13, ordre inversé, refus implicite à chaque SYN, interface sans zone, compteurs et journal exacts), ordre documenté dans [protocols/pare-feu.md](protocols/pare-feu.md) avec les emplacements du NAT |
 | Pare-feu | Trafic de retour accepté par la session sans politique inverse ; segment hors session refusé ; expiration selon les durées documentées | atteint : `engine/firewall.test.ts` (états TCP jusqu'à TIME_WAIT, UDP répondu, écho ICMP, erreur ICMP liée, ACK hors session refusé, expirations aux durées de netfilter vérifiées), `firewall.spec.ts` (session en TIME_WAIT visible) |
 | Pare-feu | Règle masquée signalée avec la règle qui la masque ; console et formulaires équivalents | atteint : `project/firewall.test.ts` (règles masquées calculées à la main, console et formulaires identiques, configuration rejouable), `firewall.spec.ts` (avertissement affiché, politique créée au formulaire et à la console) |
-| NAT | Source traduite et retour détraduit ; serveur de la DMZ publié joignable depuis le WAN par l'adresse publique ; ordre NAT destination → routage → politique → NAT source testé ; politique hors horaire non appliquée | à faire |
+| NAT | Source traduite et retour détraduit ; serveur de la DMZ publié joignable depuis le WAN par l'adresse publique ; ordre NAT destination → routage → politique → NAT source testé ; politique hors horaire non appliquée | atteint : `engine/firewall-nat.test.ts` (NAT par l'interface et par plage avec ARP mandataire, absence de retour sans NAT, erreur ICMP détraduite, échos traduits, redirection de port avec politique sur la destination traduite, adresse entière publiée, horaires : samedi, fin de plage, tour de la semaine), `project/firewall-nat.test.ts` (console et formulaires équivalents, migration v18 → v19), `nat.spec.ts` (sortie traduite, publication, sessions traduites, horloge réglée et refus expliqué) |
 | Profils | Catégorie, application, signature et fichier de test bloqués, chacun expliqué par des métadonnées documentées ; aucune cryptographie revendiquée | à faire |
 | VPN, SD-WAN | Trafic entre sites par le tunnel ; tunnel coupé observable ; sonde dégradée → bascule SD-WAN observable | à faire |
 | HA | Bascule actif/passif observable, sessions conservées ; pare-feux logiques isolés | à faire |
+
+### Vérifications de la tranche NAT et horaires (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche pare-feu commitée (`a3df861`).
+- Réorganisation de la réception du pare-feu (sessions et NAT avant la remise locale) : les 263 tests du moteur antérieurs passent sans modification.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **684 tests** : format 240, moteur 274, interface 115, contrats 2, API 53 sur PostgreSQL réel ;
+  - bundle principal 1 505 kB (431 kB gzip), Worker 349 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` :
+  - premier passage : 50 réussis, 1 échec dans `exercise.spec.ts` (bouton « Lancer le ping » pas encore actif dans le délai, sous la charge des parcours en parallèle) ;
+  - ce parcours, relancé seul trois fois : réussi trois fois ;
+  - second passage complet : **51 parcours** réussis, dont les 2 de `nat.spec.ts`.
+  - Échec intermittent noté, non corrigé : il touche un parcours de la phase 3, sans lien établi avec la tranche.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (« correcteur version 14 »).
+- Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : état d'exécution avec l'horloge du pare-feu, sessions traduites (flux d'origine et flux traduit), compteurs ; le chevauchement d'étiquette de la tranche 2 a disparu.
+- Défauts trouvés et corrigés en route :
+  - typage du protocole d'une adresse virtuelle (type littéral élargi dans un objet) ;
+  - identifiant d'écho ICMP changé par le PAT : la réponse n'aurait pas retrouvé sa session (clé de retour corrigée) ;
+  - texte « seule ce port » de la fiche.
+- Format **v19**, moteur **0.17.0**, correcteur **v14** (exercices inchangés, v5).
+- Limites connues : voir [protocols/pare-feu.md](protocols/pare-feu.md) et D-068.
+  - Pas de hairpin ni de NAT statique bidirectionnel automatique.
+  - Plages limitées aux 256 premières adresses.
+  - Le cas d'un port PAT déjà pris n'est vérifié que par construction : aucun scénario ne le provoque de façon déterministe.
 
 ### Vérifications de la tranche pare-feu (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

@@ -19,6 +19,11 @@ import {
   setFirewallService,
   setFirewallServiceGroup,
   setFirewallZone,
+  setFirewallPool,
+  setFirewallVirtualIp,
+  setFirewallSchedule,
+  setFirewallClock,
+  type WeekDay,
   type FirewallPolicy,
   type FirewallZone,
   setOspfInterface,
@@ -131,6 +136,46 @@ export function firewallScenario(options: { dmzZone?: boolean; rejectFirst?: boo
   if (!options.rejectFirst) rejectDmz();
   builder.policy("fw1", 50, { from: ["lan"], to: ["wan"], sources: ["LAN_NET"], services: ["HTTP"] });
   return builder.build();
+}
+
+/**
+ * NAT du pare-feu (v19) : LAN 192.168.1.0/24 (PC1), DMZ 10.0.0.0/24 (SRV :
+ * TCP 80 et 443), WAN 203.0.113.0/29 (FW1 .2, R1 .1) ; Internet simulé
+ * 198.51.100.0/24 (EXT : TCP 80, UDP 53). R1 ne connaît aucun réseau privé :
+ * sans NAT, aucune réponse ne revient. Plage PUBLIC 203.0.113.5-6.
+ * Adresses virtuelles : WEB (203.0.113.2, TCP 80 → SRV:80, sur l'adresse de
+ * l'interface) ; SECURE (203.0.113.4 entière → SRV, ARP mandataire).
+ * Horaire BUREAU : lundi à vendredi, 8 h - 18 h ; horloge réglable.
+ * Politiques : 10 LAN → WAN (HTTP, DNS, NTP, PING), NAT sur l'interface,
+ * journalisée ; 20 WAN → DMZ vers SRV, HTTP ; 30 WAN → DMZ vers SRV, HTTPS,
+ * aux heures de bureau ; 40 DMZ → WAN depuis SRV, NAT par la plage PUBLIC.
+ */
+export function natScenario(options: { sourceNat?: boolean; clock?: readonly [WeekDay, number] } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("nat", "Pare-feu : NAT et publication")
+    .device("pc1", "PC", 80, 120).device("sw1", "S-24", 260, 120)
+    .device("fw1", "NG-100", 460, 220).device("srv", "PC", 300, 400)
+    .device("r1", "R-200", 680, 220).device("ext", "PC", 880, 220)
+    .link("pc1", "eth0", "sw1", "ge1").link("sw1", "ge2", "fw1", "ge0")
+    .link("fw1", "ge1", "srv", "eth0").link("fw1", "ge2", "r1", "ge0").link("r1", "ge1", "ext", "eth0")
+    .ip("pc1", "eth0", "192.168.1.10/24").gateway("pc1", "192.168.1.1")
+    .ip("fw1", "ge0", "192.168.1.1/24").ip("fw1", "ge1", "10.0.0.1/24").ip("fw1", "ge2", "203.0.113.2/29")
+    .route("fw1", "0.0.0.0/0", "203.0.113.1")
+    .ip("srv", "eth0", "10.0.0.10/24").gateway("srv", "10.0.0.1").listen("srv", "tcp", 80).listen("srv", "tcp", 443)
+    .ip("r1", "ge0", "203.0.113.1/29").ip("r1", "ge1", "198.51.100.1/24")
+    .ip("ext", "eth0", "198.51.100.10/24").gateway("ext", "198.51.100.1").listen("ext", "tcp", 80).listen("ext", "udp", 53)
+    .zone("fw1", "ge0", "lan", true).zone("fw1", "ge1", "dmz").zone("fw1", "ge2", "wan")
+    .fwAddress("fw1", "LAN_NET", "192.168.1.0/24").fwAddress("fw1", "SRV", "10.0.0.10/32")
+    .fwPool("fw1", "PUBLIC", "203.0.113.5", "203.0.113.6")
+    .vip("fw1", "WEB", "ge2", "203.0.113.2", "10.0.0.10", ["tcp", 80, 80])
+    .vip("fw1", "SECURE", "ge2", "203.0.113.4", "10.0.0.10")
+    .fwSchedule("fw1", "BUREAU", ["mon", "tue", "wed", "thu", "fri"], 8, 18);
+  if (options.clock) builder.fwClock("fw1", options.clock[0], options.clock[1]);
+  return builder
+    .policy("fw1", 10, { from: ["lan"], to: ["wan"], sources: ["LAN_NET"], services: ["HTTP", "DNS", "NTP", "PING"], log: true, sourceNat: options.sourceNat === false ? null : "interface" })
+    .policy("fw1", 20, { from: ["wan"], to: ["dmz"], destinations: ["SRV"], services: ["HTTP"] })
+    .policy("fw1", 30, { from: ["wan"], to: ["dmz"], destinations: ["SRV"], services: ["HTTPS"], schedule: "BUREAU", log: true })
+    .policy("fw1", 40, { from: ["dmz"], to: ["wan"], sources: ["SRV"], sourceNat: "PUBLIC" })
+    .build();
 }
 
 /**
@@ -507,9 +552,32 @@ export class ScenarioBuilder {
     return this;
   }
 
+  fwPool(deviceId: string, name: string, start: string, end: string): this {
+    this.doc = ok(setFirewallPool(this.doc, { deviceId, name, value: { start, end } }));
+    return this;
+  }
+
+  /** Adresse virtuelle : interface, adresse externe → interne, et éventuellement protocole et ports. */
+  vip(deviceId: string, name: string, iface: string, external: string, mapped: string, ports: readonly ["tcp" | "udp", number, number] | null = null): this {
+    const value = { interface: iface, external, mapped, protocol: ports ? ports[0] : null, externalPort: ports ? ports[1] : null, mappedPort: ports ? ports[2] : null };
+    this.doc = ok(setFirewallVirtualIp(this.doc, { deviceId, name, value }));
+    return this;
+  }
+
+  /** Horaire : jours, début et fin en heures (fin exclue). */
+  fwSchedule(deviceId: string, name: string, days: readonly WeekDay[], startHour: number, endHour: number): this {
+    this.doc = ok(setFirewallSchedule(this.doc, { deviceId, name, value: { days: [...days], start: startHour * 60, end: endHour * 60 } }));
+    return this;
+  }
+
+  fwClock(deviceId: string, day: WeekDay, minutes: number): this {
+    this.doc = ok(setFirewallClock(this.doc, { deviceId, day, minutes }));
+    return this;
+  }
+
   /** Politique ajoutée en dernière position (valeurs par défaut : active, tout, accepter, sans journal). */
   policy(deviceId: string, id: number, rule: Partial<Omit<FirewallPolicy, "id">> & Pick<FirewallPolicy, "from" | "to">): this {
-    const policy: FirewallPolicy = { id, name: "", enabled: true, sources: ["all"], destinations: ["all"], services: ["ALL"], action: "accept", log: false, ...rule };
+    const policy: FirewallPolicy = { id, name: "", enabled: true, sources: ["all"], destinations: ["all"], services: ["ALL"], action: "accept", log: false, sourceNat: null, schedule: null, ...rule };
     this.doc = ok(setFirewallPolicy(this.doc, { deviceId, policy }));
     return this;
   }

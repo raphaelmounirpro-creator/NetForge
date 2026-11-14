@@ -1,5 +1,5 @@
 import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
-import { FIREWALL_LIMITS, isFirewallZone, parsePortRange } from "./firewall.js";
+import { DEFAULT_FIREWALL_CLOCK, FIREWALL_LIMITS, formatClockTime, isFirewallZone, isWeekDay, parseClockTime, parsePortRange } from "./firewall.js";
 import { getModel, type DeviceKind } from "./catalog.js";
 import {
   addStaticRoute,
@@ -20,6 +20,10 @@ import {
   setFirewallAddressGroup,
   setFirewallServiceGroup,
   setFirewallPolicy,
+  setFirewallPool,
+  setFirewallVirtualIp,
+  setFirewallSchedule,
+  setFirewallClock,
   deleteFirewallPolicy,
   moveFirewallPolicy,
   setInterfaceDhcp,
@@ -285,10 +289,19 @@ function policyCommand(device: Device, mode: CliMode, args: readonly string[]): 
   let log = false;
   let enabled = true;
   let name = "";
+  let sourceNat: string | null = null;
+  let schedule: string | null = null;
   for (let index = 0; index < words.length; index += 1) {
     const word = (words[index] ?? "").toLowerCase();
     if (word === "log") log = true;
     else if (word === "disabled") enabled = false;
+    else if (word === "nat" || word === "schedule") {
+      const value = words[index + 1];
+      if (value === undefined) return fail(mode, "cli.missing-argument", { argument: word });
+      if (word === "nat") sourceNat = value;
+      else schedule = value;
+      index += 1;
+    }
     else if (word === "name") {
       name = words.slice(index + 1).join(" ");
       break;
@@ -320,6 +333,8 @@ function policyCommand(device: Device, mode: CliMode, args: readonly string[]): 
     services: splitList(fields["service"] ?? ""),
     action,
     log,
+    sourceNat,
+    schedule,
   } as const;
   return ok(mode, { edit: (doc) => setFirewallPolicy(doc, { deviceId: device.id, policy }) });
 }
@@ -1433,6 +1448,78 @@ const COMMANDS: readonly CommandSpec[] = [
     }),
   ),
   {
+    id: "object-pool",
+    words: ["object", "pool"],
+    syntax: "<nom> <début>-<fin> | <nom> delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["nom", "plage"],
+    maxArgs: 2,
+    run: ({ device, mode, args }) => {
+      const [name = "", range = ""] = args;
+      if (range.toLowerCase() === "delete") return ok(mode, { edit: (doc) => setFirewallPool(doc, { deviceId: device.id, name, value: null }) });
+      const [start = "", end = start] = range.split("-");
+      return ok(mode, { edit: (doc) => setFirewallPool(doc, { deviceId: device.id, name, value: { start, end } }) });
+    },
+  },
+  {
+    id: "vip",
+    words: ["vip"],
+    syntax: "<nom> <interface> <externe> <interne> [<tcp|udp> <port-externe> <port-interne>] | <nom> delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["nom", "interface"],
+    maxArgs: 7,
+    run: ({ device, mode, args }) => {
+      const [name = "", portText = "", external = "", mapped = "", protocolText, externalText, mappedText] = args;
+      if (portText.toLowerCase() === "delete" && args.length === 2) return ok(mode, { edit: (doc) => setFirewallVirtualIp(doc, { deviceId: device.id, name, value: null }) });
+      if (mapped === "") return fail(mode, "cli.missing-argument", { argument: external === "" ? "externe" : "interne" });
+      const protocol = protocolText?.toLowerCase() ?? null;
+      if (protocol !== null && protocol !== "tcp" && protocol !== "udp") return invalid(mode, [error("app.invalid-protocol", { value: protocolText ?? "" })]);
+      const externalPort = externalText === undefined ? null : parseAppPort(externalText);
+      const mappedPort = mappedText === undefined ? null : parseAppPort(mappedText);
+      if (protocol !== null && (externalPort === null || mappedPort === null)) return invalid(mode, [error("app.invalid-port", { value: (externalPort === null ? externalText : mappedText) ?? "" })]);
+      return ok(mode, {
+        edit: (doc) => setFirewallVirtualIp(doc, { deviceId: device.id, name, value: { interface: portText.toLowerCase(), external, mapped, protocol, externalPort, mappedPort } }),
+      });
+    },
+  },
+  {
+    id: "schedule",
+    words: ["schedule"],
+    syntax: "<nom> <jours> <hh:mm>-<hh:mm> | <nom> delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["nom", "jours"],
+    maxArgs: 3,
+    run: ({ device, mode, args }) => {
+      const [name = "", daysText = "", hours = ""] = args;
+      if (daysText.toLowerCase() === "delete" && args.length === 2) return ok(mode, { edit: (doc) => setFirewallSchedule(doc, { deviceId: device.id, name, value: null }) });
+      const days = splitList(daysText.toLowerCase());
+      if (days.some((day) => !isWeekDay(day))) return invalid(mode, [error("firewall.invalid-schedule", { name })]);
+      const [startText = "", endText = ""] = hours.split("-");
+      const start = parseClockTime(startText);
+      const end = parseClockTime(endText);
+      if (start === null || end === null) return invalid(mode, [error("firewall.invalid-schedule", { name })]);
+      return ok(mode, { edit: (doc) => setFirewallSchedule(doc, { deviceId: device.id, name, value: { days: days.filter(isWeekDay), start, end } }) });
+    },
+  },
+  {
+    id: "clock",
+    words: ["clock"],
+    syntax: "<jour> <hh:mm>",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["jour", "heure"],
+    maxArgs: 2,
+    run: ({ device, mode, args }) => {
+      const [day = "", time = ""] = args;
+      const minutes = parseClockTime(time);
+      if (minutes === null || minutes >= 1440) return invalid(mode, [error("firewall.invalid-clock", { day, minutes: time })]);
+      return ok(mode, { edit: (doc) => setFirewallClock(doc, { deviceId: device.id, day: day.toLowerCase(), minutes }) });
+    },
+  },
+  {
     id: "policy",
     words: ["policy"],
     syntax: "<id> from <zones> to <zones> src <adresses> dst <adresses> service <services> action <accept|deny|reject> [log] [disabled] [name <texte>] | <id> delete | <id> move before <id>|end | <id> enable|disable",
@@ -1740,10 +1827,18 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     for (const item of firewall.services) lines.push(`object service ${item.name} ${item.protocol} ${item.from === item.to ? String(item.from) : `${String(item.from)}-${String(item.to)}`}`);
     for (const item of firewall.addressGroups) lines.push(`object group address ${item.name} ${item.members.join(",")}`);
     for (const item of firewall.serviceGroups) lines.push(`object group service ${item.name} ${item.members.join(",")}`);
+    for (const item of firewall.pools) lines.push(`object pool ${item.name} ${item.start}-${item.end}`);
+    for (const item of firewall.virtualIps) {
+      lines.push([`vip ${item.name} ${item.interface} ${item.external} ${item.mapped}`, item.protocol === null ? "" : `${item.protocol} ${String(item.externalPort)} ${String(item.mappedPort)}`].join(" ").trim());
+    }
+    for (const item of firewall.schedules) lines.push(`schedule ${item.name} ${item.days.join(",")} ${formatClockTime(item.start)}-${formatClockTime(item.end)}`);
+    if (firewall.clock.day !== DEFAULT_FIREWALL_CLOCK.day || firewall.clock.minutes !== DEFAULT_FIREWALL_CLOCK.minutes) lines.push(`clock ${firewall.clock.day} ${formatClockTime(firewall.clock.minutes)}`);
     for (const policy of firewall.policies) {
       lines.push(
         [
           `policy ${String(policy.id)} from ${policy.from.join(",")} to ${policy.to.join(",")} src ${policy.sources.join(",")} dst ${policy.destinations.join(",")} service ${policy.services.join(",")} action ${policy.action}`,
+          policy.sourceNat === null ? "" : `nat ${policy.sourceNat}`,
+          policy.schedule === null ? "" : `schedule ${policy.schedule}`,
           policy.log ? "log" : "",
           policy.enabled ? "" : "disabled",
           policy.name === "" ? "" : `name ${policy.name}`,

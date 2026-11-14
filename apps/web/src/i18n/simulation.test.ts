@@ -3,6 +3,7 @@ import {
   appsScenario,
   DEFAULT_PARAMETERS,
   firewallScenario,
+  natScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -797,7 +798,7 @@ describe("applications de test : textes", () => {
 describe("pare-feu : textes", () => {
   const connect = (deviceId: string, destination: string, port: number, protocol: "tcp" | "udp" = "tcp"): SimCommand => ({ type: "connect", deviceId, destination, port, protocol });
   const base = firewallScenario();
-  const deny = ok(setFirewallPolicy(base, { deviceId: "fw1", policy: { id: 40, name: "", enabled: true, from: ["lan"], to: ["dmz"], sources: ["all"], destinations: ["all"], services: ["ALL"], action: "deny", log: true } })).document;
+  const deny = ok(setFirewallPolicy(base, { deviceId: "fw1", policy: { id: 40, name: "", enabled: true, from: ["lan"], to: ["dmz"], sources: ["all"], destinations: ["all"], services: ["ALL"], action: "deny", log: true, sourceNat: null, schedule: null } })).document;
   const closedDns = ok(setListeningPort(base, { deviceId: "ext", protocol: "udp", port: 53, listening: false })).document;
   const runs = [
     run(base, [connect("pc1", "10.0.0.10", 80), connect("pc1", "10.0.0.10", 22), connect("ext", "10.0.0.10", 443), { type: "ping", deviceId: "ext", destination: "203.0.113.2", count: 1 }]),
@@ -805,6 +806,9 @@ describe("pare-feu : textes", () => {
     run(closedDns, [connect("pc1", "198.51.100.10", 53, "udp")]),
     run(firewallScenario({ dmzZone: false }), [connect("pc1", "10.0.0.10", 80)]),
     run(base, [connect("pc1", "10.0.0.10", 80)], { parameters: { firewallTimeouts: { ...DEFAULT_PARAMETERS.firewallTimeouts, tcpSynRecv: 1 } } }),
+    // NAT : source par l'interface et par plage (ARP mandataire), publication, erreur liée traduite, horaire écarté.
+    run(natScenario(), [connect("pc1", "198.51.100.10", 80), connect("srv", "198.51.100.10", 80), connect("ext", "203.0.113.2", 80), connect("pc1", "198.51.100.10", 123, "udp")]),
+    run(natScenario({ clock: ["sat", 600] }), [connect("ext", "203.0.113.4", 443)]),
   ];
 
   it("explique chaque décision du pare-feu aux deux niveaux, sans paramètre manquant", () => {

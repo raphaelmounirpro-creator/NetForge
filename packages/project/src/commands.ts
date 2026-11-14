@@ -2,6 +2,11 @@ import { compareListening, isAppPort, isAppProtocol, MAX_LISTENING_PORTS } from 
 import {
   emptyFirewall,
   FIREWALL_LIMITS,
+  MINUTES_PER_DAY,
+  NAT_INTERFACE,
+  isWeekDay,
+  type FirewallSchedule,
+  type FirewallVirtualIp,
   isFirewallName,
   isFirewallZone,
   isPredefinedAddress,
@@ -869,6 +874,8 @@ export function setFirewallPolicy(doc: NfgDocument, params: { deviceId: string; 
   if (unknownAddress !== undefined) return fail(error("firewall.unknown-object", { name: unknownAddress }));
   const unknownService = policy.services.find((name) => !isPredefinedService(name) && !services.objects.includes(name) && !services.groups.includes(name));
   if (unknownService !== undefined) return fail(error("firewall.unknown-object", { name: unknownService }));
+  if (policy.sourceNat !== null && policy.sourceNat !== NAT_INTERFACE && !firewall.pools.some((item) => item.name === policy.sourceNat)) return fail(error("firewall.unknown-pool", { name: policy.sourceNat }));
+  if (policy.schedule !== null && !firewall.schedules.some((item) => item.name === policy.schedule)) return fail(error("firewall.unknown-schedule", { name: policy.schedule }));
   const exists = firewall.policies.some((item) => item.id === policy.id);
   if (!exists && firewall.policies.length >= FIREWALL_LIMITS.policies) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.policies }));
   const policies = exists ? firewall.policies.map((item) => (item.id === policy.id ? policy : item)) : [...firewall.policies, policy];
@@ -895,6 +902,101 @@ export function moveFirewallPolicy(doc: NfgDocument, params: { deviceId: string;
   const rest = firewall.policies.filter((item) => item.id !== params.id);
   const index = params.before === null ? rest.length : rest.findIndex((item) => item.id === params.before);
   return withFirewall(doc, context, { ...firewall, policies: [...rest.slice(0, index), moved, ...rest.slice(index)] });
+}
+
+/** Nom libre parmi les plages, adresses virtuelles ou horaires (familles distinctes des objets). */
+function namedCheck(name: string, taken: readonly string[]): Issue | null {
+  if (!isFirewallName(name)) return error("firewall.invalid-name", { value: name });
+  if (name === NAT_INTERFACE) return error("firewall.reserved-name", { name });
+  return taken.includes(name) ? error("firewall.duplicate-name", { name }) : null;
+}
+
+/** Plage du NAT source (v19) : adresses de début et de fin incluses ; retrait refusé si une politique l'utilise. */
+export function setFirewallPool(doc: NfgDocument, params: { deviceId: string; name: string; value: { start: string; end: string } | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { firewall } = context;
+  const exists = firewall.pools.some((item) => item.name === params.name);
+  if (params.value === null) {
+    if (!exists) return fail(error("firewall.object-not-found", { name: params.name }));
+    const user = firewall.policies.find((item) => item.sourceNat === params.name);
+    if (user) return fail(error("firewall.object-in-use", { name: params.name, by: String(user.id) }));
+    return withFirewall(doc, context, { ...firewall, pools: firewall.pools.filter((item) => item.name !== params.name) });
+  }
+  const problem = namedCheck(params.name, exists ? [] : firewall.pools.map((item) => item.name));
+  if (problem) return fail(problem);
+  const start = parseIpv4(params.value.start);
+  const end = parseIpv4(params.value.end);
+  if (start === null) return fail(error("ipv4.invalid-address", { value: params.value.start }));
+  if (end === null) return fail(error("ipv4.invalid-address", { value: params.value.end }));
+  if (start >>> 0 > end >>> 0) return fail(error("firewall.invalid-range", { start: params.value.start, end: params.value.end }));
+  if (!exists && firewall.pools.length >= FIREWALL_LIMITS.pools) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.pools }));
+  return withFirewall(doc, context, { ...firewall, pools: upsertNamed(firewall.pools, { name: params.name, start: params.value.start, end: params.value.end }) });
+}
+
+/**
+ * Adresse virtuelle (NAT de destination, v19) : interface de réception,
+ * adresse externe, adresse interne ; protocole et ports facultatifs mais
+ * ensemble (redirection d'un port) ; une seule redirection par interface,
+ * adresse, protocole et port externes.
+ */
+export function setFirewallVirtualIp(doc: NfgDocument, params: { deviceId: string; name: string; value: Omit<FirewallVirtualIp, "name"> | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { device, firewall } = context;
+  const exists = firewall.virtualIps.some((item) => item.name === params.name);
+  if (params.value === null) {
+    if (!exists) return fail(error("firewall.object-not-found", { name: params.name }));
+    return withFirewall(doc, context, { ...firewall, virtualIps: firewall.virtualIps.filter((item) => item.name !== params.name) });
+  }
+  const problem = namedCheck(params.name, exists ? [] : firewall.virtualIps.map((item) => item.name));
+  if (problem) return fail(problem);
+  const value = params.value;
+  if (!findPort(device.model, value.interface)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: value.interface }));
+  for (const address of [value.external, value.mapped]) if (!isIpv4Address(address)) return fail(error("ipv4.invalid-address", { value: address }));
+  const portsGiven = value.externalPort !== null && value.mappedPort !== null;
+  const portsAbsent = value.externalPort === null && value.mappedPort === null;
+  if ((value.protocol === null && !portsAbsent) || (value.protocol !== null && !portsGiven) || (portsGiven && !(isAppPort(value.externalPort ?? 0) && isAppPort(value.mappedPort ?? 0)))) {
+    return fail(error("firewall.invalid-vip", { name: params.name }));
+  }
+  const clash = firewall.virtualIps.find(
+    (item) => item.name !== params.name && item.interface === value.interface && item.external === value.external && (item.protocol === null || value.protocol === null || (item.protocol === value.protocol && item.externalPort === value.externalPort)),
+  );
+  if (clash) return fail(error("firewall.duplicate-vip", { name: params.name, other: clash.name }));
+  if (!exists && firewall.virtualIps.length >= FIREWALL_LIMITS.virtualIps) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.virtualIps }));
+  return withFirewall(doc, context, { ...firewall, virtualIps: upsertNamed(firewall.virtualIps, { name: params.name, ...value }) });
+}
+
+/** Horaire (v19) : jours et plage « début inclus, fin exclue » ; retrait refusé si une politique l'utilise. */
+export function setFirewallSchedule(doc: NfgDocument, params: { deviceId: string; name: string; value: Omit<FirewallSchedule, "name"> | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { firewall } = context;
+  const exists = firewall.schedules.some((item) => item.name === params.name);
+  if (params.value === null) {
+    if (!exists) return fail(error("firewall.object-not-found", { name: params.name }));
+    const user = firewall.policies.find((item) => item.schedule === params.name);
+    if (user) return fail(error("firewall.object-in-use", { name: params.name, by: String(user.id) }));
+    return withFirewall(doc, context, { ...firewall, schedules: firewall.schedules.filter((item) => item.name !== params.name) });
+  }
+  const problem = namedCheck(params.name, exists ? [] : firewall.schedules.map((item) => item.name));
+  if (problem) return fail(problem);
+  const { start, end } = params.value;
+  const days = [...new Set(params.value.days)].filter(isWeekDay);
+  if (days.length === 0 || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > MINUTES_PER_DAY || start >= end) {
+    return fail(error("firewall.invalid-schedule", { name: params.name }));
+  }
+  if (!exists && firewall.schedules.length >= FIREWALL_LIMITS.schedules) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.schedules }));
+  const ordered = (["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const).filter((day) => days.includes(day));
+  return withFirewall(doc, context, { ...firewall, schedules: upsertNamed(firewall.schedules, { name: params.name, days: ordered, start, end }) });
+}
+
+/** Horloge simulée (v19) : jour et heure du pare-feu au démarrage de la simulation. */
+export function setFirewallClock(doc: NfgDocument, params: { deviceId: string; day: string; minutes: number }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  if (!isWeekDay(params.day) || !Number.isInteger(params.minutes) || params.minutes < 0 || params.minutes >= MINUTES_PER_DAY) return fail(error("firewall.invalid-clock", { day: params.day, minutes: params.minutes }));
+  return withFirewall(doc, context, { ...context.firewall, clock: { day: params.day, minutes: params.minutes } });
 }
 
 /**

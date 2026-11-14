@@ -1,6 +1,10 @@
 import {
   addressInSet,
   carriesVlan,
+  NAT_INTERFACE,
+  scheduleActive,
+  WEEK_DAYS,
+  type WeekDay,
   DEFAULT_SWITCHPORT,
   formatIpv4,
   isForwarding,
@@ -333,6 +337,11 @@ interface FirewallSession {
   readonly sourcePort: number;
   readonly destination: string;
   readonly destinationPort: number;
+  /** Flux tel qu'il repart (NAT source et de destination appliqués) ; identique sans NAT. */
+  readonly natSource: string;
+  readonly natSourcePort: number;
+  readonly natDestination: string;
+  readonly natDestinationPort: number;
   readonly fromZone: FirewallZone;
   readonly toZone: FirewallZone;
   readonly policyId: number;
@@ -367,6 +376,26 @@ function flowOf(packet: Ipv4Packet): { protocol: "tcp" | "udp" | "icmp"; sourceP
   const payload = packet.payload;
   if (payload.kind === "tcp" || payload.kind === "udp") return { protocol: payload.kind, sourcePort: payload.sourcePort, destinationPort: payload.destinationPort };
   if (payload.kind === "icmp" && !isIcmpError(payload)) return { protocol: "icmp", sourcePort: payload.identifier, destinationPort: payload.identifier };
+  return null;
+}
+
+/** Paquet réécrit (adresses et ports ; identifiant d'un écho ICMP : port source à l'aller, port de destination au retour). */
+function rewritePacket(packet: Ipv4Packet, source: string, sourcePort: number, destination: string, destinationPort: number): Ipv4Packet {
+  const payload = packet.payload;
+  if (payload.kind === "tcp" || payload.kind === "udp") return { ...packet, source, destination, payload: { ...payload, sourcePort, destinationPort } };
+  if (payload.kind === "icmp" && !isIcmpError(payload)) return { ...packet, source, destination, payload: { ...payload, identifier: payload.type === "echo-request" ? sourcePort : destinationPort } };
+  return { ...packet, source, destination };
+}
+
+/** 8 premiers octets cités, avec d'autres ports (identifiant pour un écho ICMP). */
+function rewriteHeader(header: QuotedHeader, sourcePort: number, destinationPort: number): QuotedHeader {
+  return header.kind === "icmp" ? { ...header, identifier: sourcePort } : { ...header, sourcePort, destinationPort };
+}
+
+/** Premier port libre à partir de « preferred » (conservé s'il est libre), puis au-dessus de 1024 (PAT). */
+function freePort(preferred: number, taken: (port: number) => boolean): number | null {
+  if (!taken(preferred)) return preferred;
+  for (let port = 1024; port <= 65535; port += 1) if (!taken(port)) return port;
   return null;
 }
 
@@ -1831,6 +1860,19 @@ export class Simulation {
       this.transmit(device, port, reply, exchange);
       return;
     }
+    // Adresse virtuelle d'un pare-feu (NAT de destination) : il répond pour elle sur l'interface liée (ARP mandataire).
+    if (arp.operation === "request" && arp.targetIp !== port.ipv4.address && device.firewall && this.firewallClaims(device.firewall, port, arp.targetIp)) {
+      this.learnArp(device, state, port, arp.senderIp, arp.senderMac, exchange);
+      const reply: EthernetFrame = {
+        kind: "ethernet",
+        source: port.mac,
+        destination: arp.senderMac,
+        payload: { kind: "arp", operation: "reply", senderMac: port.mac, senderIp: arp.targetIp, targetMac: arp.senderMac, targetIp: arp.senderIp },
+      };
+      this.emit("fw.proxy-arp", { address: arp.targetIp, to: arp.senderIp }, { ...where, pdu: reply.payload });
+      this.transmit(device, port, reply, exchange);
+      return;
+    }
     if (arp.targetIp !== port.ipv4.address) {
       this.emit("arp.not-target", { targetIp: arp.targetIp, senderIp: arp.senderIp }, where);
       // RFC 826 : une entrée existante est mise à jour même si la requête vise un autre hôte.
@@ -2015,6 +2057,10 @@ export class Simulation {
       else this.emit("ip.broadcast-dropped", { destination: packet.destination }, where);
       return;
     }
+    if (device.firewall) {
+      this.firewallReceive(device, port, packet, exchange);
+      return;
+    }
     // Adresse virtuelle d'un routeur qui n'en est pas propriétaire : Accept_Mode faux par défaut, paquet refusé (RFC 5798 §6.4.3, étape 650).
     const virtual = device.kind === "router" ? device.ports.map((item) => this.vrrpOn(device, item)).find((group) => group && !group.owner && group.value === destination) : undefined;
     if (virtual) {
@@ -2022,11 +2068,6 @@ export class Simulation {
       return;
     }
     if (this.ownsAddress(device, destination)) {
-      // Pare-feu : seul le ping autorisé sur l'interface de réception lui est remis (accès d'administration).
-      if (device.firewall && !(packet.payload.kind === "icmp" && packet.payload.type === "echo-request" && device.firewall.adminPing.has(port.portId))) {
-        this.emit("fw.local-denied", { source: packet.source, protocol: packet.payload.kind, interface: port.portId }, where);
-        return;
-      }
       this.emit("ip.local", { destination: packet.destination }, where);
       this.deliverLocal(device, packet, exchange, port);
       return;
@@ -2043,10 +2084,6 @@ export class Simulation {
     if (packet.ttl <= 1) {
       this.emit("ip.ttl-expired", { ttl: packet.ttl }, where);
       this.sendIcmpError(device, packet, "time-exceeded", 0, exchange);
-      return;
-    }
-    if (device.firewall) {
-      this.firewallForward(device, port, packet, exchange);
       return;
     }
     this.forward(device, packet, exchange, where);
@@ -2080,95 +2117,201 @@ export class Simulation {
   }
 
   /**
-   * Ordre de traitement d'un paquet à relayer (docs/protocols/pare-feu.md) :
-   * 1. session existante, dans un sens ou dans l'autre, ou erreur ICMP liée à
-   *    une session : relais sans nouvelle décision ;
-   * 2. sinon, TCP sans SYN ou réponse sans session : refus ;
-   * 3. route vers la destination (sans route : erreur ICMP, comme un routeur),
-   *    zones d'entrée et de sortie, puis première politique active qui
-   *    correspond ; à défaut, refus implicite ;
-   * 4. acceptation : création de la session, puis relais.
-   * Le NAT (tranche 3) s'insère avant la route (destination) et après la politique (source).
+   * Adresses pour lesquelles le pare-feu répond à l'ARP sur cette interface :
+   * adresses virtuelles qui lui sont liées, adresses des plages de NAT source
+   * comprises dans le réseau de l'interface.
    */
-  private firewallForward(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, exchange: string | null): void {
+  private firewallClaims(firewall: NonNullable<RuntimeDevice["firewall"]>, port: RuntimePort, address: string): boolean {
+    if (firewall.virtualIps.some((vip) => vip.interface === port.portId && vip.external === address)) return true;
+    const value = (parseIpv4(address) ?? 0) >>> 0;
+    const ipv4 = port.ipv4;
+    if (!ipv4 || networkAddress(value, ipv4.prefixLength) >>> 0 !== networkAddress(ipv4.value, ipv4.prefixLength) >>> 0) return false;
+    return [...firewall.pools.values()].some(([start, end]) => value >= start && value <= end);
+  }
+
+  /** Minute de la semaine selon l'horloge simulée du pare-feu (lundi 0 h 00 = 0). */
+  private firewallMinute(firewall: NonNullable<RuntimeDevice["firewall"]>): { day: WeekDay; minutes: number } {
+    const minute = (firewall.clockStart + Math.floor(this.clock / fromSeconds(60))) % (7 * 1440);
+    return { day: WEEK_DAYS[Math.floor(minute / 1440)] ?? "mon", minutes: minute % 1440 };
+  }
+
+  /** Relais d'un paquet accepté (session ou nouveau flux) : TTL, puis route et émission comme un routeur. */
+  private firewallRelay(device: RuntimeDevice, packet: Ipv4Packet, exchange: string | null, where: Where): void {
+    if (packet.ttl <= 1) {
+      this.emit("ip.ttl-expired", { ttl: packet.ttl }, where);
+      this.sendIcmpError(device, packet, "time-exceeded", 0, exchange);
+      return;
+    }
+    this.forward(device, packet, exchange, where);
+  }
+
+  /**
+   * Ordre de traitement d'un paquet reçu par le pare-feu (docs/protocols/pare-feu.md) :
+   * 1. erreur ICMP liée à une session : traduite si besoin, puis relayée ;
+   * 2. session existante, dans un sens ou dans l'autre : traduite, relayée ;
+   * 3. NAT de destination (adresse virtuelle de l'interface de réception) ;
+   * 4. sinon, paquet destiné au pare-feu : accès d'administration (ping) ;
+   * 5. TTL, nouveau flux bien formé (SYN, demande d'écho) ;
+   * 6. route vers la destination traduite, zones, première politique active
+   *    (horaire compris) ; à défaut, refus implicite ;
+   * 7. acceptation : NAT source, session, relais.
+   */
+  private firewallReceive(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, exchange: string | null): void {
     const firewall = device.firewall;
     if (!firewall) return;
     const where: Where = { device, port, exchange, pdu: packet };
     const state = this.firewallState(device.id);
     const payload = packet.payload;
-    // Erreur ICMP : relayée seulement si le paquet qu'elle cite appartient à une session (trafic lié).
+    const destinationValue = parseIpv4(packet.destination) ?? 0;
+    // 1. Erreur ICMP : relayée seulement si le datagramme cité appartient à une session (trafic lié).
     if (payload.kind === "icmp" && isIcmpError(payload)) {
       const quoted = payload.original;
       const header = quoted.header;
       const ports = header.kind === "icmp" ? [header.identifier, header.identifier] : [header.sourcePort, header.destinationPort];
-      const key = tupleKey(header.kind, quoted.source, ports[0] ?? 0, quoted.destination, ports[1] ?? 0);
-      const session = state.sessions.get(key) ?? state.sessions.get(state.replies.get(key) ?? "");
+      // Datagramme cité retourné : clé de retour (erreur sur un paquet sorti à l'aller) ou clé d'aller (erreur sur une réponse).
+      const back = tupleKey(header.kind, quoted.destination, ports[1] ?? 0, quoted.source, ports[0] ?? 0);
+      const forwardKey = state.replies.get(back);
+      const session = forwardKey === undefined ? state.sessions.get(back) : state.sessions.get(forwardKey);
       if (!session) {
         this.emit("fw.no-session", { protocol: "icmp", source: packet.source, destination: packet.destination, reason: "unrelated-error" }, where);
         return;
       }
-      this.emit("fw.related", { sessionId: session.id, type: payload.type, code: payload.code }, where);
-      this.forward(device, packet, exchange, where);
+      const toOriginator = forwardKey !== undefined;
+      const translated: Ipv4Packet = toOriginator
+        ? {
+            ...packet,
+            destination: session.source,
+            payload: { ...payload, original: { ...quoted, source: session.source, destination: session.destination, header: rewriteHeader(header, session.sourcePort, session.destinationPort) } },
+          }
+        : {
+            ...packet,
+            destination: session.natDestination,
+            payload: { ...payload, original: { ...quoted, source: session.natDestination, destination: session.natSource, header: rewriteHeader(header, session.natDestinationPort, session.natSourcePort) } },
+          };
+      this.emit("fw.related", { sessionId: session.id, type: payload.type, code: payload.code, translated: translated.destination !== packet.destination }, where);
+      this.firewallRelay(device, translated, exchange, { ...where, pdu: translated });
       return;
     }
     const flow = flowOf(packet);
+    // 2. Session existante : traduction de la session, puis relais sans nouvelle décision.
+    if (flow) {
+      const key = tupleKey(flow.protocol, packet.source, flow.sourcePort, packet.destination, flow.destinationPort);
+      const replyOf = state.replies.get(key);
+      const existing = state.sessions.get(key) ?? (replyOf === undefined ? undefined : state.sessions.get(replyOf));
+      if (existing) {
+        const direction = state.sessions.has(key) ? "original" : "reply";
+        const translated =
+          direction === "original"
+            ? rewritePacket(packet, existing.natSource, existing.natSourcePort, existing.natDestination, existing.natDestinationPort)
+            : rewritePacket(packet, existing.destination, existing.destinationPort, existing.source, existing.sourcePort);
+        this.advanceSession(device, existing, direction, packet);
+        this.emit("fw.session", { sessionId: existing.id, direction, state: existing.state, policyId: existing.policyId, translated: translated.source !== packet.source || translated.destination !== packet.destination }, where);
+        this.firewallRelay(device, translated, exchange, { ...where, pdu: translated });
+        return;
+      }
+    }
+    // 3. NAT de destination : adresse virtuelle liée à l'interface de réception (et au port, s'il est précisé).
+    const vip = flow
+      ? firewall.virtualIps.find(
+          (item) => item.interface === port.portId && item.external === packet.destination && (item.protocol === null || (item.protocol === flow.protocol && item.externalPort === flow.destinationPort)),
+        )
+      : undefined;
+    // 4. Paquet destiné au pare-feu lui-même : seul le ping autorisé sur l'interface de réception lui est remis.
+    if (!vip && this.ownsAddress(device, destinationValue)) {
+      if (payload.kind === "icmp" && payload.type === "echo-request" && firewall.adminPing.has(port.portId)) {
+        this.emit("ip.local", { destination: packet.destination }, where);
+        this.deliverLocal(device, packet, exchange, port);
+      } else {
+        this.emit("fw.local-denied", { source: packet.source, protocol: payload.kind, interface: port.portId }, where);
+      }
+      return;
+    }
+    // 5. Relais : diffusion dirigée refusée, TTL comme un routeur, nouveau flux bien formé.
+    const directedBroadcast = device.ports.some((item) => item.ipv4 && item.ipv4.prefixLength <= 30 && item.ipv4.broadcast === destinationValue);
+    if (destinationValue === 0xffffffff || directedBroadcast) {
+      this.emit("ip.broadcast-dropped", { destination: packet.destination }, where);
+      return;
+    }
+    if (packet.ttl <= 1) {
+      this.emit("ip.ttl-expired", { ttl: packet.ttl }, where);
+      this.sendIcmpError(device, packet, "time-exceeded", 0, exchange);
+      return;
+    }
     if (!flow) {
       this.emit("fw.no-session", { protocol: payload.kind, source: packet.source, destination: packet.destination, reason: "not-tracked" }, where);
       return;
     }
-    const key = tupleKey(flow.protocol, packet.source, flow.sourcePort, packet.destination, flow.destinationPort);
-    const replyOf = state.replies.get(key);
-    const existing = state.sessions.get(key) ?? (replyOf === undefined ? undefined : state.sessions.get(replyOf));
-    if (existing) {
-      const direction = state.sessions.has(key) ? "original" : "reply";
-      this.advanceSession(device, existing, direction, packet);
-      this.emit("fw.session", { sessionId: existing.id, direction, state: existing.state, policyId: existing.policyId }, where);
-      this.forward(device, packet, exchange, where);
-      return;
-    }
-    // Nouveau flux : il doit l'ouvrir (SYN pour TCP, demande d'écho pour ICMP).
     if ((payload.kind === "tcp" && !(payload.flags.syn && !payload.flags.ack)) || (payload.kind === "icmp" && payload.type !== "echo-request")) {
       this.emit("fw.no-session", { protocol: flow.protocol, source: packet.source, destination: packet.destination, reason: payload.kind === "tcp" ? "not-syn" : "reply" }, where);
       return;
     }
-    const routes = this.routes(device);
-    const route = lookup(routes, parseIpv4(packet.destination) ?? 0);
+    const natDestination = vip ? vip.mapped : packet.destination;
+    const natDestinationPort = vip?.mappedPort ?? flow.destinationPort;
+    const dnat = vip ? rewritePacket(packet, packet.source, flow.sourcePort, natDestination, natDestinationPort) : packet;
+    if (vip) this.emit("fw.dnat", { vip: vip.name, destination: packet.destination, port: flow.protocol === "icmp" ? null : flow.destinationPort, mapped: natDestination, mappedPort: flow.protocol === "icmp" ? null : natDestinationPort }, where);
+    // 6. Route vers la destination traduite, zones, politique.
+    const route = lookup(this.routes(device), parseIpv4(natDestination) ?? 0);
     if (!route?.port) {
-      this.forward(device, packet, exchange, where);
+      this.forward(device, dnat, exchange, where);
       return;
     }
     const fromZone = firewall.zones.get(port.portId) ?? null;
     const toZone = firewall.zones.get(route.port.parent ?? route.port.portId) ?? null;
     const sourceValue = parseIpv4(packet.source) ?? 0;
-    const destinationValue = parseIpv4(packet.destination) ?? 0;
-    const servicePort = flow.protocol === "icmp" ? null : flow.destinationPort;
-    const policy =
-      fromZone === null || toZone === null
-        ? undefined
-        : firewall.policies.find(
-            (item) =>
-              item.enabled &&
-              item.from.has(fromZone) &&
-              item.to.has(toZone) &&
-              addressInSet(item.sources, sourceValue) &&
-              addressInSet(item.destinations, destinationValue) &&
-              serviceMatches(item.services, flow.protocol, servicePort),
-          );
-    const flowParams = { protocol: flow.protocol, source: packet.source, destination: packet.destination, port: servicePort, fromZone, toZone };
+    const natDestinationValue = parseIpv4(natDestination) ?? 0;
+    const servicePort = flow.protocol === "icmp" ? null : natDestinationPort;
+    const now = this.firewallMinute(firewall);
+    const matches = (item: (typeof firewall.policies)[number]) =>
+      item.enabled &&
+      fromZone !== null &&
+      toZone !== null &&
+      item.from.has(fromZone) &&
+      item.to.has(toZone) &&
+      addressInSet(item.sources, sourceValue) &&
+      addressInSet(item.destinations, natDestinationValue) &&
+      serviceMatches(item.services, flow.protocol, servicePort);
+    const inSchedule = (item: (typeof firewall.policies)[number]) => item.schedule === null || scheduleActive(item.schedule, now.day, now.minutes);
+    const policy = firewall.policies.find((item) => matches(item) && inSchedule(item));
+    // Politique écartée par son horaire, avant celle qui s'applique : signalée pour l'explication.
+    const skipped = firewall.policies.find((item) => matches(item) && !inSchedule(item) && (!policy || firewall.policies.indexOf(item) < firewall.policies.indexOf(policy)));
+    const flowParams = { protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone, outOfSchedule: skipped?.id ?? null };
     this.dirtyDevices.add(device.id);
     if (!policy) {
       state.implicitHits += 1;
-      this.logTraffic(state, { policyId: 0, action: "deny", ...flowParams });
+      this.logTraffic(state, { policyId: 0, action: "deny", protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone });
       this.emit("fw.deny", { ...flowParams, policyId: 0, reason: fromZone === null || toZone === null ? "no-zone" : "implicit", interface: fromZone === null ? port.portId : (route.port.parent ?? route.port.portId) }, where);
       return;
     }
     state.hits.set(policy.id, (state.hits.get(policy.id) ?? 0) + 1);
-    if (policy.log) this.logTraffic(state, { policyId: policy.id, action: policy.action, ...flowParams });
+    if (policy.log) this.logTraffic(state, { policyId: policy.id, action: policy.action, protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone });
     if (policy.action !== "accept") {
       this.emit(policy.action === "deny" ? "fw.deny" : "fw.reject", { ...flowParams, policyId: policy.id, name: policy.name, reason: "policy" }, where);
       if (policy.action === "reject") this.sendIcmpError(device, packet, "destination-unreachable", ICMP_ADMIN_PROHIBITED, exchange);
       return;
     }
+    // 7. NAT source : adresse de l'interface de sortie ou d'une plage ; port conservé s'il est libre, sinon le premier libre (PAT).
+    let natSource = packet.source;
+    let natSourcePort = flow.sourcePort;
+    if (policy.sourceNat !== null) {
+      // Port (ou identifiant d'écho) déjà pris si une session attend une réponse vers cette adresse et ce port.
+      const taken = (address: string) => (candidate: number) =>
+        state.replies.has(flow.protocol === "icmp" ? tupleKey("icmp", natDestination, candidate, address, candidate) : tupleKey(flow.protocol, natDestination, natDestinationPort, address, candidate));
+      const range = policy.sourceNat === NAT_INTERFACE ? null : firewall.pools.get(policy.sourceNat);
+      const candidates = range ? Array.from({ length: Math.min(range[1] - range[0] + 1, 256) }, (_, index) => formatIpv4(range[0] + index)) : [route.port.ipv4?.address ?? packet.source];
+      const chosen = candidates.flatMap((address) => {
+        const free = freePort(flow.sourcePort, taken(address));
+        return free === null ? [] : [{ address, port: free }];
+      })[0];
+      if (!chosen) {
+        this.emit("fw.deny", { ...flowParams, policyId: policy.id, reason: "nat-exhausted" }, where);
+        return;
+      }
+      natSource = chosen.address;
+      natSourcePort = chosen.port;
+      this.emit("fw.snat", { source: packet.source, sourcePort: flow.protocol === "icmp" ? null : flow.sourcePort, natSource, natSourcePort: flow.protocol === "icmp" ? null : natSourcePort, pool: policy.sourceNat }, where);
+    }
+    // Écho ICMP : l'identifiant tient lieu des deux ports, traduit des deux côtés.
+    const finalDestinationPort = flow.protocol === "icmp" ? natSourcePort : natDestinationPort;
     const session: FirewallSession = {
       id: state.nextSession,
       protocol: flow.protocol,
@@ -2176,6 +2319,10 @@ export class Simulation {
       sourcePort: flow.sourcePort,
       destination: packet.destination,
       destinationPort: flow.destinationPort,
+      natSource,
+      natSourcePort,
+      natDestination,
+      natDestinationPort: finalDestinationPort,
       fromZone: fromZone ?? "lan",
       toZone: toZone ?? "lan",
       policyId: policy.id,
@@ -2185,12 +2332,14 @@ export class Simulation {
       expiresAt: 0,
       generation: 0,
     };
+    const key = tupleKey(flow.protocol, packet.source, flow.sourcePort, packet.destination, flow.destinationPort);
     state.nextSession += 1;
     state.sessions.set(key, session);
-    state.replies.set(tupleKey(flow.protocol, packet.destination, flow.destinationPort, packet.source, flow.sourcePort), key);
+    state.replies.set(tupleKey(flow.protocol, natDestination, finalDestinationPort, natSource, natSourcePort), key);
     this.armFirewallExpiry(device, key, session);
     this.emit("fw.accept", { ...flowParams, policyId: policy.id, name: policy.name, sessionId: session.id }, where);
-    this.forward(device, packet, exchange, where);
+    const translated = rewritePacket(packet, natSource, natSourcePort, natDestination, finalDestinationPort);
+    this.forward(device, translated, exchange, { ...where, pdu: translated });
   }
 
   /** États d'une session au fil des paquets (TCP simplifié d'après netfilter ; UDP répondu ; écho ICMP). */
@@ -2250,7 +2399,7 @@ export class Simulation {
     const session = state?.sessions.get(key);
     if (!state || session?.generation !== generation) return;
     state.sessions.delete(key);
-    state.replies.delete(tupleKey(session.protocol, session.destination, session.destinationPort, session.source, session.sourcePort));
+    state.replies.delete(tupleKey(session.protocol, session.natDestination, session.natDestinationPort, session.natSource, session.natSourcePort));
     this.dirtyDevices.add(deviceId);
     this.emit("fw.session-expired", { sessionId: session.id, protocol: session.protocol, source: session.source, destination: session.destination, state: session.state }, { device: this.device(deviceId) });
   }
@@ -2276,6 +2425,10 @@ export class Simulation {
           sourcePort: session.sourcePort,
           destination: session.destination,
           destinationPort: session.destinationPort,
+          natSource: session.natSource,
+          natSourcePort: session.natSourcePort,
+          natDestination: session.natDestination,
+          natDestinationPort: session.natDestinationPort,
           fromZone: session.fromZone,
           toZone: session.toZone,
           policyId: session.policyId,
@@ -2284,6 +2437,7 @@ export class Simulation {
           expiresAt: session.expiresAt,
         })),
       log: [...(state?.log ?? [])],
+      wallClock: this.firewallMinute(firewall),
     };
   }
 

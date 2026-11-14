@@ -1,4 +1,4 @@
-import type { DeviceKind, FirewallAction, FirewallZone } from "@netforge/project";
+import type { DeviceKind, FirewallAction, FirewallZone, WeekDay } from "@netforge/project";
 import type { MacAddress } from "./mac.js";
 import type { IcmpError } from "./pdu.js";
 import type { InactiveReason, RouteKind } from "./routing.js";
@@ -224,6 +224,11 @@ export interface FirewallSessionView {
   readonly sourcePort: number;
   readonly destination: string;
   readonly destinationPort: number;
+  /** Flux après traduction (NAT source, NAT de destination) ; identique sans NAT. */
+  readonly natSource: string;
+  readonly natSourcePort: number;
+  readonly natDestination: string;
+  readonly natDestinationPort: number;
   readonly fromZone: FirewallZone;
   readonly toZone: FirewallZone;
   readonly policyId: number;
@@ -253,6 +258,8 @@ export interface FirewallView {
   readonly sessions: readonly FirewallSessionView[];
   /** Journal du trafic (100 dernières entrées) : politiques journalisées et refus implicite. */
   readonly log: readonly FirewallLogView[];
+  /** Horloge simulée du pare-feu à l'instant du relevé (horaires des politiques). */
+  readonly wallClock: { readonly day: WeekDay; readonly minutes: number };
 }
 
 /** Entrée de la table RIP : réseau local (annoncé), route apprise valide, ou en cours de suppression. */

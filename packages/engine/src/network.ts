@@ -5,6 +5,10 @@ import {
   resolveServices,
   type AddressSet,
   type FirewallAction,
+  type FirewallSchedule,
+  type FirewallVirtualIp,
+  WEEK_DAYS,
+  MINUTES_PER_DAY,
   type FirewallZone,
   type ServiceSet,
   isOptical,
@@ -121,11 +125,20 @@ export interface RuntimeFirewallPolicy {
   readonly services: ServiceSet;
   readonly action: FirewallAction;
   readonly log: boolean;
+  /** NAT source : « interface », nom de plage, ou null. */
+  readonly sourceNat: string | null;
+  /** Horaire (null : toujours active). */
+  readonly schedule: FirewallSchedule | null;
 }
 
 export interface RuntimeFirewall {
   readonly zones: ReadonlyMap<string, FirewallZone>;
   readonly adminPing: ReadonlySet<string>;
+  /** Plages du NAT source : adresses de début et de fin (entiers non signés). */
+  readonly pools: ReadonlyMap<string, readonly [number, number]>;
+  readonly virtualIps: readonly FirewallVirtualIp[];
+  /** Horloge au démarrage : minute de la semaine (lundi 0 h 00 = 0). */
+  readonly clockStart: number;
   /** Dans l'ordre d'évaluation ; une politique aux références introuvables (refusée par la validation) est ignorée. */
   readonly policies: readonly RuntimeFirewallPolicy[];
 }
@@ -256,11 +269,19 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
     const destinations = resolveAddresses(config, policy.destinations);
     const services = resolveServices(config, policy.services);
     if (!sources || !destinations || !services) return [];
-    return [{ id: policy.id, name: policy.name, enabled: policy.enabled, from: new Set(policy.from), to: new Set(policy.to), sources, destinations, services, action: policy.action, log: policy.log }];
+    const schedule = policy.schedule === null ? null : (config.schedules.find((item) => item.name === policy.schedule) ?? null);
+    return [{ id: policy.id, name: policy.name, enabled: policy.enabled, from: new Set(policy.from), to: new Set(policy.to), sources, destinations, services, action: policy.action, log: policy.log, sourceNat: policy.sourceNat, schedule }];
   });
   return {
     zones: new Map(Object.entries(config.zones).flatMap(([port, zone]) => (zone === undefined ? [] : [[port, zone] as const]))),
     adminPing: new Set(config.adminPing),
+    pools: new Map(config.pools.flatMap((pool) => {
+      const start = parseIpv4(pool.start);
+      const end = parseIpv4(pool.end);
+      return start === null || end === null ? [] : [[pool.name, [start >>> 0, end >>> 0] as const] as const];
+    })),
+    virtualIps: config.virtualIps,
+    clockStart: WEEK_DAYS.indexOf(config.clock.day) * MINUTES_PER_DAY + config.clock.minutes,
     policies,
   };
 }

@@ -38,8 +38,10 @@ import { createSimulation } from "./simulation.js";
  * impossible » ; erreurs ICMP pour l'UDP et le TCP (port inaccessible).
  * Version 13 : pare-feu NG-100 (format v18), zones, objets et politiques
  * protégés par la fonction « firewall » ; routes statiques du pare-feu par « routes ».
+ * Version 14 : NAT, adresses virtuelles et horaires du pare-feu (format v19),
+ * protégés par « firewall » ; sessions et NAT avant la remise locale au pare-feu.
  */
-export const EVALUATOR_VERSION = 13;
+export const EVALUATOR_VERSION = 14;
 
 export const EVALUATION_LIMITS = {
   /** Équipements et liens du projet soumis. */

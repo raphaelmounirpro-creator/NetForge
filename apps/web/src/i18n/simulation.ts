@@ -251,7 +251,7 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
     case "app.refused":
       return params["protocol"] === "udp" ? `${entry.code}.udp` : entry.code;
     case "fw.deny":
-      return params["reason"] === "implicit" ? "fw.deny.implicit" : params["reason"] === "no-zone" ? "fw.deny.no-zone" : entry.code;
+      return params["reason"] === "implicit" ? "fw.deny.implicit" : params["reason"] === "no-zone" ? "fw.deny.no-zone" : params["reason"] === "nat-exhausted" ? "fw.deny.nat-exhausted" : entry.code;
     case "bgp.update-sent":
       return params["announced"] === 0 ? "bgp.update-sent.withdraw" : entry.code;
     case "bgp.best-path":
@@ -355,6 +355,12 @@ function firewallValues(params: TraceParams): Record<string, string> {
     stateText: label(f.runtime.states, params["state"]),
     reasonText: label(f.runtime.noSession, params["reason"]),
     portText: typeof params["port"] === "number" ? fill(f.runtime.port, { port: params["port"] }) : "",
+    mappedPortText: typeof params["mappedPort"] === "number" ? fill(f.runtime.port, { port: params["mappedPort"] }) : "",
+    sourcePortText: typeof params["sourcePort"] === "number" ? fill(f.runtime.port, { port: params["sourcePort"] }) : "",
+    natSourcePortText: typeof params["natSourcePort"] === "number" ? fill(f.runtime.port, { port: params["natSourcePort"] }) : "",
+    natText: params["pool"] === "interface" ? f.runtime.natInterface : fill(f.runtime.natPool, { name: typeof params["pool"] === "string" ? params["pool"] : "" }),
+    scheduleText: typeof params["outOfSchedule"] === "number" ? fill(f.runtime.outOfSchedule, { id: params["outOfSchedule"] }) : "",
+    translatedText: params["translated"] === true ? f.runtime.translated : "",
   };
 }
 

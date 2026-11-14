@@ -190,6 +190,9 @@ export const TRACE_CODES = [
   "fw.deny",
   "fw.reject",
   "fw.session-expired",
+  "fw.dnat",
+  "fw.snat",
+  "fw.proxy-arp",
   // Limites
   "sim.interrupted",
 ] as const;

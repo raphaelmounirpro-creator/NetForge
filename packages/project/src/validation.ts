@@ -1,5 +1,5 @@
 import { findPort, getModel, isForwarding } from "./catalog.js";
-import { isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies } from "./firewall.js";
+import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
 import { ONU_ID_MAX, PON_SERVICES, isDownstreamOnly, isOnuId, ponTechnologyOf } from "./pon.js";
 import { error, warning, type Issue } from "./issues.js";
@@ -93,6 +93,24 @@ function checkFirewall(doc: NfgDocument): Issue[] {
         [...policy.sources, ...policy.destinations].find((name) => !addressNames.has(name) && !isPredefinedAddress(name)) ??
         policy.services.find((name) => !serviceNames.has(name) && !isPredefinedService(name));
       if (unknown !== undefined) issues.push(error("firewall.unknown-object", { ...base, name: unknown, policyId: policy.id }));
+      if (policy.sourceNat !== null && policy.sourceNat !== NAT_INTERFACE && !firewall.pools.some((item) => item.name === policy.sourceNat)) issues.push(error("firewall.unknown-pool", { ...base, name: policy.sourceNat }));
+      if (policy.schedule !== null && !firewall.schedules.some((item) => item.name === policy.schedule)) issues.push(error("firewall.unknown-schedule", { ...base, name: policy.schedule }));
+    }
+    for (const pool of firewall.pools) {
+      const start = parseIpv4(pool.start);
+      const end = parseIpv4(pool.end);
+      if (start === null || end === null || start >>> 0 > end >>> 0) issues.push(error("firewall.invalid-range", { ...base, start: pool.start, end: pool.end }));
+    }
+    for (const vip of firewall.virtualIps) {
+      if (!findPort(device.model, vip.interface)) issues.push(error("firewall.unknown-port", { ...base, portId: vip.interface }));
+      if ((vip.protocol === null) !== (vip.externalPort === null) || (vip.externalPort === null) !== (vip.mappedPort === null)) issues.push(error("firewall.invalid-vip", { ...base, name: vip.name }));
+    }
+    for (const schedule of firewall.schedules) {
+      if (schedule.start >= schedule.end) issues.push(error("firewall.invalid-schedule", { ...base, name: schedule.name }));
+    }
+    for (const family of [firewall.pools, firewall.virtualIps, firewall.schedules]) {
+      const names = family.map((item) => item.name);
+      for (const name of names.filter((item, index) => names.indexOf(item) !== index)) issues.push(error("firewall.duplicate-name", { ...base, name }));
     }
     for (const shadowed of shadowedPolicies(firewall)) issues.push(warning("firewall.policy-shadowed", { ...base, policyId: shadowed.policyId, by: shadowed.by }));
   }

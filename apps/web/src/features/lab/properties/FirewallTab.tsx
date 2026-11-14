@@ -3,9 +3,20 @@ import {
   emptyFirewall,
   FIREWALL_ACTIONS,
   FIREWALL_ZONES,
+  formatClockTime,
+  getModel,
   moveFirewallPolicy,
+  NAT_INTERFACE,
   nextPolicyId,
+  parseAppPort,
+  parseClockTime,
   parsePortRange,
+  setFirewallClock,
+  setFirewallPool,
+  setFirewallSchedule,
+  setFirewallVirtualIp,
+  WEEK_DAYS,
+  type WeekDay,
   PREDEFINED_ADDRESSES,
   PREDEFINED_SERVICES,
   setFirewallAddress,
@@ -29,6 +40,7 @@ import { Button } from "../../../components/ui/Button";
 import { SelectField } from "../../../components/ui/SelectField";
 import { TextField } from "../../../components/ui/TextField";
 import { fill, formatIssue, messages } from "../../../i18n";
+import { scheduleText, vipText } from "../../../i18n/firewall";
 import { useLabStore } from "../store";
 
 const t = messages.firewall;
@@ -120,6 +132,8 @@ function PolicyForm({ projectId, deviceId, firewall, editing, disabled, onDone }
   const [action, setAction] = useState<FirewallAction>(editing?.action ?? "accept");
   const [log, setLog] = useState(editing?.log ?? false);
   const [enabled, setEnabled] = useState(editing?.enabled ?? true);
+  const [sourceNat, setSourceNat] = useState(editing?.sourceNat ?? "");
+  const [schedule, setSchedule] = useState(editing?.schedule ?? "");
   const [error, setError] = useState<string | null>(null);
   const addressNames = [...Object.keys(PREDEFINED_ADDRESSES), ...firewall.addresses.map((item) => item.name), ...firewall.addressGroups.map((item) => item.name)].join(", ");
   const serviceNames = [...Object.keys(PREDEFINED_SERVICES), ...firewall.services.map((item) => item.name), ...firewall.serviceGroups.map((item) => item.name)].join(", ");
@@ -130,7 +144,20 @@ function PolicyForm({ projectId, deviceId, firewall, editing, disabled, onDone }
       setError(t.invalidId);
       return;
     }
-    const policy: FirewallPolicy = { id: Number(id.trim()), name, enabled, from, to, sources: splitNames(sources), destinations: splitNames(destinations), services: splitNames(services), action, log };
+    const policy: FirewallPolicy = {
+      id: Number(id.trim()),
+      name,
+      enabled,
+      from,
+      to,
+      sources: splitNames(sources),
+      destinations: splitNames(destinations),
+      services: splitNames(services),
+      action,
+      log,
+      sourceNat: sourceNat === "" ? null : sourceNat,
+      schedule: schedule === "" ? null : schedule,
+    };
     const message = errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallPolicy(doc, { deviceId, policy })));
     setError(message);
     if (message === null) onDone();
@@ -160,6 +187,26 @@ function PolicyForm({ projectId, deviceId, firewall, editing, disabled, onDone }
           onChange={(event) => {
             const value = FIREWALL_ACTIONS.find((item) => item === event.target.value);
             if (value) setAction(value);
+          }}
+        />
+        <SelectField
+          label={t.nat}
+          value={sourceNat}
+          className="w-52"
+          disabled={disabled}
+          options={[{ value: "", label: t.natNone }, { value: NAT_INTERFACE, label: t.natInterface }, ...firewall.pools.map((pool) => ({ value: pool.name, label: fill(t.natPool, { name: pool.name }) }))]}
+          onChange={(event) => {
+            setSourceNat(event.target.value);
+          }}
+        />
+        <SelectField
+          label={t.schedule}
+          value={schedule}
+          className="w-40"
+          disabled={disabled}
+          options={[{ value: "", label: t.scheduleAlways }, ...firewall.schedules.map((item) => ({ value: item.name, label: item.name }))]}
+          onChange={(event) => {
+            setSchedule(event.target.value);
           }}
         />
         <label className="flex min-h-9 items-center gap-1.5 text-sm text-text">
@@ -205,7 +252,15 @@ function PolicyList({ projectId, deviceId, firewall, disabled, onEdit }: { proje
               <p className="text-sm font-semibold text-text">
                 {policy.name === "" ? fill(t.policyUnnamed, { id: policy.id }) : fill(t.policyNamed, { id: policy.id, name: policy.name })}
                 <span className="ml-2 text-xs font-normal">
-                  {[t.actions[policy.action], policy.log ? t.flagLogged : "", policy.enabled ? "" : t.flagDisabled].filter(Boolean).join(" · ")}
+                  {[
+                    t.actions[policy.action],
+                    policy.sourceNat === null ? "" : fill(t.flagNat, { nat: policy.sourceNat === NAT_INTERFACE ? t.natInterface : fill(t.natPool, { name: policy.sourceNat }) }),
+                    policy.schedule === null ? "" : fill(t.flagSchedule, { name: policy.schedule }),
+                    policy.log ? t.flagLogged : "",
+                    policy.enabled ? "" : t.flagDisabled,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </p>
               <p className="font-mono text-xs break-all text-text">
@@ -379,6 +434,246 @@ export function FirewallTab({ projectId, doc, device, disabled }: { projectId: s
       {(["address", "address-group", "service", "service-group"] as const).map((kind) => (
         <ObjectSection key={kind} projectId={projectId} deviceId={device.id} firewall={firewall} kind={kind} disabled={disabled} />
       ))}
+      <PoolSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
+      <VipSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
+      <ScheduleSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
+      <ClockForm key={`${firewall.clock.day}-${String(firewall.clock.minutes)}`} projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
     </div>
+  );
+}
+
+/** Liste d'éléments nommés avec un bouton de retrait (plages, adresses virtuelles, horaires). */
+function NamedList({ title, rows, disabled, onRemove }: { title: string; rows: ReadonlyArray<{ name: string; text: string }>; disabled: boolean; onRemove: (name: string) => void }) {
+  if (rows.length === 0) return <p className="text-sm text-text-muted">{t.noObjects}</p>;
+  return (
+    <ul aria-label={title} className="flex flex-col gap-1">
+      {rows.map((row) => (
+        <li key={row.name} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1">
+          <span className="min-w-0 font-mono text-xs break-all text-text">
+            {row.name} <span className="text-text-muted">· {row.text}</span>
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            aria-label={fill(t.removeObject, { name: row.name })}
+            onClick={() => {
+              onRemove(row.name);
+            }}
+          >
+            {t.delete}
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Plages du NAT source : même commande que « object pool » à la console. */
+function PoolSection({ projectId, deviceId, firewall, disabled }: { projectId: string; deviceId: string; firewall: FirewallConfig; disabled: boolean }) {
+  const titleId = useId();
+  const [name, setName] = useState("");
+  const [range, setRange] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const [start = "", end = start] = range.trim().split("-");
+    const message = errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallPool(doc, { deviceId, name: name.trim(), value: { start: start.trim(), end: end.trim() } })));
+    setError(message);
+    if (message === null) {
+      setName("");
+      setRange("");
+    }
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 id={titleId} className="text-sm font-semibold text-text">
+        {t.poolsTitle}
+      </h4>
+      <NamedList
+        title={t.poolsTitle}
+        rows={firewall.pools.map((pool) => ({ name: pool.name, text: `${pool.start}-${pool.end}` }))}
+        disabled={disabled}
+        onRemove={(target) => {
+          setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallPool(doc, { deviceId, name: target, value: null }))));
+        }}
+      />
+      <form onSubmit={submit} noValidate aria-label={t.poolsTitle} className="flex flex-wrap items-end gap-2">
+        <TextField label={t.objectName} value={name} spellCheck={false} className="w-36" disabled={disabled} onChange={(event) => { setName(event.target.value); }} />
+        <TextField label={t.poolRange} hint={t.poolHint} value={range} spellCheck={false} className="min-w-48 flex-1" disabled={disabled} onChange={(event) => { setRange(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary" disabled={disabled}>
+          {t.saveObject}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Adresses virtuelles (NAT de destination) : même commande que « vip » à la console. */
+function VipSection({ projectId, device, firewall, disabled }: { projectId: string; device: Device; firewall: FirewallConfig; disabled: boolean }) {
+  const titleId = useId();
+  const ports = getModel(device.model).ports.map((port) => port.id);
+  const [name, setName] = useState("");
+  const [iface, setIface] = useState(ports[0] ?? "");
+  const [external, setExternal] = useState("");
+  const [mapped, setMapped] = useState("");
+  const [forward, setForward] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const words = forward.trim().split(/\s+/).filter((word) => word !== "");
+    const [protocolText, externalText, mappedText] = words;
+    const protocol = protocolText === undefined ? null : protocolText.toLowerCase();
+    const externalPort = externalText === undefined ? null : parseAppPort(externalText);
+    const mappedPort = mappedText === undefined ? null : parseAppPort(mappedText);
+    if ((words.length !== 0 && words.length !== 3) || (protocol !== null && protocol !== "tcp" && protocol !== "udp") || (words.length === 3 && (externalPort === null || mappedPort === null))) {
+      setError(t.invalidVipPorts);
+      return;
+    }
+    const vipProtocol: "tcp" | "udp" | null = protocol === "tcp" || protocol === "udp" ? protocol : null;
+    const value = { interface: iface, external: external.trim(), mapped: mapped.trim(), protocol: vipProtocol, externalPort, mappedPort };
+    const message = errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallVirtualIp(doc, { deviceId: device.id, name: name.trim(), value })));
+    setError(message);
+    if (message === null) {
+      setName("");
+      setExternal("");
+      setMapped("");
+      setForward("");
+    }
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 id={titleId} className="text-sm font-semibold text-text">
+        {t.vipsTitle}
+      </h4>
+      <NamedList
+        title={t.vipsTitle}
+        rows={firewall.virtualIps.map((item) => ({ name: item.name, text: vipText(item) }))}
+        disabled={disabled}
+        onRemove={(target) => {
+          setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallVirtualIp(doc, { deviceId: device.id, name: target, value: null }))));
+        }}
+      />
+      <form onSubmit={submit} noValidate aria-label={t.vipsTitle} className="flex flex-wrap items-end gap-2">
+        <TextField label={t.objectName} value={name} spellCheck={false} className="w-32" disabled={disabled} onChange={(event) => { setName(event.target.value); }} />
+        <SelectField label={t.vipInterface} value={iface} className="w-24" disabled={disabled} options={ports.map((port) => ({ value: port, label: port }))} onChange={(event) => { setIface(event.target.value); }} />
+        <TextField label={t.vipExternal} value={external} inputMode="decimal" spellCheck={false} className="w-36" disabled={disabled} onChange={(event) => { setExternal(event.target.value); }} />
+        <TextField label={t.vipMapped} value={mapped} inputMode="decimal" spellCheck={false} className="w-36" disabled={disabled} onChange={(event) => { setMapped(event.target.value); }} />
+        <TextField label={t.vipPorts} hint={t.vipPortsHint} value={forward} spellCheck={false} className="min-w-40 flex-1" disabled={disabled} onChange={(event) => { setForward(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary" disabled={disabled}>
+          {t.saveObject}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Horaires des politiques : même commande que « schedule » à la console. */
+function ScheduleSection({ projectId, deviceId, firewall, disabled }: { projectId: string; deviceId: string; firewall: FirewallConfig; disabled: boolean }) {
+  const titleId = useId();
+  const [name, setName] = useState("");
+  const [days, setDays] = useState<WeekDay[]>(["mon", "tue", "wed", "thu", "fri"]);
+  const [hours, setHours] = useState("08:00-18:00");
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const [startText = "", endText = ""] = hours.split("-");
+    const start = parseClockTime(startText);
+    const end = parseClockTime(endText);
+    if (start === null || end === null) {
+      setError(formatIssue({ code: "firewall.invalid-schedule", severity: "error", params: { name: name.trim() } }));
+      return;
+    }
+    const message = errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallSchedule(doc, { deviceId, name: name.trim(), value: { days, start, end } })));
+    setError(message);
+    if (message === null) setName("");
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 id={titleId} className="text-sm font-semibold text-text">
+        {t.schedulesTitle}
+      </h4>
+      <NamedList
+        title={t.schedulesTitle}
+        rows={firewall.schedules.map((item) => ({ name: item.name, text: scheduleText(item) }))}
+        disabled={disabled}
+        onRemove={(target) => {
+          setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallSchedule(doc, { deviceId, name: target, value: null }))));
+        }}
+      />
+      <form onSubmit={submit} noValidate aria-label={t.schedulesTitle} className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <TextField label={t.objectName} value={name} spellCheck={false} className="w-36" disabled={disabled} onChange={(event) => { setName(event.target.value); }} />
+          <TextField label={t.scheduleHours} value={hours} spellCheck={false} className="w-40" disabled={disabled} onChange={(event) => { setHours(event.target.value); }} />
+        </div>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="text-xs font-medium text-text">{t.scheduleDays}</legend>
+          <div className="flex flex-wrap gap-3">
+            {WEEK_DAYS.map((day) => (
+              <label key={day} className="flex items-center gap-1.5 text-sm text-text">
+                <input
+                  type="checkbox"
+                  checked={days.includes(day)}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    setDays(event.target.checked ? WEEK_DAYS.filter((item) => item === day || days.includes(item)) : days.filter((item) => item !== day));
+                  }}
+                />
+                {t.days[day]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <Button type="submit" size="sm" variant="secondary" disabled={disabled} className="self-start">
+          {t.saveObject}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Horloge du pare-feu au démarrage de la simulation : même commande que « clock » à la console. */
+function ClockForm({ projectId, deviceId, firewall, disabled }: { projectId: string; deviceId: string; firewall: FirewallConfig; disabled: boolean }) {
+  const titleId = useId();
+  const [day, setDay] = useState<WeekDay>(firewall.clock.day);
+  const [time, setTime] = useState(formatClockTime(firewall.clock.minutes));
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const minutes = parseClockTime(time);
+    if (minutes === null || minutes >= 1440) {
+      setError(formatIssue({ code: "firewall.invalid-clock", severity: "error", params: { day, minutes: time } }));
+      return;
+    }
+    setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallClock(doc, { deviceId, day, minutes }))));
+  };
+  return (
+    <form onSubmit={submit} noValidate aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 id={titleId} className="text-sm font-semibold text-text">
+        {t.clockTitle}
+      </h4>
+      <p className="text-xs text-text-muted">{t.clockHint}</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <SelectField
+          label={t.clockDay}
+          value={day}
+          className="w-36"
+          disabled={disabled}
+          options={WEEK_DAYS.map((value) => ({ value, label: t.days[value] }))}
+          onChange={(event) => {
+            const value = WEEK_DAYS.find((item) => item === event.target.value);
+            if (value) setDay(value);
+          }}
+        />
+        <TextField label={t.clockTime} value={time} spellCheck={false} className="w-28" disabled={disabled} onChange={(event) => { setTime(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary" disabled={disabled}>
+          {t.clockSave}
+        </Button>
+      </div>
+      <ErrorLine error={error} />
+    </form>
   );
 }

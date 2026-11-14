@@ -1,5 +1,5 @@
 import type { FirewallLogView, FirewallSessionView, FirewallView } from "@netforge/engine";
-import type { FirewallConfig } from "@netforge/project";
+import { formatClockTime, type FirewallConfig, type FirewallSchedule, type FirewallVirtualIp } from "@netforge/project";
 import { fill, messages } from "./index";
 import { formatSimTime } from "./simulation";
 
@@ -19,6 +19,10 @@ export function firewallSessionText(session: FirewallSessionView): string {
     sourcePort: session.sourcePort,
     destination: session.destination,
     destinationPort: session.destinationPort,
+    nat:
+      session.natSource === session.source && session.natSourcePort === session.sourcePort && session.natDestination === session.destination && session.natDestinationPort === session.destinationPort
+        ? ""
+        : fill(r.sessionNat, { source: session.natSource, sourcePort: session.natSourcePort, destination: session.natDestination, destinationPort: session.natDestinationPort }),
     fromZone: t.zones[session.fromZone],
     toZone: t.zones[session.toZone],
     policyId: session.policyId,
@@ -42,6 +46,10 @@ export function firewallLogText(entry: FirewallLogView): string {
   });
 }
 
+export function firewallClockText(clock: { readonly day: keyof typeof t.days; readonly minutes: number }): string {
+  return fill(r.wallClock, { day: t.days[clock.day], time: `${String(Math.floor(clock.minutes / 60)).padStart(2, "0")}:${String(clock.minutes % 60).padStart(2, "0")}` });
+}
+
 /** Politiques dans l'ordre avec leurs compteurs, puis le refus implicite. */
 export function firewallHitLines(view: FirewallView): Array<{ label: string; detail: string; enabled: boolean }> {
   return [
@@ -54,6 +62,20 @@ export function firewallHitLines(view: FirewallView): Array<{ label: string; det
   ];
 }
 
+export function vipText(item: FirewallVirtualIp): string {
+  return fill(t.vipText, {
+    interface: item.interface,
+    external: item.external,
+    externalPort: item.protocol === null ? "" : ` ${item.protocol.toUpperCase()} ${String(item.externalPort)}`,
+    mapped: item.mapped,
+    mappedPort: item.protocol === null ? "" : ` ${item.protocol.toUpperCase()} ${String(item.mappedPort)}`,
+  });
+}
+
+export function scheduleText(item: FirewallSchedule): string {
+  return fill(t.scheduleText, { days: item.days.map((day) => t.days[day]).join(", "), start: formatClockTime(item.start), end: formatClockTime(item.end) });
+}
+
 /** Objets et groupes, une ligne chacun (console « show firewall objects »). */
 export function firewallObjectLines(firewall: FirewallConfig): string[] {
   const lines = [
@@ -61,6 +83,9 @@ export function firewallObjectLines(firewall: FirewallConfig): string[] {
     ...firewall.addressGroups.map((item) => `${item.name}  { ${item.members.join(", ")} }`),
     ...firewall.services.map((item) => `${item.name}  ${item.protocol.toUpperCase()} ${item.from === item.to ? String(item.from) : `${String(item.from)}-${String(item.to)}`}`),
     ...firewall.serviceGroups.map((item) => `${item.name}  { ${item.members.join(", ")} }`),
+    ...firewall.pools.map((item) => `${item.name}  ${item.start}-${item.end}`),
+    ...firewall.virtualIps.map((item) => `${item.name}  ${vipText(item)}`),
+    ...firewall.schedules.map((item) => `${item.name}  ${scheduleText(item)}`),
   ];
   return lines.length > 0 ? lines : [t.noObjects];
 }

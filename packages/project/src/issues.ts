@@ -182,6 +182,13 @@ export const ISSUE_CODES = [
   "firewall.duplicate-policy-id",
   "firewall.policy-not-found",
   "firewall.policy-shadowed",
+  "firewall.invalid-range",
+  "firewall.invalid-vip",
+  "firewall.duplicate-vip",
+  "firewall.invalid-schedule",
+  "firewall.invalid-clock",
+  "firewall.unknown-pool",
+  "firewall.unknown-schedule",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];
