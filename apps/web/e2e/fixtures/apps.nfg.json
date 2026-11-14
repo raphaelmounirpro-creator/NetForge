@@ -1,0 +1,232 @@
+{
+  "format": "netforge-project",
+  "schemaVersion": 17,
+  "models": {
+    "catalog": 3
+  },
+  "metadata": {
+    "id": "apps",
+    "name": "Applications : tests de connexion",
+    "description": "",
+    "createdAt": "2026-11-11T08:00:00.000Z",
+    "updatedAt": "2026-11-11T08:00:00.000Z"
+  },
+  "topology": {
+    "devices": [
+      {
+        "id": "pc1",
+        "model": "PC",
+        "name": "PC1",
+        "location": null
+      },
+      {
+        "id": "sw1",
+        "model": "S-24",
+        "name": "SW1",
+        "location": null
+      },
+      {
+        "id": "r1",
+        "model": "R-200",
+        "name": "R1",
+        "location": null
+      },
+      {
+        "id": "srv",
+        "model": "PC",
+        "name": "SRV",
+        "location": null
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "endpoints": [
+          {
+            "deviceId": "pc1",
+            "portId": "eth0"
+          },
+          {
+            "deviceId": "sw1",
+            "portId": "ge1"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l2",
+        "endpoints": [
+          {
+            "deviceId": "sw1",
+            "portId": "ge2"
+          },
+          {
+            "deviceId": "r1",
+            "portId": "ge0"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l3",
+        "endpoints": [
+          {
+            "deviceId": "r1",
+            "portId": "ge1"
+          },
+          {
+            "deviceId": "srv",
+            "portId": "eth0"
+          }
+        ],
+        "fiber": null
+      }
+    ]
+  },
+  "configurations": {
+    "pc1": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.168.1.10",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": "192.168.1.1",
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": "192.168.1.1",
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": []
+    },
+    "sw1": {
+      "interfaces": {},
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": {
+        "enabled": false,
+        "priority": 32768
+      },
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": []
+    },
+    "r1": {
+      "interfaces": {
+        "ge0": {
+          "ipv4": {
+            "address": "192.168.1.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        },
+        "ge1": {
+          "ipv4": {
+            "address": "10.0.0.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": {
+        "www.lab": "10.0.0.10",
+        "ghost.lab": "10.0.0.99"
+      },
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": []
+    },
+    "srv": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "10.0.0.10",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": "10.0.0.1",
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [
+        {
+          "protocol": "tcp",
+          "port": 80
+        },
+        {
+          "protocol": "tcp",
+          "port": 443
+        },
+        {
+          "protocol": "udp",
+          "port": 123
+        }
+      ]
+    }
+  },
+  "faults": [],
+  "layout": {
+    "devices": {
+      "pc1": {
+        "x": 80,
+        "y": 180
+      },
+      "sw1": {
+        "x": 320,
+        "y": 180
+      },
+      "r1": {
+        "x": 560,
+        "y": 180
+      },
+      "srv": {
+        "x": 800,
+        "y": 180
+      }
+    },
+    "annotations": []
+  }
+}

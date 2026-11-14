@@ -1,6 +1,7 @@
 import type {
   DeviceView,
   Diagnostic,
+  ConnectionView,
   DnsLookupView,
   PingView,
   PlaybackSpeed,
@@ -53,6 +54,9 @@ export interface SimulationSession {
   readonly pingOrder: readonly string[];
   /** Résolutions nslookup, par identifiant d'échange « dns-N ». */
   readonly lookups: Readonly<Record<string, DnsLookupView>>;
+  /** Tests de connexion, par identifiant « conn-N », et leur ordre de lancement. */
+  readonly connections: Readonly<Record<string, ConnectionView>>;
+  readonly connectionOrder: readonly string[];
   readonly links: Readonly<Record<string, boolean>>;
   /** Noms, adresses MAC et câbles du réseau chargé : fixes pendant une session, calculés au chargement. */
   readonly names: NameIndex;
@@ -96,6 +100,8 @@ function emptySession(projectId: string, projectName: string, fingerprint: strin
     pings: {},
     pingOrder: [],
     lookups: {},
+    connections: {},
+    connectionOrder: [],
     links: {},
     names: buildNameIndex([]),
     journal: [],
@@ -109,7 +115,7 @@ function emptySession(projectId: string, projectName: string, fingerprint: strin
 export function mergeUpdate(session: SimulationSession, update: UpdateMessage): SimulationSession {
   // Un lot plus ancien qu'un lot déjà intégré est ignoré (ordre garanti par seq).
   if (update.seq <= session.lastSeq) return session;
-  const base = update.full ? { ...session, devices: {}, pings: {}, pingOrder: [], lookups: {}, links: {}, journal: [], journalTotal: 0, journalHidden: 0 } : session;
+  const base = update.full ? { ...session, devices: {}, pings: {}, pingOrder: [], lookups: {}, connections: {}, connectionOrder: [], links: {}, journal: [], journalTotal: 0, journalHidden: 0 } : session;
 
   // Références conservées quand rien n'a changé : les composants ne se redessinent pas pour rien.
   const { changes } = update;
@@ -136,6 +142,18 @@ export function mergeUpdate(session: SimulationSession, update: UpdateMessage): 
     const next = { ...base.lookups };
     for (const lookup of changes.lookups) next[lookup.id] = lookup;
     lookups = next;
+  }
+  let connections = base.connections;
+  let connectionOrder = base.connectionOrder;
+  if (changes.connections.length > 0) {
+    const next = { ...base.connections };
+    const order = [...base.connectionOrder];
+    for (const connection of changes.connections) {
+      if (!(connection.id in next)) order.push(connection.id);
+      next[connection.id] = connection;
+    }
+    connections = next;
+    connectionOrder = order;
   }
   let links = base.links;
   if (changes.links.length > 0) {
@@ -166,6 +184,8 @@ export function mergeUpdate(session: SimulationSession, update: UpdateMessage): 
     pings,
     pingOrder,
     lookups,
+    connections,
+    connectionOrder,
     links,
     names: update.full ? buildNameIndex(changes.devices) : base.names,
     journal: trimmed > 0 ? combined.slice(trimmed) : combined,

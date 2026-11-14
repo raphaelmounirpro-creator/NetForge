@@ -28,6 +28,7 @@ import { FiberForm } from "./FiberForm";
 import { Ipv4Form } from "./Ipv4Form";
 import { DhcpMode, DhcpPools } from "./DhcpForms";
 import { DnsServerForm, DnsServiceSection } from "./DnsForms";
+import { ListeningSection } from "./ListeningSection";
 import { SubinterfacesSection } from "./SubinterfacesSection";
 import { SwitchportForm } from "./SwitchportForm";
 import { PonTab } from "./PonTab";
@@ -242,6 +243,7 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
         />
       )}
       {model.kind === "pc" && <DnsServerForm projectId={projectId} deviceId={device.id} current={config?.dnsServer ?? null} disabled={!editable} />}
+      {model.kind === "pc" && <ListeningSection projectId={projectId} deviceId={device.id} ports={config?.listeningPorts ?? []} disabled={!editable} />}
     </div>
   );
 }

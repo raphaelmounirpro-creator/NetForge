@@ -156,6 +156,13 @@ export const ISSUE_CODES = [
   "route.invalid-next-hop",
   "route.next-hop-is-own-address",
   "route.next-hop-not-connected",
+  // Applications de test (v17)
+  "app.not-a-pc",
+  "app.invalid-protocol",
+  "app.invalid-port",
+  "app.too-many-ports",
+  "app.already-listening",
+  "app.not-listening",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];

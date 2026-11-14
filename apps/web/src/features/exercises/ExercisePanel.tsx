@@ -175,8 +175,16 @@ function FixStep({ project, step, succeed, fail }: StepProps<"fix">) {
     }
     fail([
       t.fixFailed,
-      ...failing.map(({ criterion, opticalStatus, activation, replies, sent }) =>
-        criterion.kind === "optical-service"
+      ...failing.map(({ criterion, opticalStatus, activation, replies, sent, connection }) =>
+        criterion.kind === "connection-succeeds" || criterion.kind === "connection-fails"
+          ? fill(t.criteria[criterion.kind], {
+              protocol: criterion.protocol.toUpperCase(),
+              from: nameOf(criterion.from),
+              to: criterion.to,
+              port: criterion.port,
+              status: connection ? messages.simulation.connectionStatus[connection] : messages.simulation.connectionStatus.failed,
+            })
+          : criterion.kind === "optical-service"
           ? fill(t.criteria["optical-service"], {
               ont: nameOf(criterion.ont),
               // Symptôme seulement : le guide ne révèle pas la panne.

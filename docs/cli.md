@@ -84,6 +84,9 @@ Code : [packages/project/src/cli.ts](../packages/project/src/cli.ts) (interprét
 | `nslookup <nom>` | Résout un nom par le serveur DNS du poste : serveur, nom, adresse et TTL, ou cause de l'échec |
 | `ping <adresse\|nom> [-n <nombre>]` | Échos ICMP (4 par défaut, 20 au plus) ; un nom est d'abord résolu par DNS ; réponses affichées au fil du calcul |
 | `arp -a` / `arp -d` | Affiche / vide le cache ARP |
+| `connect <adresse\|nom> <port> [udp]` | Teste une connexion TCP (par défaut) ou UDP ; issue affichée au fil du calcul : établie, refusée, inaccessible ou sans réponse ([protocols/applications.md](protocols/applications.md)) |
+| `netstat` | Ports en écoute et connexions encore ouvertes du poste (état de la simulation chargée) |
+| `server add <tcp\|udp> <port>` / `server delete <tcp\|udp> <port>` | Ouvre / ferme un port en écoute (même commande que « Services en écoute » dans les propriétés) |
 
 ## Limites
 

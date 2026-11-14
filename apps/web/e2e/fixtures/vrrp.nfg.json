@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 16,
+  "schemaVersion": 17,
   "models": {
     "catalog": 3
   },
@@ -161,7 +161,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "sw1": {
       "interfaces": {},
@@ -181,7 +182,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "r1": {
       "interfaces": {
@@ -233,7 +235,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "r2": {
       "interfaces": {
@@ -285,7 +288,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "r3": {
       "interfaces": {
@@ -343,7 +347,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc2": {
       "interfaces": {
@@ -368,7 +373,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     }
   },
   "faults": [],

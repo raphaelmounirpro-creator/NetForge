@@ -450,6 +450,8 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
         if (model.kind !== "pc") issues.push(error("dns.client-not-supported", { deviceId: device.id, deviceName: device.name }));
         if (!isDnsAddress(config.dnsServer)) issues.push(error("dns.invalid-address", { value: config.dnsServer }));
       }
+      // Applications de test (v17) : seuls les PC écoutent des ports (ordre et bornes vérifiés par le schéma).
+      if (config.listeningPorts.length > 0 && model.kind !== "pc") issues.push(error("app.not-a-pc", { deviceId: device.id, deviceName: device.name }));
       if (config.dnsRecords !== null) {
         if (model.kind !== "router") issues.push(error("dns.server-not-supported", { deviceId: device.id, deviceName: device.name }));
         for (const address of Object.values(config.dnsRecords)) {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { APP_PORT_MAX, APP_PORT_MIN, APP_PROTOCOLS, compareListening, MAX_LISTENING_PORTS } from "./apps.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS } from "./catalog.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
 import { DNS_MAX_RECORDS, normalizeDnsName } from "./dns.js";
@@ -25,7 +26,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 16;
+export const CURRENT_SCHEMA_VERSION = 17;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -197,6 +198,11 @@ const deviceConfigSchema = z.strictObject({
   ponServices: z.partialRecord(z.enum(PON_SERVICES), z.strictObject({ vlan: vlanIdSchema, downstream: ponRateSchema, upstream: ponRateSchema.nullable() })),
   /** Numéro de série d'un ONT (v13) ; null pour les autres équipements. */
   serialNumber: ponSerialSchema.nullable(),
+  /** Ports TCP et UDP en écoute d'un PC serveur (v17), dans l'ordre canonique, sans doublon ; vide ailleurs. */
+  listeningPorts: z
+    .array(z.strictObject({ protocol: z.enum(APP_PROTOCOLS), port: z.int().min(APP_PORT_MIN).max(APP_PORT_MAX) }))
+    .max(MAX_LISTENING_PORTS)
+    .refine((ports) => ports.every((item, index) => index === 0 || compareListening(ports[index - 1] ?? item, item) < 0), "ordre canonique sans doublon"),
 });
 
 const locationPart = z.string().trim().min(1).max(LIMITS.maxLocationLength).nullable();

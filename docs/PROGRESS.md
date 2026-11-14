@@ -21,9 +21,69 @@ Détail des preuves : commits `6b49de3` à `aff43fc`. Limites restantes : Docker
 
 Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests unitaires seulement ; éditeur prévu pour ≥ 1 024 px.
 
-## Phase active : 9 — FTTH/PON avancé et OTDR
+## Phase active : 10 — NG Firewall
 
-**État : terminée et vérifiée le 2026-11-13, en attente de la validation du propriétaire ; poussée sur GitHub et déployée en production le 2026-11-14 à la demande du propriétaire (phases 7 à 9 comprises).** Phase 8 validée le 2026-11-13 (« lance 9 »). Les cinq tranches sont livrées et vérifiées : technologies PON et enregistrement des ONT, services et partage de bande passante, OTDR pédagogique, vue arborescente et implantation, exports CSV et PDF. Tous les critères d'acceptation du tableau sont atteints.
+**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranche 1 (applications TCP et UDP de test) terminée et vérifiée le 2026-11-14.
+
+### Périmètre retenu
+
+La ligne « phase 10 » de la feuille de route (FW-01 à FW-04 ; spécification §16 E) couvre un module entier : elle est découpée (spécification §17). La spécification exige de définir et tester l'ordre de traitement des politiques, du routage et du NAT avant de présenter un comportement complet : cet ordre est fixé et documenté dès la tranche 2, avec l'emplacement réservé au NAT. Chaque tranche est livrée complète (format, moteur, interface, documentation, tests) avant la suivante.
+
+- Dépend de : phase 8 (routage statique et dynamique), phase 7 (VLAN, DHCP, DNS), phase 6 (exercices et évaluations).
+- Inclus, dans l'ordre :
+  1. **Applications TCP et UDP de test** (prérequis : le moteur ne produit aujourd'hui que de l'ICMP, du DHCP, du DNS et les protocoles de routage) : services en écoute sur les PC serveurs ; test de connexion depuis un PC avec poignée de main TCP en trois temps, refus (RST), port UDP inaccessible (ICMP), absence de réponse avec retransmissions, fermeture ; critères d'exercice « connexion établie » et « connexion impossible ».
+  2. **Pare-feu NG-100 à états** : interfaces routées et zones (LAN, WAN, DMZ, invités) ; objets adresses, services et groupes ; politiques ordonnées (accepter, refuser, rejeter, journaliser, désactiver) ; refus implicite ; compteurs ; règles masquées signalées ; suivi des connexions TCP, UDP et ICMP avec les durées de vie de référence ; accès d'administration par interface ; journal du trafic ; console et formulaires équivalents ; fonction d'exercice « pare-feu ».
+  3. **NAT et publication de serveurs, horaires** : NAT source (adresse de l'interface de sortie ou plage), NAT destination et adresses virtuelles avec redirection de port, publication d'un serveur de la DMZ, sessions traduites ; horaires de politique sur une horloge simulée.
+  4. **Profils de sécurité simulés** : requête applicative simulée (nom d'hôte, chemin, fichier) ; catégories web et contrôle applicatif d'après des métadonnées simulées documentées ; IPS à signatures fictives ; antivirus avec fichier de test ; inspection TLS pédagogique, sans cryptographie.
+  5. **VPN et SD-WAN** : IPsec site à site et accès distant pédagogiques (négociation simplifiée, aucune cryptographie réelle) ; SD-WAN avec membres, sondes, seuils de qualité et bascule observable.
+  6. **Haute disponibilité et pare-feux logiques** : paire actif/passif (battements, bascule, sessions synchronisées) ; pare-feux logiques isolés ; export du journal.
+- Exclus (restent dans la feuille de route) : gestion coordonnée des switches et points d'accès (aucun point d'accès ni contrôleur simulé : avec le Cloud Manager, phase 11) ; ACL, NAT, GRE, QoS et AAA sur les routeurs R-200 (P-05) ; IPv6 ; cryptographie réelle ; signatures et bases de catégories réelles ; génération de charge et débits ; HA actif/actif.
+- Données : aucune donnée personnelle ; catégories, applications, signatures et fichiers fictifs, dans une table documentée ; configuration du pare-feu ajoutée au format du projet (nouvelles versions, migrations explicites).
+
+### Scénarios d'acceptation
+
+| Tranche | Critère | État |
+|---|---|---|
+| Applications | Connexion TCP établie vers un port en écoute, refusée vers un port fermé, sans réponse quand rien ne répond ; UDP : réponse ou port inaccessible ; console et interface équivalentes | atteint : `engine/apps.test.ts` (séquences et acquittements selon RFC 9293, RST, émissions à 0, 1 et 3 s puis abandon à 7 s, hôte inaccessible, par nom, UDP ouvert et port inaccessible, déterminisme), `project/apps.test.ts` (console et formulaires équivalents, configuration rejouable, migration v16 → v17), `exercise.test.ts` et `evaluation.test.ts` (critères de connexion), `apps.spec.ts` (formulaire, console, tests et netstat dans Edge) |
+| Pare-feu | Ordre de traitement défini et testé : première politique correspondante appliquée, refus implicite, compteurs exacts | à faire |
+| Pare-feu | Trafic de retour accepté par la session sans politique inverse ; segment hors session refusé ; expiration selon les durées documentées | à faire |
+| Pare-feu | Règle masquée signalée avec la règle qui la masque ; console et formulaires équivalents | à faire |
+| NAT | Source traduite et retour détraduit ; serveur de la DMZ publié joignable depuis le WAN par l'adresse publique ; ordre NAT destination → routage → politique → NAT source testé ; politique hors horaire non appliquée | à faire |
+| Profils | Catégorie, application, signature et fichier de test bloqués, chacun expliqué par des métadonnées documentées ; aucune cryptographie revendiquée | à faire |
+| VPN, SD-WAN | Trafic entre sites par le tunnel ; tunnel coupé observable ; sonde dégradée → bascule SD-WAN observable | à faire |
+| HA | Bascule actif/passif observable, sessions conservées ; pare-feux logiques isolés | à faire |
+
+### Vérifications de la tranche applications (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : phase 9 validée, déployée et poussée (`8c74b96`).
+- Sources consultées le 2026-11-14 : RFC 9293, RFC 6298, RFC 1122, RFC 792, registre des ports de l'IANA, documentation du noyau Linux (`nf_conntrack-sysctl` pour la tranche 2, `ip-sysctl` pour `tcp_syn_retries`) ; détail dans [protocols/applications.md](protocols/applications.md).
+- `pnpm check` réussi (lint, typecheck, **639 tests** : format 222, moteur 251, interface 111, contrats 2, API 53 sur PostgreSQL réel ; builds). Bundle principal 1 424 kB (410 kB gzip), Worker 267 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **47 parcours** réussis, dont les 2 de `apps.spec.ts` ; `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (« correcteur version 12 ») ; aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) :
+  - section « Services en écoute » d'un PC, avec les noms de l'IANA et le refus d'un doublon ;
+  - formulaire « Test de connexion » et ses résultats ;
+  - catégorie « TCP et applications » du journal.
+- Étiquette du paquet de test sur le canevas : « UDP » au lieu de « APP ».
+- Défauts trouvés par les vérifications et corrigés :
+  - **Libellés en double** : le formulaire de test reprenait les libellés du ping dans le même panneau. Douze parcours étaient en échec, et les deux champs étaient indiscernables pour un lecteur d'écran. Le formulaire de test a désormais ses propres libellés : « Client », « Serveur (adresse ou nom) ».
+  - **Paramètre « port » écrasé** : dans le texte des traces, le paramètre numérique « port » était remplacé par l'interface. Le défaut est ancien et touchait déjà les traces TCP de BGP.
+  - **Erreurs dans mes propres tests** :
+    - poste sans passerelle mal choisi ;
+    - 16 SYN lancés avec un cache ARP vide (file d'attente de 3 paquets) ;
+    - attente de version d'exercice ;
+    - commande `show config` inexistante sur un PC ;
+    - champ vidé après un ajout réussi ;
+    - décision trop ancienne pour le journal affiché.
+- Format **v17**, moteur **0.15.0**, exercices **v4**, correcteur **v12**.
+- Limites connues : voir [protocols/applications.md](protocols/applications.md) et D-066.
+  - Aucun contenu applicatif.
+  - Ni TIME-WAIT ni retransmission du FIN.
+  - Toute erreur ICMP arrête l'ouverture TCP.
+  - Temporisations pédagogiques fixes.
+
+## Phase 9 — FTTH/PON avancé et OTDR : validée par le propriétaire (2026-11-14)
+
+**État : terminée, vérifiée et validée par le propriétaire le 2026-11-14 (« continue ») ; poussée sur GitHub et déployée en production le 2026-11-14 à la demande du propriétaire (phases 7 à 9 comprises).** Phase 8 validée le 2026-11-13 (« lance 9 »). Les cinq tranches sont livrées et vérifiées : technologies PON et enregistrement des ONT, services et partage de bande passante, OTDR pédagogique, vue arborescente et implantation, exports CSV et PDF. Tous les critères d'acceptation du tableau sont atteints.
 
 ### Périmètre retenu
 

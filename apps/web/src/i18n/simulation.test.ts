@@ -1,5 +1,6 @@
 import {
   COMMAND_ERROR_CODES,
+  appsScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -24,6 +25,7 @@ import { addStaticRoute, disconnect, setDefaultGateway, setDnsServer, setInterfa
 import { describe, expect, it } from "vitest";
 import {
   buildNameIndex,
+  connectionOutcome,
   formatCommandError,
   formatDuration,
   formatSimTime,
@@ -298,7 +300,7 @@ describe("observation DNS sur des échanges réels", () => {
   it("explique les commandes DNS refusées", () => {
     expect(formatCommandError("command.invalid-name", { name: "srv_lab" })).toBe("« srv_lab » n'est pas un nom d'hôte valide (exemple : srv.lab).");
     expect(formatCommandError("command.invalid-destination", { destination: "10.0.0", reason: "format" })).toBe(
-      "« 10.0.0 » ne peut pas être pingée : ni adresse IPv4 (exemple : 192.168.1.11) ni nom d'hôte (exemple : srv.lab).",
+      "« 10.0.0 » n'est pas une destination valide : ni adresse IPv4 (exemple : 192.168.1.11) ni nom d'hôte (exemple : srv.lab).",
     );
   });
 });
@@ -714,7 +716,78 @@ describe("formats", () => {
       expect(formatCommandError(code, { max: 20, deviceName: "SW1", destination: "x", name: "x", reason: "format", table: "arp" })).not.toMatch(/\{\w+\}/);
     }
     expect(formatCommandError("command.invalid-destination", { destination: "224.0.0.1", reason: "multicast" })).toBe(
-      "« 224.0.0.1 » ne peut pas être pingée : plage multicast 224.0.0.0/4.",
+      "« 224.0.0.1 » n'est pas une destination valide : plage multicast 224.0.0.0/4.",
     );
+  });
+});
+
+describe("applications de test : textes", () => {
+  const connect = (destination: string, port: number, protocol: "tcp" | "udp" = "tcp", deviceId = "pc1"): SimCommand => ({ type: "connect", deviceId, destination, port, protocol });
+  const runs = [
+    run(appsScenario(), [connect("10.0.0.10", 80), connect("10.0.0.10", 22), connect("10.0.0.10", 123, "udp"), connect("10.0.0.10", 9, "udp")]),
+    run(appsScenario(), [connect("www.lab", 443), connect("nobody.lab", 80), connect("10.0.0.99", 80)]),
+    run(appsScenario({ serverGateway: false }), [connect("10.0.0.10", 80), connect("8.8.8.8", 53, "udp", "srv")]),
+  ];
+
+  it("explique chaque décision des applications de test aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const { trace, snapshot } of runs) {
+      const names = buildNameIndex(snapshot.devices);
+      for (const entry of trace) {
+        if (!entry.code.startsWith("app.") && entry.code !== "command.connect" && entry.code !== "tcp.reset") continue;
+        seen.add(entry.code);
+        for (const level of ["beginner", "technical"] as const) {
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/{w+}|undefined|null|NaN/);
+        }
+      }
+    }
+    for (const code of TRACE_CODES.filter((item) => item.startsWith("app.") || item === "command.connect")) expect(seen, code).toContain(code);
+  });
+
+  it("formule les phrases attendues et classe les tests dans « TCP et applications »", () => {
+    const { trace, snapshot } = runs[0] ?? { trace: [], snapshot: undefined };
+    if (!snapshot) throw new Error("scénario attendu");
+    const names = buildNameIndex(snapshot.devices);
+    const text = (code: string, protocol: string) => {
+      const entry = trace.find((item) => item.code === code && item.params["protocol"] === protocol);
+      if (!entry) throw new Error("décision attendue : " + code);
+      return formatTrace(entry, names);
+    };
+    expect(text("app.refused", "tcp")).toBe("PC1 : 10.0.0.10 refuse la connexion TCP sur le port 22 (RST).");
+    expect(text("app.refused", "udp")).toBe("PC1 : 10.0.0.10 signale que le port UDP 9 est fermé (ICMP « port inaccessible »).");
+    expect(text("command.connect", "udp")).toBe("PC1 teste une connexion UDP vers 10.0.0.10, port 123.");
+    expect(["app.sent", "tcp.reset", "command.connect"].map((code) => traceCategory(code as TraceEntry["code"]))).toEqual(["app", "app", "app"]);
+  });
+
+  it("détaille la demande UDP et l’erreur ICMP qui cite les ports du datagramme", () => {
+    const { trace, snapshot } = runs[0] ?? { trace: [], snapshot: undefined };
+    if (!snapshot) throw new Error("scénario attendu");
+    const names = buildNameIndex(snapshot.devices);
+    const request = trace.find((entry) => entry.code === "app.request-received");
+    expect(request?.pdu && pduLayers(request.pdu, names).map((layer) => [layer.id, layer.fields.map(([label, value]) => label + " = " + value)])).toEqual([
+      ["udp", ["Port source = " + String(request?.pdu?.kind === "udp" ? request.pdu.sourcePort : ""), "Port destination = 123"]],
+      ["app", ["Type = demande", "Données = 32 octets (contenu non modélisé)"]],
+    ]);
+    const error = trace.find((entry) => entry.code === "app.refused" && entry.params["protocol"] === "udp");
+    const quoted = error?.pdu ? pduLayers(error.pdu, names).find((layer) => layer.id === "quoted") : undefined;
+    expect(quoted?.fields.at(-1)?.[1]).toMatch(/^UDP, port source \d+, port destination 9$/);
+  });
+
+  it("résume l’issue de chaque test pour la console et le panneau", () => {
+    const outcomes = runs.flatMap(({ snapshot }) => snapshot.connections.map((view) => [view.status, connectionOutcome(view)?.failed]));
+    expect(outcomes).toEqual([
+      ["connected", false],
+      ["refused", true],
+      ["connected", false],
+      ["refused", true],
+      ["connected", false],
+      ["unresolved", true],
+      ["unreachable", true],
+      ["timeout", true],
+      ["failed", true],
+    ]);
+    const timeout = runs[2]?.snapshot.connections[0];
+    expect(timeout && connectionOutcome(timeout)?.text).toBe("Aucune réponse de 10.0.0.10, port 80, après 3 émission(s) : délai dépassé.");
+    expect(formatCommandError("command.too-many-connections", { max: 16 })).toBe("Déjà 16 tests de connexion en cours : attendez la fin de l'un d'eux.");
   });
 });

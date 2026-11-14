@@ -5,6 +5,7 @@ import {
   NANOSECONDS_PER_MICROSECOND,
   NANOSECONDS_PER_MILLISECOND,
   NANOSECONDS_PER_SECOND,
+  type ConnectionView,
   type DeviceView,
   type DnsLookupStatus,
   type DnsLookupView,
@@ -89,8 +90,8 @@ export function buildNameIndex(devices: readonly DeviceView[]): NameIndex {
   };
 }
 
-export type TraceCategory = "link" | "switch" | "arp" | "ip" | "icmp" | "dhcp" | "dns" | "routing" | "system";
-export const TRACE_CATEGORIES: readonly TraceCategory[] = ["link", "switch", "arp", "ip", "icmp", "dhcp", "dns", "routing", "system"];
+export type TraceCategory = "link" | "switch" | "arp" | "ip" | "icmp" | "dhcp" | "dns" | "routing" | "app" | "system";
+export const TRACE_CATEGORIES: readonly TraceCategory[] = ["link", "switch", "arp", "ip", "icmp", "dhcp", "dns", "routing", "app", "system"];
 
 export function traceCategory(code: TraceCode): TraceCategory {
   const family = code.slice(0, code.indexOf("."));
@@ -113,15 +114,17 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "ospf":
     case "vrrp":
     case "bgp":
-    case "tcp": // TCP ne transporte ici que les sessions BGP.
       return "routing";
+    case "tcp": // Sessions BGP et applications de test.
+    case "app":
+      return "app";
     case "ip":
       return "ip";
     case "icmp":
     case "ping":
       return "icmp";
     default:
-      return code === "command.nslookup" ? "dns" : "system";
+      return code === "command.nslookup" ? "dns" : code === "command.connect" ? "app" : "system";
   }
 }
 
@@ -171,6 +174,11 @@ const LOSS_OR_ERROR_CODES: ReadonlySet<TraceCode> = new Set<TraceCode>([
   "vrrp.not-accepted",
   "vrrp.ignored",
   "tcp.reset",
+  "app.refused",
+  "app.unreachable",
+  "app.timeout",
+  "app.failed",
+  "app.unresolved",
   "bgp.notification-sent",
   "bgp.notification-received",
 ]);
@@ -232,6 +240,10 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
       return params["nextHop"] === null ? "rip.route-unreachable.local" : entry.code;
     case "tcp.reset":
       return params["direction"] === "received" ? "tcp.reset.received" : entry.code;
+    case "app.sent":
+    case "app.connected":
+    case "app.refused":
+      return params["protocol"] === "udp" ? `${entry.code}.udp` : entry.code;
     case "bgp.update-sent":
       return params["announced"] === 0 ? "bgp.update-sent.withdraw" : entry.code;
     case "bgp.best-path":
@@ -278,7 +290,8 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
     else values[key] = typeof value === "boolean" ? String(value) : value;
   }
   values["device"] = entry.deviceId ? names.device(entry.deviceId) : "";
-  values["port"] = entry.portId ?? "";
+  // Port TCP ou UDP (nombre) d'une trace applicative ou BGP ; sinon interface où la décision est prise.
+  values["port"] = typeof entry.params["port"] === "number" ? entry.params["port"] : (entry.portId ?? "");
   const params = entry.params;
   if (typeof params["toDeviceId"] === "string") values["toDevice"] = names.device(params["toDeviceId"]);
   if (typeof params["rootDeviceId"] === "string") values["root"] = names.device(params["rootDeviceId"]);
@@ -286,8 +299,10 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (typeof params["linkId"] === "string") values["link"] = names.link(params["linkId"]);
   if (params["outPorts"] === "") values["outPorts"] = messages.traceLabels.nobody;
   if (typeof params["type"] === "string") values["icmp"] = icmpText(params["type"], typeof params["code"] === "number" ? params["code"] : null);
-  if (entry.code === "ping.failed") values["failure"] = failureText(params["reason"]);
-  if (entry.code === "dns.send-failed" || entry.code === "ping.unresolved") values["reasonText"] = dnsStatusText(params["reason"]);
+  if (entry.code === "ping.failed" || entry.code === "app.failed") values["failure"] = failureText(params["reason"]);
+  if (entry.code === "dns.send-failed" || entry.code === "ping.unresolved" || entry.code === "app.unresolved") values["reasonText"] = dnsStatusText(params["reason"]);
+  if (typeof params["protocol"] === "string") values["protocolText"] = params["protocol"].toUpperCase();
+  if (entry.code === "app.sent") values["retryText"] = typeof params["attempt"] === "number" && params["attempt"] > 1 ? fill(t.connectRetry, { attempt: params["attempt"] }) : "";
   if (entry.code === "dns.ignored" && typeof params["reason"] === "string" && params["reason"] in t.dnsIgnored) {
     values["reasonText"] = t.dnsIgnored[params["reason"] as keyof typeof t.dnsIgnored];
   }
@@ -369,6 +384,10 @@ export function formatExchange(exchange: string): string {
   if (vrrp) return fill(t.exchangeVrrp, { session: vrrp[1] ?? "" });
   const bgp = /^bgp-(\d+)$/.exec(exchange);
   if (bgp) return fill(t.exchangeBgp, { session: bgp[1] ?? "" });
+  const attempt = /^conn-(\d+)#(\d+)$/.exec(exchange);
+  if (attempt) return fill(t.exchangeConnectionAttempt, { session: attempt[1] ?? "", attempt: attempt[2] ?? "" });
+  const connection = /^conn-(\d+)$/.exec(exchange);
+  if (connection) return fill(t.exchangeConnection, { session: connection[1] ?? "" });
   const echo = /^ping-(\d+)#(\d+)$/.exec(exchange);
   if (echo) return fill(t.exchangeEcho, { session: echo[1] ?? "", sequence: echo[2] ?? "" });
   const session = /^ping-(\d+)$/.exec(exchange);
@@ -376,7 +395,7 @@ export function formatExchange(exchange: string): string {
 }
 
 export interface PduLayer {
-  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp";
+  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app";
   readonly title: string;
   readonly osi: string;
   readonly fields: ReadonlyArray<readonly [label: string, value: string]>;
@@ -445,7 +464,7 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           [f.destinationPort, String(pdu.destinationPort)],
           [f.tcpSequence, String(pdu.sequence)],
           [f.tcpAcknowledgment, String(pdu.acknowledgment)],
-          [f.tcpFlags, fill(v.tcpFlags, { syn: pdu.flags.syn ? 1 : 0, ack: pdu.flags.ack ? 1 : 0, rst: pdu.flags.rst ? 1 : 0 })],
+          [f.tcpFlags, fill(v.tcpFlags, { syn: pdu.flags.syn ? 1 : 0, ack: pdu.flags.ack ? 1 : 0, fin: pdu.flags.fin ? 1 : 0, rst: pdu.flags.rst ? 1 : 0 })],
         ]),
         ...(pdu.payload ? pduLayers(pdu.payload, names) : []),
       ];
@@ -470,6 +489,8 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
       }
       return [layer("bgp", fields)];
     }
+    case "app":
+      return [layer("app", [[f.type, pdu.type === "request" ? v.appRequest : v.appResponse], [f.data, fill(v.data, { bytes: pdu.dataLength })]])];
     case "vrrp":
       return [
         layer("vrrp", [
@@ -523,6 +544,7 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
         ];
       }
       const quoted = pdu.original;
+      const header = quoted.header;
       return [
         layer("icmp", [
           [f.type, pdu.type === "destination-unreachable" ? v.unreachable : v.timeExceeded],
@@ -533,14 +555,11 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           [f.ipDestination, quoted.destination],
           [f.ttl, String(quoted.ttl)],
           [f.identification, String(quoted.identification)],
-          [
-            f.type,
-            fill(v.echo, {
-              type: quoted.echo.type === "echo-request" ? v.echoRequest : v.echoReply,
-              identifier: quoted.echo.identifier,
-              sequence: quoted.echo.sequence,
-            }),
-          ],
+          header.kind === "icmp"
+            ? [f.type, fill(v.echo, { type: header.type === "echo-request" ? v.echoRequest : v.echoReply, identifier: header.identifier, sequence: header.sequence })]
+            : header.kind === "udp"
+              ? [f.protocol, fill(v.quotedUdp, { source: header.sourcePort, destination: header.destinationPort })]
+              : [f.protocol, fill(v.quotedTcp, { source: header.sourcePort, destination: header.destinationPort, sequence: header.sequence })],
         ]),
       ];
     }
@@ -676,6 +695,31 @@ export function lookupLines(view: DnsLookupView): { lines: string[]; error: stri
   }
   // Seule la cause de l'échec est une erreur ; le serveur interrogé reste une information.
   return { lines: server, error: fill(c.nslookupFailed, { name: view.name, reason: dnsStatusText(view.status) }) };
+}
+
+/**
+ * Issue d'un test de connexion terminé, en une ligne (null tant qu'il est en
+ * cours) ; « failed » vrai pour un refus, une erreur ou une absence de réponse.
+ */
+export function connectionOutcome(view: ConnectionView): { text: string; failed: boolean } | null {
+  const address = view.address ?? view.destination;
+  const tcp = view.protocol === "tcp";
+  switch (view.status) {
+    case "pending":
+      return null;
+    case "connected":
+      return { text: fill(tcp ? t.connectionConnectedTcp : t.connectionConnectedUdp, { address, port: view.port, rtt: formatDuration(view.rtt ?? 0), localPort: view.localPort }), failed: false };
+    case "refused":
+      return { text: fill(tcp ? t.connectionRefusedTcp : t.connectionRefusedUdp, { address, port: view.port }), failed: true };
+    case "unreachable":
+      return { text: fill(t.connectionUnreachable, { icmp: icmpText(view.errorType, view.errorCode), from: view.from ?? "" }), failed: true };
+    case "timeout":
+      return { text: fill(t.connectionTimeout, { address, port: view.port, attempts: view.attempts }), failed: true };
+    case "failed":
+      return { text: fill(t.connectionFailed, { failure: failureText(view.failure) }), failed: true };
+    case "unresolved":
+      return { text: fill(t.connectionUnresolved, { name: view.destination, reason: dnsStatusText(view.resolution) }), failed: true };
+  }
 }
 
 /** Bilan d'un ping terminé (null tant qu'il est en cours, ou si le nom n'a pas été résolu). */

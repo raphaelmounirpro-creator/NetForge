@@ -34,6 +34,7 @@ export const simCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("clear-table"), deviceId: identifier, table: z.enum(["arp", "mac"]) }),
   z.strictObject({ type: z.literal("dhcp"), deviceId: identifier, action: z.enum(["renew", "release"]) }),
   z.strictObject({ type: z.literal("nslookup"), deviceId: identifier, name: z.string().max(256) }),
+  z.strictObject({ type: z.literal("connect"), deviceId: identifier, destination: z.string().max(256), protocol: z.enum(["tcp", "udp"]), port: z.int().min(1).max(65535) }),
 ]);
 
 const base = { v: z.literal(PROTOCOL_VERSION), id: z.int().min(1).max(Number.MAX_SAFE_INTEGER) };
@@ -66,7 +67,7 @@ export interface AckMessage {
   readonly v: typeof PROTOCOL_VERSION;
   readonly type: "ack";
   readonly id: number;
-  /** Ping ou résolution nslookup créé par une commande (sinon null). */
+  /** Ping, résolution nslookup ou test de connexion créé par une commande (sinon null). */
   readonly sessionId: string | null;
 }
 

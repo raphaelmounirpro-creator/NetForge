@@ -1,6 +1,6 @@
 import { OPERATION_MODE, type CliMode } from "@netforge/project";
 import { create } from "zustand";
-import { lookupLines, pingAttemptText, pingResolutionLine, pingSummary } from "../../i18n/simulation";
+import { connectionOutcome, lookupLines, pingAttemptText, pingResolutionLine, pingSummary } from "../../i18n/simulation";
 import type { SimulationSession } from "./store";
 
 /**
@@ -92,6 +92,15 @@ export const useConsoleStore = create<ConsoleState>()((set, get) => {
         });
       };
       for (const [sessionId, watch] of Object.entries(watches)) {
+        const connection = session.connections[sessionId];
+        if (connection) {
+          const outcome = connectionOutcome(connection);
+          if (outcome) {
+            get().append(watch.key, outcome.failed ? "error" : "output", [outcome.text]);
+            forget(sessionId);
+          }
+          continue;
+        }
         const lookup = session.lookups[sessionId];
         if (lookup) {
           const result = lookup.status === "pending" ? null : lookupLines(lookup);

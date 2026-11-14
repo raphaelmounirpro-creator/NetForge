@@ -33,8 +33,11 @@ import { createSimulation } from "./simulation.js";
  * ONT protégés par la fonction « pon » ; critère « ONT en fonctionnement ».
  * Version 11 : services PON (format v14), profils de service des OLT et offres
  * des ONT protégés par « pon ».
+ * Version 12 : applications de test (format v17), ports en écoute des PC
+ * protégés par « addressing » ; critères « connexion établie » et « connexion
+ * impossible » ; erreurs ICMP pour l'UDP et le TCP (port inaccessible).
  */
-export const EVALUATOR_VERSION = 11;
+export const EVALUATOR_VERSION = 12;
 
 export const EVALUATION_LIMITS = {
   /** Équipements et liens du projet soumis. */
@@ -201,7 +204,7 @@ function sortedEntries<T>(record: Readonly<Record<string, T>>): [string, T][] {
 
 /**
  * Adresses présentes seulement : une configuration vide (nouvel équipement) n'est pas un changement d'adressage.
- * Services IP de base compris : plages DHCP, résolveur et service DNS.
+ * Services IP de base compris : plages DHCP, résolveur et service DNS, ports en écoute des PC (v17).
  */
 function addressingOf(doc: NfgDocument): string {
   const devices = sortedEntries(doc.configurations).map(([id, config]) => ({
@@ -212,8 +215,9 @@ function addressingOf(doc: NfgDocument): string {
     pools: sortedEntries(config.dhcpPools),
     dnsServer: config.dnsServer,
     dnsRecords: config.dnsRecords === null ? null : sortedEntries(config.dnsRecords),
+    listening: config.listeningPorts,
   }));
-  return stable(devices.filter((device) => device.addresses.length > 0 || device.pools.length > 0 || device.dnsServer !== null || device.dnsRecords !== null));
+  return stable(devices.filter((device) => device.addresses.length > 0 || device.pools.length > 0 || device.dnsServer !== null || device.dnsRecords !== null || device.listening.length > 0));
 }
 
 /** Configuration des switches : ports (accès dans un VLAN autre que 1, trunks) et Spanning Tree. */
@@ -340,7 +344,34 @@ function pingCheck(doc: NfgDocument, from: string, to: string): { ok: true; sent
   return { ok: true, sent, replies: view?.attempts.filter((attempt) => attempt.status === "reply").length ?? 0, done: view?.done === true };
 }
 
+/** Test de connexion dans une simulation neuve, borné ; « limite » si le moteur s'interrompt. */
+function connectionCheck(doc: NfgDocument, criterion: Extract<Criterion, { kind: "connection-succeeds" | "connection-fails" }>): CheckOutcome {
+  const max = EVALUATION_LIMITS.maxEventsPerCheck;
+  const created = createSimulation(doc, { seed: 1, parameters: { limits: { maxEvents: max } } });
+  if (!created.ok) return { ok: false, issues: created.issues };
+  const sim = created.simulation;
+  const startup = sim.run({ stopWhenIdle: true, maxEvents: max });
+  const limitOf = (): CheckOutcome | null => {
+    const diagnostic = sim.snapshot().diagnostic;
+    if (!diagnostic) return null;
+    return { ok: false, limit: diagnostic.code === "limit.pending-events" ? "pending-events" : diagnostic.code === "limit.time" ? "time" : "events", max: diagnostic.limit };
+  };
+  const startupLimit = limitOf();
+  if (startupLimit) return startupLimit;
+  if (startup.stop === "budget") return { ok: false, limit: "events", max };
+  const outcome = sim.enqueue({ type: "connect", deviceId: criterion.from, destination: criterion.to, protocol: criterion.protocol, port: criterion.port });
+  // Test refusé par le moteur (poste inconnu, destination invalide) : ni établi, ni constaté en échec.
+  if (!outcome.ok) return { ok: true, passed: false };
+  const run = sim.run({ stopWhenIdle: true, maxEvents: max - sim.snapshot().processedEvents });
+  const runLimit = limitOf();
+  if (runLimit) return runLimit;
+  if (run.stop === "budget") return { ok: false, limit: "events", max };
+  const status = sim.snapshot().connections.find((view) => view.id === outcome.sessionId)?.status ?? "pending";
+  return { ok: true, passed: criterion.kind === "connection-succeeds" ? status === "connected" : status !== "pending" && status !== "connected" };
+}
+
 function criterionCheck(doc: NfgDocument, criterion: Criterion, optics: () => ReturnType<typeof analyzeOptics>): CheckOutcome {
+  if (criterion.kind === "connection-succeeds" || criterion.kind === "connection-fails") return connectionCheck(doc, criterion);
   if (criterion.kind === "ont-operational") {
     return { ok: true, passed: analyzePon(doc, optics()).onts.some((ont) => ont.ontId === criterion.ont && ont.state === "O5") };
   }

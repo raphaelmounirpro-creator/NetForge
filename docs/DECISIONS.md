@@ -368,3 +368,18 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **CSV aux conventions françaises** : « ; », virgule décimale, UTF-8 avec marque d'ordre des octets, pour qu'un tableur l'ouvre directement. Trois décimales, comme le tableau des contributions. Garde contre l'injection de formule sur les cellules de texte.
 - **Contenu identique à l'écran** : en exercice, bilan de conception sans les pannes, comme la vue Bilan (D-033).
 - Pas de nouvelle version du format ni du moteur : les exports ne lisent que le bilan calculé.
+
+## D-066 — Applications de test TCP et UDP, prérequis du pare-feu, format v17 (phase 10)
+
+- **Pourquoi d'abord** : un pare-feu filtre par protocole et par port. Sans trafic TCP ou UDP applicatif, ses politiques ne pourraient être vérifiées qu'avec des pings. La tranche 1 ajoute donc des ports en écoute sur les PC et un test de connexion.
+- **Ouverture de connexion, sans contenu** : le test prouve qu'une connexion s'ouvre (poignée de main TCP, réponse UDP), pas qu'un service fonctionne. La requête applicative (nom d'hôte, chemin, fichier) viendra avec les profils de sécurité (tranche 4).
+- **Temporisations** : 1 s puis 2 s, abandon à 7 s, d'après le RTO initial et le doublement de RFC 6298. Les trois émissions et l'abandon sont fixés pour rester observables. Ces valeurs sont des choix pédagogiques documentés ([protocols/applications.md](protocols/applications.md)).
+- **Erreurs ICMP pour l'UDP et le TCP** : un routeur signale désormais à la source un datagramme UDP ou un segment TCP qu'il ne peut pas relayer. Un équipement sans service UDP répond « port inaccessible » (RFC 1122 §4.1.3.1), jamais pour une diffusion, un groupe ou une source 0.0.0.0. Conséquence : une question DNS adressée à un équipement sans service reçoit cette erreur, et le résolveur attend toujours sa fin de délai. Les pings sont inchangés.
+- **RST des routeurs** : un RST part avec le TTL initial de l'équipement, et non plus avec un TTL de 1 réservé aux sessions eBGP. Un test vers un routeur éloigné reçoit donc bien son refus.
+- **Ports en écoute protégés par « addressing »** dans les évaluations, avec les autres services IP de base. Il n'y a pas de nouvelle fonction autorisée.
+- **Versions** :
+  - format v17 (migration : aucun port en écoute) ;
+  - moteur 0.15.0 ;
+  - exercices v4 (critères « connexion établie » et « connexion impossible ») ;
+  - correcteur v12.
+- **Texte des traces** : le paramètre numérique « port » d'une décision (port TCP ou UDP) n'est plus remplacé par le nom de l'interface. Cela corrige aussi les traces TCP de BGP, qui affichaient l'interface au lieu du port 179.

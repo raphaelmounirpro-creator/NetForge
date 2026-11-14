@@ -37,6 +37,14 @@ export type SimCommand =
       readonly type: "nslookup";
       readonly deviceId: string;
       readonly name: string;
+    }
+  | {
+      /** Test de connexion TCP ou UDP d'un PC (v17) vers une adresse IPv4 ou un nom, et un port. */
+      readonly type: "connect";
+      readonly deviceId: string;
+      readonly destination: string;
+      readonly protocol: "tcp" | "udp";
+      readonly port: number;
     };
 
 export const COMMAND_ERROR_CODES = [
@@ -50,6 +58,8 @@ export const COMMAND_ERROR_CODES = [
   "command.invalid-name",
   "command.too-many-pings",
   "command.too-many-lookups",
+  "command.invalid-port",
+  "command.too-many-connections",
   "command.interrupted",
 ] as const;
 

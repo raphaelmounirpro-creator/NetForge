@@ -1,3 +1,4 @@
+import { compareListening, isAppPort, isAppProtocol, MAX_LISTENING_PORTS } from "./apps.js";
 import { CATALOG_VERSION, findPort, getModel, type DeviceModelId } from "./catalog.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
@@ -58,7 +59,7 @@ function commit(before: NfgDocument, after: NfgDocument): CommandResult {
 }
 
 function emptyConfig(): DeviceConfig {
-  return { interfaces: {}, defaultGateway: null, staticRoutes: [], switchports: {}, stp: null, dhcpPools: {}, dnsServer: null, dnsRecords: null, ripInterfaces: {}, ospfInterfaces: {}, vrrpGroups: {}, bgp: null, ponAuthorizations: {}, ponServices: {}, serialNumber: null };
+  return { interfaces: {}, defaultGateway: null, staticRoutes: [], switchports: {}, stp: null, dhcpPools: {}, dnsServer: null, dnsRecords: null, ripInterfaces: {}, ospfInterfaces: {}, vrrpGroups: {}, bgp: null, ponAuthorizations: {}, ponServices: {}, serialNumber: null, listeningPorts: [] };
 }
 
 function findDevice(doc: NfgDocument, deviceId: string): Device | undefined {
@@ -668,6 +669,30 @@ export function setDnsServer(doc: NfgDocument, params: { deviceId: string; serve
   if (server !== null && !isDnsAddress(server)) return fail(error("dns.invalid-address", { value: server }));
   const config = doc.configurations[device.id] ?? emptyConfig();
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, dnsServer: server } } });
+}
+
+/**
+ * Port TCP ou UDP en écoute d'un PC serveur (v17) : ouverture ou fermeture.
+ * Ouvrir un port déjà en écoute, ou fermer un port fermé, est refusé.
+ */
+export function setListeningPort(doc: NfgDocument, params: { deviceId: string; protocol: string; port: number; listening: boolean }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (getModel(device.model).kind !== "pc") return fail(error("app.not-a-pc", { deviceId: device.id, deviceName: device.name }));
+  const protocol = params.protocol;
+  if (!isAppProtocol(protocol)) return fail(error("app.invalid-protocol", { value: protocol }));
+  if (!isAppPort(params.port)) return fail(error("app.invalid-port", { value: String(params.port) }));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  const current = config.listeningPorts;
+  const exists = current.some((item) => item.protocol === protocol && item.port === params.port);
+  const where = { deviceName: device.name, protocol, port: params.port };
+  if (params.listening && exists) return fail(error("app.already-listening", where));
+  if (!params.listening && !exists) return fail(error("app.not-listening", where));
+  if (params.listening && current.length >= MAX_LISTENING_PORTS) return fail(error("app.too-many-ports", { deviceName: device.name, max: MAX_LISTENING_PORTS }));
+  const listeningPorts = params.listening
+    ? [...current, { protocol, port: params.port }].sort(compareListening)
+    : current.filter((item) => item.protocol !== protocol || item.port !== params.port);
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, listeningPorts } } });
 }
 
 /** Service DNS d'un routeur : l'activer conserve ses noms ; le désactiver les retire (l'historique permet d'annuler). */

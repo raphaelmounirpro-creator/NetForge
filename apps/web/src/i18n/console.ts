@@ -142,6 +142,21 @@ export function showDns(view: DeviceView): string[] {
   ];
 }
 
+/** « netstat » : ports en écoute puis connexions ouvertes du poste (tests et connexions acceptées). */
+export function netstat(view: DeviceView): string[] {
+  if (view.sockets.length === 0) return [t.netstatNone];
+  const c = t.columns;
+  return table(
+    [c.protocol, c.localPort, c.remote, c.state],
+    view.sockets.map((socket) => [
+      socket.protocol.toUpperCase(),
+      String(socket.localPort),
+      socket.remoteAddress === null ? t.socketAnyRemote : `${socket.remoteAddress}:${String(socket.remotePort ?? "")}`,
+      socket.state === null ? "—" : t.socketStates[socket.state],
+    ]),
+  );
+}
+
 /** « show rip » : interfaces RIP, table RIP calculée par le moteur et prochaine annonce périodique. */
 export function showRip(view: DeviceView): string[] {
   const rip = view.rip;

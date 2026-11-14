@@ -11,6 +11,7 @@ import {
   setInterfaceDhcp,
   setFiber,
   setInterfaceIpv4,
+  setListeningPort,
   setOspfInterface,
   setRipInterface,
   setStp,
@@ -57,6 +58,26 @@ export function dhcpScenario(options: { singleAddress?: boolean; noServer?: bool
     .ip("pc3", "eth0", "10.0.0.2/24").gateway("pc3", "10.0.0.1")
     .dhcpClient("pc1").dhcpClient("pc2");
   if (!options.noServer) builder.dhcpPool("r1", "ge0", "192.168.1.100", options.singleAddress ? "192.168.1.100" : "192.168.1.101", "192.168.1.1");
+  return builder.build();
+}
+
+/**
+ * Applications de test (v17) : PC1 (192.168.1.10) teste des connexions vers
+ * SRV (10.0.0.10) à travers R1. SRV écoute TCP 80 et 443 et UDP 123 ; R1
+ * publie www.lab (SRV) et ghost.lab (10.0.0.99, aucun hôte). Sans passerelle,
+ * SRV ne peut pas répondre hors de son réseau.
+ */
+export function appsScenario(options: { serverGateway?: boolean } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("apps", "Applications : tests de connexion")
+    .device("pc1", "PC", 80, 180).device("sw1", "S-24", 320, 180)
+    .device("r1", "R-200", 560, 180).device("srv", "PC", 800, 180)
+    .link("pc1", "eth0", "sw1", "ge1").link("sw1", "ge2", "r1", "ge0").link("r1", "ge1", "srv", "eth0")
+    .ip("r1", "ge0", "192.168.1.1/24").ip("r1", "ge1", "10.0.0.1/24")
+    .ip("pc1", "eth0", "192.168.1.10/24").gateway("pc1", "192.168.1.1").dnsServer("pc1", "192.168.1.1")
+    .ip("srv", "eth0", "10.0.0.10/24")
+    .dnsRecord("r1", "www.lab", "10.0.0.10").dnsRecord("r1", "ghost.lab", "10.0.0.99")
+    .listen("srv", "tcp", 80).listen("srv", "tcp", 443).listen("srv", "udp", 123);
+  if (options.serverGateway !== false) builder.gateway("srv", "10.0.0.1");
   return builder.build();
 }
 
@@ -401,6 +422,12 @@ export class ScenarioBuilder {
   offer(oltId: string, portId: string, ontId: string, services: readonly PonService[]): this {
     const serial = this.doc.configurations[ontId]?.serialNumber ?? ontId;
     this.doc = ok(setOntServices(this.doc, { deviceId: oltId, portId, serial, services }));
+    return this;
+  }
+
+  /** Port TCP ou UDP en écoute d'un PC serveur (v17). */
+  listen(deviceId: string, protocol: "tcp" | "udp", port: number): this {
+    this.doc = ok(setListeningPort(this.doc, { deviceId, protocol, port, listening: true }));
     return this;
   }
 

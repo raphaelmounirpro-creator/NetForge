@@ -161,6 +161,55 @@ export interface DnsLookupView {
   readonly attempts: number;
 }
 
+/**
+ * Issue d'un test de connexion (v17) : « pending » en cours ; « connected »
+ * poignée de main TCP achevée ou réponse UDP reçue ; « refused » RST ou port
+ * UDP inaccessible ; « unreachable » autre erreur ICMP ; « timeout » aucune
+ * réponse après les retransmissions ; « failed » émission impossible
+ * (adresse, route, ARP) ; « unresolved » nom non résolu.
+ */
+export type ConnectionStatus = "pending" | "connected" | "refused" | "unreachable" | "timeout" | "failed" | "unresolved";
+
+export interface ConnectionView {
+  readonly id: string;
+  readonly deviceId: string;
+  readonly protocol: "tcp" | "udp";
+  /** Destination demandée : adresse IPv4 ou nom d'hôte (forme canonique). */
+  readonly destination: string;
+  /** Adresse visée : la destination, ou l'adresse obtenue par DNS (null avant la résolution). */
+  readonly address: string | null;
+  readonly port: number;
+  /** Port éphémère du client (0 avant la première émission). */
+  readonly localPort: number;
+  /** Résolution du nom (null quand la destination est une adresse). */
+  readonly resolution: DnsLookupStatus | null;
+  readonly status: ConnectionStatus;
+  readonly done: boolean;
+  /** SYN ou demandes UDP émis. */
+  readonly attempts: number;
+  /** Temps entre la dernière émission et la réponse (connexion établie ou réponse reçue). */
+  readonly rtt: SimTime | null;
+  /** Adresse qui a refusé ou signalé l'erreur ICMP. */
+  readonly from: string | null;
+  readonly errorType: IcmpError["type"] | null;
+  readonly errorCode: number | null;
+  readonly failure: PingFailure | null;
+  /** TCP : fermeture (FIN, FIN,ACK, ACK) achevée après la connexion. */
+  readonly closed: boolean;
+}
+
+/** État d'une socket d'un PC (netstat) : écoute, ouverture, connexion établie ou fermeture. */
+export type SocketState = "listen" | "syn-sent" | "syn-received" | "established" | "fin-wait" | "last-ack";
+
+export interface SocketView {
+  readonly protocol: "tcp" | "udp";
+  readonly localPort: number;
+  readonly remoteAddress: string | null;
+  readonly remotePort: number | null;
+  /** null pour un port UDP en écoute (UDP n'a pas de connexion). */
+  readonly state: SocketState | null;
+}
+
 /** Entrée de la table RIP : réseau local (annoncé), route apprise valide, ou en cours de suppression. */
 export interface RipRouteView {
   readonly destination: string;
@@ -330,6 +379,8 @@ export interface DeviceView {
   readonly vrrp: readonly VrrpGroupView[] | null;
   /** BGP (routeur où BGP est activé). */
   readonly bgp: BgpView | null;
+  /** Applications de test (PC) : ports en écoute puis connexions, triés ; vide ailleurs. */
+  readonly sockets: readonly SocketView[];
 }
 
 export type PingFailure = "no-address" | "no-route" | "host-unreachable" | "queue-full";
@@ -382,6 +433,7 @@ export interface SimulationSnapshot {
   readonly devices: readonly DeviceView[];
   readonly pings: readonly PingView[];
   readonly lookups: readonly DnsLookupView[];
+  readonly connections: readonly ConnectionView[];
   readonly links: readonly LinkView[];
 }
 
@@ -390,5 +442,6 @@ export interface SimulationChanges {
   readonly devices: readonly DeviceView[];
   readonly pings: readonly PingView[];
   readonly lookups: readonly DnsLookupView[];
+  readonly connections: readonly ConnectionView[];
   readonly links: readonly LinkView[];
 }

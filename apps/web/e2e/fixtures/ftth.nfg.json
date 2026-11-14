@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 16,
+  "schemaVersion": 17,
   "models": {
     "catalog": 3
   },
@@ -418,7 +418,8 @@
           "upstream": null
         }
       },
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "odf1": {
       "interfaces": {},
@@ -435,7 +436,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "cpl1": {
       "interfaces": {},
@@ -452,7 +454,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "cpl2": {
       "interfaces": {},
@@ -469,7 +472,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pbo1": {
       "interfaces": {},
@@ -486,7 +490,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pto1": {
       "interfaces": {},
@@ -503,7 +508,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pto2": {
       "interfaces": {},
@@ -520,7 +526,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pto3": {
       "interfaces": {},
@@ -537,7 +544,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "ont1": {
       "interfaces": {},
@@ -554,7 +562,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": "NFGE00000001"
+      "serialNumber": "NFGE00000001",
+      "listeningPorts": []
     },
     "ont2": {
       "interfaces": {},
@@ -571,7 +580,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": "NFGE00000002"
+      "serialNumber": "NFGE00000002",
+      "listeningPorts": []
     },
     "ont3": {
       "interfaces": {},
@@ -588,7 +598,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": "NFGE00000003"
+      "serialNumber": "NFGE00000003",
+      "listeningPorts": []
     }
   },
   "faults": [],

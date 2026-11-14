@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 16,
+  "schemaVersion": 17,
   "models": {
     "catalog": 3
   },
@@ -2022,7 +2022,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "sw1": {
       "interfaces": {},
@@ -2042,7 +2043,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc1": {
       "interfaces": {
@@ -2067,7 +2069,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc2": {
       "interfaces": {
@@ -2092,7 +2095,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc3": {
       "interfaces": {
@@ -2117,7 +2121,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc4": {
       "interfaces": {
@@ -2142,7 +2147,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc5": {
       "interfaces": {
@@ -2167,7 +2173,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc6": {
       "interfaces": {
@@ -2192,7 +2199,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc7": {
       "interfaces": {
@@ -2217,7 +2225,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc8": {
       "interfaces": {
@@ -2242,7 +2251,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc9": {
       "interfaces": {
@@ -2267,7 +2277,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc10": {
       "interfaces": {
@@ -2292,7 +2303,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "sw2": {
       "interfaces": {},
@@ -2312,7 +2324,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc11": {
       "interfaces": {
@@ -2337,7 +2350,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc12": {
       "interfaces": {
@@ -2362,7 +2376,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc13": {
       "interfaces": {
@@ -2387,7 +2402,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc14": {
       "interfaces": {
@@ -2412,7 +2428,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc15": {
       "interfaces": {
@@ -2437,7 +2454,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc16": {
       "interfaces": {
@@ -2462,7 +2480,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc17": {
       "interfaces": {
@@ -2487,7 +2506,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc18": {
       "interfaces": {
@@ -2512,7 +2532,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc19": {
       "interfaces": {
@@ -2537,7 +2558,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc20": {
       "interfaces": {
@@ -2562,7 +2584,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "sw3": {
       "interfaces": {},
@@ -2582,7 +2605,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc21": {
       "interfaces": {
@@ -2607,7 +2631,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc22": {
       "interfaces": {
@@ -2632,7 +2657,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc23": {
       "interfaces": {
@@ -2657,7 +2683,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc24": {
       "interfaces": {
@@ -2682,7 +2709,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc25": {
       "interfaces": {
@@ -2707,7 +2735,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc26": {
       "interfaces": {
@@ -2732,7 +2761,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc27": {
       "interfaces": {
@@ -2757,7 +2787,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc28": {
       "interfaces": {
@@ -2782,7 +2813,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc29": {
       "interfaces": {
@@ -2807,7 +2839,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc30": {
       "interfaces": {
@@ -2832,7 +2865,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "sw4": {
       "interfaces": {},
@@ -2852,7 +2886,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc31": {
       "interfaces": {
@@ -2877,7 +2912,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc32": {
       "interfaces": {
@@ -2902,7 +2938,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc33": {
       "interfaces": {
@@ -2927,7 +2964,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc34": {
       "interfaces": {
@@ -2952,7 +2990,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc35": {
       "interfaces": {
@@ -2977,7 +3016,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc36": {
       "interfaces": {
@@ -3002,7 +3042,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc37": {
       "interfaces": {
@@ -3027,7 +3068,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc38": {
       "interfaces": {
@@ -3052,7 +3094,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc39": {
       "interfaces": {
@@ -3077,7 +3120,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc40": {
       "interfaces": {
@@ -3102,7 +3146,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "sw5": {
       "interfaces": {},
@@ -3122,7 +3167,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc41": {
       "interfaces": {
@@ -3147,7 +3193,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc42": {
       "interfaces": {
@@ -3172,7 +3219,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc43": {
       "interfaces": {
@@ -3197,7 +3245,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc44": {
       "interfaces": {
@@ -3222,7 +3271,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc45": {
       "interfaces": {
@@ -3247,7 +3297,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc46": {
       "interfaces": {
@@ -3272,7 +3323,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc47": {
       "interfaces": {
@@ -3297,7 +3349,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc48": {
       "interfaces": {
@@ -3322,7 +3375,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc49": {
       "interfaces": {
@@ -3347,7 +3401,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc50": {
       "interfaces": {
@@ -3372,7 +3427,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "sw6": {
       "interfaces": {},
@@ -3392,7 +3448,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc51": {
       "interfaces": {
@@ -3417,7 +3474,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc52": {
       "interfaces": {
@@ -3442,7 +3500,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc53": {
       "interfaces": {
@@ -3467,7 +3526,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc54": {
       "interfaces": {
@@ -3492,7 +3552,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc55": {
       "interfaces": {
@@ -3517,7 +3578,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc56": {
       "interfaces": {
@@ -3542,7 +3604,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc57": {
       "interfaces": {
@@ -3567,7 +3630,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc58": {
       "interfaces": {
@@ -3592,7 +3656,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc59": {
       "interfaces": {
@@ -3617,7 +3682,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc60": {
       "interfaces": {
@@ -3642,7 +3708,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "sw7": {
       "interfaces": {},
@@ -3662,7 +3729,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc61": {
       "interfaces": {
@@ -3687,7 +3755,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc62": {
       "interfaces": {
@@ -3712,7 +3781,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc63": {
       "interfaces": {
@@ -3737,7 +3807,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc64": {
       "interfaces": {
@@ -3762,7 +3833,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc65": {
       "interfaces": {
@@ -3787,7 +3859,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc66": {
       "interfaces": {
@@ -3812,7 +3885,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc67": {
       "interfaces": {
@@ -3837,7 +3911,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc68": {
       "interfaces": {
@@ -3862,7 +3937,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc69": {
       "interfaces": {
@@ -3887,7 +3963,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc70": {
       "interfaces": {
@@ -3912,7 +3989,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "sw8": {
       "interfaces": {},
@@ -3932,7 +4010,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc71": {
       "interfaces": {
@@ -3957,7 +4036,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc72": {
       "interfaces": {
@@ -3982,7 +4062,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc73": {
       "interfaces": {
@@ -4007,7 +4088,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc74": {
       "interfaces": {
@@ -4032,7 +4114,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc75": {
       "interfaces": {
@@ -4057,7 +4140,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc76": {
       "interfaces": {
@@ -4082,7 +4166,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc77": {
       "interfaces": {
@@ -4107,7 +4192,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc78": {
       "interfaces": {
@@ -4132,7 +4218,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc79": {
       "interfaces": {
@@ -4157,7 +4244,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc80": {
       "interfaces": {
@@ -4182,7 +4270,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "sw9": {
       "interfaces": {},
@@ -4202,7 +4291,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc81": {
       "interfaces": {
@@ -4227,7 +4317,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc82": {
       "interfaces": {
@@ -4252,7 +4343,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc83": {
       "interfaces": {
@@ -4277,7 +4369,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc84": {
       "interfaces": {
@@ -4302,7 +4395,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc85": {
       "interfaces": {
@@ -4327,7 +4421,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc86": {
       "interfaces": {
@@ -4352,7 +4447,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc87": {
       "interfaces": {
@@ -4377,7 +4473,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc88": {
       "interfaces": {
@@ -4402,7 +4499,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc89": {
       "interfaces": {
@@ -4427,7 +4525,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     },
     "pc90": {
       "interfaces": {
@@ -4452,7 +4551,8 @@
       "bgp": null,
       "ponAuthorizations": {},
       "ponServices": {},
-      "serialNumber": null
+      "serialNumber": null,
+      "listeningPorts": []
     }
   },
   "faults": [],

@@ -97,6 +97,8 @@ export interface RuntimeDevice {
   readonly vrrpGroups: ReadonlyMap<string, VrrpGroup>;
   /** BGP (routeur) : AS, voisins et réseaux annoncés ; null sans BGP. */
   readonly bgp: BgpConfig | null;
+  /** Applications de test (PC, v17) : ports en écoute, clés « tcp/80 » ou « udp/53 ». */
+  readonly listening: ReadonlySet<string>;
 }
 
 export interface RuntimeDhcpPool {
@@ -212,6 +214,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       ospfInterfaces: new Map(model.kind === "router" ? Object.entries(config?.ospfInterfaces ?? {}).sort(([a], [b]) => a.localeCompare(b)) : []),
       vrrpGroups: new Map(model.kind === "router" ? Object.entries(config?.vrrpGroups ?? {}).sort(([a], [b]) => a.localeCompare(b)) : []),
       bgp: model.kind === "router" ? (config?.bgp ?? null) : null,
+      listening: new Set(model.kind === "pc" ? (config?.listeningPorts ?? []).map((item) => `${item.protocol}/${String(item.port)}`) : []),
     });
   }
   return { devices, links };

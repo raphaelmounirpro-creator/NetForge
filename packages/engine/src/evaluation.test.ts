@@ -1,8 +1,8 @@
-import { addDevice, addStaticRoute, moveDevice, setDeviceLocation, setOntSerial, setOntServices, setPonAuthorization, setPonService, renameDevice, removeFault, setDhcpPool, setDnsEnabled, setDnsRecord, setDnsServer, setInterfaceDhcp, setBgpAs, setOspfInterface, setRipInterface, setVrrpGroup, setInterfaceIpv4, setStp, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
+import { addDevice, addStaticRoute, setListeningPort, moveDevice, setDeviceLocation, setOntSerial, setOntServices, setPonAuthorization, setPonService, renameDevice, removeFault, setDhcpPool, setDnsEnabled, setDnsRecord, setDnsServer, setInterfaceDhcp, setBgpAs, setOspfInterface, setRipInterface, setVrrpGroup, setInterfaceIpv4, setStp, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { EVALUATION_LIMITS, EVALUATOR_VERSION, evaluationMaxScore, evaluationReadiness, forbiddenChanges, gradeSubmission, parsePublicExercise, publicExercise, type EvaluationAnswer } from "./evaluation.js";
 import { parseExercise, type Exercise } from "./exercise.js";
-import { dhcpScenario, dnsScenario, ftthScenario, xgsPonScenario, bgpScenario, ospfScenario, ripScenario, vrrpScenario, performanceScenario, switchLoopScenario, twoRoutersScenario, vlanScenario } from "./scenarios.js";
+import { appsScenario, dhcpScenario, dnsScenario, ftthScenario, xgsPonScenario, bgpScenario, ospfScenario, ripScenario, vrrpScenario, performanceScenario, switchLoopScenario, twoRoutersScenario, vlanScenario } from "./scenarios.js";
 
 function ok(result: CommandResult): NfgDocument {
   if (!result.ok) throw new Error(result.errors.map((issue) => issue.code).join(", "));
@@ -277,7 +277,24 @@ describe("fonctions autorisées", () => {
     // L'ONT GPON raccordé à l'OLT XGS-PON ne fonctionne jamais.
     const mismatch = exerciseOn(initial, { version: 3, allowed: ["pon"], steps: [{ ...steps[0], criteria: [{ kind: "ont-operational" as const, ont: "ont3" }] }], hints: [] });
     expect(gradeSubmission(mismatch, ok(setPonAuthorization(initial, { deviceId: "olt1", portId: "pon1", serial: "NFGE00000003", present: true })), [], 0)).toMatchObject({ ok: true, score: 0 });
-    expect(EVALUATOR_VERSION).toBe(11);
+    expect(EVALUATOR_VERSION).toBe(12);
+  });
+
+  it("notent les critères de connexion : port ouvert ou refermé sur le serveur, ports en écoute protégés par « addressing »", () => {
+    const initial = ok(setListeningPort(appsScenario(), { deviceId: "srv", protocol: "tcp", port: 80, listening: false }));
+    const criteria = [
+      { kind: "connection-succeeds" as const, from: "pc1", to: "10.0.0.10", protocol: "tcp" as const, port: 80 },
+      { kind: "connection-fails" as const, from: "pc1", to: "10.0.0.10", protocol: "udp" as const, port: 123 },
+    ];
+    const steps = [{ kind: "fix" as const, title: "Publier le site", instruction: "Rendez le site joignable, fermez NTP.", criteria, points: 10 }];
+    const exercise = exerciseOn(initial, { version: 4, allowed: ["addressing"], steps, hints: [] });
+    expect(gradeSubmission(exercise, initial, [], 0)).toMatchObject({ ok: true, score: 0 });
+    const opened = ok(setListeningPort(initial, { deviceId: "srv", protocol: "tcp", port: 80, listening: true }));
+    expect(gradeSubmission(exercise, opened, [], 0)).toMatchObject({ ok: true, score: 0 });
+    const solved = ok(setListeningPort(opened, { deviceId: "srv", protocol: "udp", port: 123, listening: false }));
+    expect(gradeSubmission(exercise, solved, [], 0)).toMatchObject({ ok: true, score: 10 });
+    expect(forbiddenChanges(initial, solved, ["routes"])).toEqual(["addressing"]);
+    expect(gradeSubmission(exerciseOn(initial, { version: 4, allowed: ["routes"], steps, hints: [] }), solved, [], 0)).toMatchObject({ ok: false, reason: "forbidden-change" });
   });
 
   it("protègent aussi les profils de service et les offres des ONT par « pon »", () => {

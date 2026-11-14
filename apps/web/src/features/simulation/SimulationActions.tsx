@@ -4,6 +4,7 @@ import { Button } from "../../components/ui/Button";
 import { TextField } from "../../components/ui/TextField";
 import { compareNames, messages } from "../../i18n";
 import { formatCommandError } from "../../i18n/simulation";
+import { ConnectionTest } from "./ConnectionTest";
 import { simulation } from "./services";
 import type { SimulationSession } from "./store";
 
@@ -158,6 +159,7 @@ export function SimulationActions({ session, disabled }: { session: SimulationSe
       {session ? (
         <>
           <PingForm session={session} disabled={disabled} />
+          <ConnectionTest session={session} disabled={disabled} />
           <LinkFaults session={session} disabled={disabled} />
         </>
       ) : (

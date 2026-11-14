@@ -27,19 +27,29 @@ export interface IcmpEcho {
   readonly dataLength: number;
 }
 
+/**
+ * 8 premiers octets du datagramme fautif : type, identifiant et séquence d'un
+ * écho ICMP ; ports source et destination d'un datagramme UDP ; ports et
+ * numéro de séquence d'un segment TCP (RFC 792, RFC 1122 §3.2.2).
+ */
+export type QuotedHeader =
+  | ({ readonly kind: "icmp" } & Pick<IcmpEcho, "type" | "identifier" | "sequence">)
+  | { readonly kind: "udp"; readonly sourcePort: number; readonly destinationPort: number }
+  | { readonly kind: "tcp"; readonly sourcePort: number; readonly destinationPort: number; readonly sequence: number };
+
 /** En-tête IP et 8 premiers octets du datagramme fautif, recopiés dans l'erreur ICMP. */
 export interface QuotedDatagram {
   readonly source: string;
   readonly destination: string;
   readonly ttl: number;
   readonly identification: number;
-  readonly echo: Pick<IcmpEcho, "type" | "identifier" | "sequence">;
+  readonly header: QuotedHeader;
 }
 
 export interface IcmpError {
   readonly kind: "icmp";
   readonly type: "destination-unreachable" | "time-exceeded";
-  /** Destination inaccessible : 0 réseau, 1 hôte. Temps dépassé : 0 TTL en transit (RFC 792). */
+  /** Destination inaccessible : 0 réseau, 1 hôte, 3 port (RFC 792). Temps dépassé : 0 TTL en transit. */
   readonly code: number;
   readonly original: QuotedDatagram;
 }
@@ -145,11 +155,21 @@ export interface RipMessage {
   readonly entries: readonly RipEntry[];
 }
 
+/**
+ * Données d'une application de test (v17) : demande d'un client UDP et
+ * réponse du serveur qui écoute le port. Le contenu n'est pas modélisé.
+ */
+export interface AppMessage {
+  readonly kind: "app";
+  readonly type: "request" | "response";
+  readonly dataLength: number;
+}
+
 export interface UdpDatagram {
   readonly kind: "udp";
   readonly sourcePort: number;
   readonly destinationPort: number;
-  readonly payload: DhcpMessage | DnsMessage | RipMessage;
+  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage;
 }
 
 /** Port UDP de RIP (RFC 2453 §3.6) et groupe des routeurs RIP version 2 (§4.5). */
@@ -372,7 +392,7 @@ export type BgpMessage =
 
 /**
  * Segment TCP réduit (RFC 9293 §3.1) : ports, numéros de séquence et
- * d'acquittement, bits SYN, ACK et RST ; transporte un message BGP. Fenêtre,
+ * d'acquittement, bits SYN, ACK, RST et FIN ; transporte un message BGP ou rien (application de test). Fenêtre,
  * options et somme de contrôle ne sont pas modélisées.
  */
 export interface TcpSegment {
@@ -381,7 +401,7 @@ export interface TcpSegment {
   readonly destinationPort: number;
   readonly sequence: number;
   readonly acknowledgment: number;
-  readonly flags: { readonly syn: boolean; readonly ack: boolean; readonly rst: boolean };
+  readonly flags: { readonly syn: boolean; readonly ack: boolean; readonly rst: boolean; readonly fin: boolean };
   readonly payload: BgpMessage | null;
 }
 
@@ -442,7 +462,7 @@ export interface EthernetFrame {
   readonly payload: ArpPacket | Ipv4Packet;
 }
 
-export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage;
+export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage;
 
 export const ZERO_MAC: MacAddress = "00:00:00:00:00:00";
 
@@ -498,7 +518,7 @@ export function ripBytes(message: RipMessage): number {
 
 export function udpBytes(datagram: UdpDatagram): number {
   const payload = datagram.payload;
-  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : dhcpBytes(payload));
+  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : dhcpBytes(payload));
 }
 
 export function icmpBytes(message: IcmpMessage): number {

@@ -252,6 +252,16 @@ function migrateV15toV16(doc: Record<string, unknown>): Record<string, unknown> 
   return { ...doc, schemaVersion: 16, topology: { ...topology, devices } };
 }
 
+/** Version 16 → 17 : aucun PC n'écoute de port TCP ou UDP. */
+function migrateV16toV17(doc: Record<string, unknown>): Record<string, unknown> {
+  const configs = doc["configurations"];
+  return {
+    ...doc,
+    schemaVersion: 17,
+    configurations: isRecord(configs) ? Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, isRecord(config) ? { ...config, listeningPorts: [] } : config])) : configs,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -272,6 +282,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   13: migrateV13toV14,
   14: migrateV14toV15,
   15: migrateV15toV16,
+  16: migrateV16toV17,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

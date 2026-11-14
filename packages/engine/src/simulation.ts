@@ -52,6 +52,7 @@ import {
   type IcmpError,
   type Ipv4Packet,
   type Ipv4Payload,
+  type QuotedHeader,
   type OspfDatabaseDescription,
   type OspfHello,
   type OspfLinkStateRequest,
@@ -78,6 +79,8 @@ import { bridgeIdOf, computeSpanningTree, formatBridgeId, stableState, stpPortKe
 import { MAX_SIM_TIME, fromSeconds, type SimTime } from "./time.js";
 import type { Diagnostic, TraceCode, TraceEntry, TraceParams } from "./trace.js";
 import type {
+  ConnectionStatus,
+  ConnectionView,
   DeviceView,
   DhcpClientPhase,
   DnsLookupStatus,
@@ -95,6 +98,7 @@ import type {
   RipView,
   SimulationChanges,
   SimulationSnapshot,
+  SocketView,
 } from "./views.js";
 
 // ---------------------------------------------------------------- Événements
@@ -127,6 +131,8 @@ type EventValue =
     }
   | { readonly type: "dhcp-server-expiry"; readonly deviceId: string; readonly address: string; readonly generation: number }
   | { readonly type: "dns-retry"; readonly queryId: string; readonly attempt: number }
+  | { readonly type: "app-retry"; readonly connectionId: string; readonly attempt: number }
+  | { readonly type: "app-expiry"; readonly side: "client" | "server"; readonly key: string }
   | { readonly type: "rip-start"; readonly deviceId: string }
   | { readonly type: "rip-periodic"; readonly deviceId: string }
   | { readonly type: "rip-triggered"; readonly deviceId: string }
@@ -174,7 +180,8 @@ type PacketOrigin =
   | { readonly kind: "ping"; readonly sessionId: string; readonly sequence: number }
   | { readonly kind: "local" }
   | { readonly kind: "forwarded" }
-  | { readonly kind: "dns"; readonly queryId: string };
+  | { readonly kind: "dns"; readonly queryId: string }
+  | { readonly kind: "app"; readonly connectionId: string };
 
 interface QueuedPacket {
   readonly packet: Ipv4Packet;
@@ -260,6 +267,62 @@ const NO_DHCP_OPTIONS: DhcpOptions = { serverId: null, requestedIp: null, subnet
 const dhcpClientKey = (deviceId: string, portId: string) => `${deviceId}/${portId}`;
 
 /**
+ * Test de connexion d'un PC (v17). TCP : SYN, attente du SYN,ACK, ACK, puis
+ * fermeture active immédiate (FIN,ACK, FIN,ACK du serveur, ACK). UDP : une
+ * demande, attente de la réponse du service. Retransmission à 1 s puis 2 s
+ * (RTO initial et doublement de RFC 6298), abandon après la troisième émission.
+ */
+interface AppConnection {
+  readonly id: string;
+  readonly deviceId: string;
+  readonly protocol: "tcp" | "udp";
+  readonly destination: string;
+  address: string | null;
+  readonly port: number;
+  localPort: number;
+  resolution: DnsLookupStatus | null;
+  status: ConnectionStatus;
+  /** Côté TCP : ouverture en cours, fermeture en cours (FIN envoyé) ou rien. */
+  tcp: "none" | "syn-sent" | "fin-wait";
+  attempts: number;
+  sentAt: SimTime;
+  retrySeq: number;
+  /** Numéro de séquence initial (TCP), tiré par le générateur à graine. */
+  iss: number;
+  receiveNext: number;
+  /** Fermeture sans réponse : abandon (temporisation d'expiration). */
+  expirySeq: number;
+  rtt: SimTime | null;
+  from: string | null;
+  errorType: IcmpError["type"] | null;
+  errorCode: number | null;
+  failure: PingFailure | null;
+  closed: boolean;
+}
+
+/** Connexion TCP acceptée par un PC serveur (fermeture passive : FIN reçu, FIN,ACK, dernier ACK). */
+interface ServerConnection {
+  readonly deviceId: string;
+  readonly localAddress: string;
+  readonly localPort: number;
+  readonly remoteAddress: string;
+  readonly remotePort: number;
+  state: "syn-received" | "established" | "last-ack";
+  readonly iss: number;
+  receiveNext: number;
+  /** Abandon d'une connexion à moitié ouverte ou fermée (temporisation d'expiration). */
+  expirySeq: number;
+}
+
+const serverConnectionKey = (deviceId: string, localAddress: string, localPort: number, remoteAddress: string, remotePort: number) =>
+  `${deviceId}|${localAddress}:${String(localPort)}|${remoteAddress}:${String(remotePort)}`;
+
+/** Octets de données d'une demande UDP de test (contenu non modélisé, comme l'écho d'un ping). */
+const APP_DATA_LENGTH = 32;
+/** Code ICMP « port inaccessible » d'une destination inaccessible (RFC 792). */
+const ICMP_PORT_UNREACHABLE = 3;
+
+/**
  * Résolution DNS d'un nom par un PC : nslookup (pingSessionId null) ou
  * préalable d'un ping par nom. Identifiant de message et port source sont
  * tirés au démarrage ; la réponse est reconnue par port, identifiant,
@@ -271,6 +334,8 @@ interface DnsQuery {
   readonly name: string;
   readonly server: string | null;
   readonly pingSessionId: string | null;
+  /** Test de connexion par nom (v17), sinon null. */
+  readonly connectionId: string | null;
   messageId: number;
   sourcePort: number;
   attempts: number;
@@ -601,6 +666,11 @@ export class Simulation {
   private readonly bgp = new Map<string, BgpState>();
   private nextBgpExchange = 1;
 
+  private readonly connections = new Map<string, AppConnection>();
+  private readonly dirtyConnections = new Set<string>();
+  private nextConnection = 1;
+  private readonly serverConnections = new Map<string, ServerConnection>();
+
   constructor(doc: NfgDocument, options: SimulationOptions = {}) {
     this.seed = options.seed ?? DEFAULT_SEED;
     const { limits, ...rest } = options.parameters ?? {};
@@ -788,7 +858,7 @@ export class Simulation {
     if (command.type === "nslookup") {
       const name = normalizeDnsName(command.name);
       if (name === null) return reject("command.invalid-name", { name: command.name.trim() });
-      const pending = [...this.dnsQueries.values()].filter((query) => query.pingSessionId === null && query.status === "pending").length;
+      const pending = [...this.dnsQueries.values()].filter((query) => query.pingSessionId === null && query.connectionId === null && query.status === "pending").length;
       if (pending >= this.parameters.limits.maxDnsLookups) return reject("command.too-many-lookups", { max: this.parameters.limits.maxDnsLookups });
       const query = this.newQuery(device, name, null);
       const normalized: SimCommand = { type: "nslookup", deviceId: device.id, name };
@@ -796,6 +866,7 @@ export class Simulation {
       this.log.push({ time: this.clock, command: normalized });
       return { ok: true, sessionId: query.id };
     }
+    if (command.type === "connect") return this.enqueueConnect(device, command);
     const typed = command.destination.trim();
     // Une destination qui n'est pas une adresse IPv4 est un nom d'hôte, résolu par DNS avant le premier écho.
     const name = parseIpv4(typed) === null ? normalizeDnsName(typed) : null;
@@ -829,6 +900,49 @@ export class Simulation {
     this.schedule(this.clock, { type: "command", command: normalized, sessionId });
     this.log.push({ time: this.clock, command: normalized });
     return { ok: true, sessionId };
+  }
+
+  /** Test de connexion : destination comme pour un ping (adresse ou nom), port de 1 à 65535. */
+  private enqueueConnect(device: RuntimeDevice, command: Extract<SimCommand, { type: "connect" }>): CommandOutcome {
+    const typed = command.destination.trim();
+    const name = parseIpv4(typed) === null ? normalizeDnsName(typed) : null;
+    const invalid = name === null ? this.invalidDestination(device, typed) : null;
+    if (invalid) return reject("command.invalid-destination", { destination: typed, reason: invalid });
+    if (!Number.isInteger(command.port) || command.port < 1 || command.port > 65535) return reject("command.invalid-port", { port: command.port });
+    const active = [...this.connections.values()].filter((connection) => connection.status === "pending").length;
+    if (active >= this.parameters.limits.maxConnections) return reject("command.too-many-connections", { max: this.parameters.limits.maxConnections });
+    const destination = name ?? typed;
+    const id = `conn-${String(this.nextConnection)}`;
+    this.nextConnection += 1;
+    this.connections.set(id, {
+      id,
+      deviceId: device.id,
+      protocol: command.protocol,
+      destination,
+      address: name === null ? destination : null,
+      port: command.port,
+      localPort: 0,
+      resolution: null,
+      status: "pending",
+      tcp: "none",
+      attempts: 0,
+      sentAt: 0,
+      retrySeq: -1,
+      iss: 0,
+      receiveNext: 0,
+      expirySeq: -1,
+      rtt: null,
+      from: null,
+      errorType: null,
+      errorCode: null,
+      failure: null,
+      closed: false,
+    });
+    this.dirtyConnections.add(id);
+    const normalized: SimCommand = { type: "connect", deviceId: device.id, destination, protocol: command.protocol, port: command.port };
+    this.schedule(this.clock, { type: "command", command: normalized, sessionId: id });
+    this.log.push({ time: this.clock, command: normalized });
+    return { ok: true, sessionId: id };
   }
 
   /**
@@ -896,7 +1010,8 @@ export class Simulation {
       activity: this.hasActivity(),
       devices: [...this.network.devices.values()].map((device) => this.deviceView(device)),
       pings: [...this.sessions.values()].map((session) => pingView(session)),
-      lookups: [...this.dnsQueries.values()].filter((query) => query.pingSessionId === null).map((query) => lookupView(query)),
+      lookups: [...this.dnsQueries.values()].filter((query) => query.pingSessionId === null && query.connectionId === null).map((query) => lookupView(query)),
+      connections: [...this.connections.values()].map((connection) => connectionView(connection)),
       links: [...this.network.links.values()].map((link) => ({ linkId: link.id, up: link.up })),
     };
   }
@@ -918,6 +1033,11 @@ export class Simulation {
       const query = this.dnsQueries.get(id);
       if (query) lookups.push(lookupView(query));
     }
+    const connections: ConnectionView[] = [];
+    for (const id of this.dirtyConnections) {
+      const connection = this.connections.get(id);
+      if (connection) connections.push(connectionView(connection));
+    }
     const links: LinkView[] = [];
     for (const id of this.dirtyLinks) {
       const link = this.network.links.get(id);
@@ -926,8 +1046,9 @@ export class Simulation {
     this.dirtyDevices.clear();
     this.dirtyPings.clear();
     this.dirtyLookups.clear();
+    this.dirtyConnections.clear();
     this.dirtyLinks.clear();
-    return { devices, pings, lookups, links };
+    return { devices, pings, lookups, connections, links };
   }
 
   // ---------------------------------------------------------------- Boucle d'événements
@@ -1055,6 +1176,12 @@ export class Simulation {
         return;
       case "dns-retry":
         this.onDnsRetry(value.queryId, value.attempt);
+        return;
+      case "app-retry":
+        this.onAppRetry(value.connectionId, value.attempt);
+        return;
+      case "app-expiry":
+        this.onAppExpiry(value.side, value.key);
         return;
       case "rip-start":
         this.onRipStart(value.deviceId);
@@ -1210,6 +1337,19 @@ export class Simulation {
       if (!query) return;
       this.emit("command.nslookup", { name: query.name, server: query.server }, { device: this.device(query.deviceId), exchange: query.id });
       this.startQuery(query);
+      return;
+    }
+    if (command.type === "connect") {
+      const connection = sessionId ? this.connections.get(sessionId) : undefined;
+      if (!connection) return;
+      const device = this.device(connection.deviceId);
+      this.emit("command.connect", { destination: connection.destination, protocol: connection.protocol, port: connection.port }, { device, exchange: connection.id });
+      if (connection.address === null) {
+        // Test par nom : la résolution précède la première émission.
+        this.startQuery(this.newQuery(device, connection.destination, null, connection.id));
+        return;
+      }
+      this.startConnection(connection);
       return;
     }
     const session = sessionId ? this.sessions.get(sessionId) : undefined;
@@ -1907,6 +2047,8 @@ export class Simulation {
     } else if (origin.kind === "dns") {
       // Question impossible à émettre : échec immédiat. Une question perdue ensuite (ARP sans réponse) attend la retransmission.
       if (failure === "no-address" || failure === "no-route") this.dnsSendFailed(origin.queryId, failure);
+    } else if (origin.kind === "app") {
+      this.appFailed(origin.connectionId, failure);
     } else if (origin.kind === "forwarded" && failure === "host-unreachable" && packet) {
       this.sendIcmpError(device, packet, "destination-unreachable", 1, exchange);
     }
@@ -1960,13 +2102,21 @@ export class Simulation {
     exchange: string | null,
   ): void {
     const message = offending.payload;
-    // Datagramme UDP : DHCP seulement, jamais relayé (serveur sur le réseau du client) ; rien à signaler.
-    if (message.kind === "udp" || message.kind === "ospf" || message.kind === "vrrp" || message.kind === "tcp") return;
+    // OSPF et VRRP : messages de groupe du réseau local, jamais relayés ; rien à signaler.
+    if (message.kind === "ospf" || message.kind === "vrrp") return;
     // RFC 1122 §3.2.2 : jamais d'erreur ICMP en réponse à une erreur ICMP.
-    if (isIcmpError(message)) {
+    if (message.kind === "icmp" && isIcmpError(message)) {
       this.emit("icmp.error-suppressed", { type, code }, { device, exchange, pdu: offending });
       return;
     }
+    // RFC 1122 §3.2.2 : ni pour une destination de diffusion ou de groupe, ni pour une source qui n'est pas un hôte (DHCP 0.0.0.0).
+    if ((message.kind === "udp" || message.kind === "tcp") && (!isUnicastHost(offending.destination) || !isUnicastHost(offending.source))) return;
+    const header: QuotedHeader =
+      message.kind === "icmp"
+        ? { kind: "icmp", type: message.type, identifier: message.identifier, sequence: message.sequence }
+        : message.kind === "udp"
+          ? { kind: "udp", sourcePort: message.sourcePort, destinationPort: message.destinationPort }
+          : { kind: "tcp", sourcePort: message.sourcePort, destinationPort: message.destinationPort, sequence: message.sequence };
     const error: IcmpError = {
       kind: "icmp",
       type,
@@ -1976,7 +2126,7 @@ export class Simulation {
         destination: offending.destination,
         ttl: offending.ttl,
         identification: offending.identification,
-        echo: { type: message.type, identifier: message.identifier, sequence: message.sequence },
+        header,
       },
     };
     this.emit("icmp.error-sent", { type, code, destination: offending.source }, { device, exchange, pdu: error });
@@ -1988,9 +2138,14 @@ export class Simulation {
   private onIcmpError(device: RuntimeDevice, packet: Ipv4Packet, message: IcmpError, exchange: string | null): void {
     this.emit("icmp.error-received", { type: message.type, code: message.code, from: packet.source }, { device, exchange, pdu: packet });
     const quoted = message.original;
-    if (quoted.echo.type !== "echo-request") return;
-    const session = this.findSession(device.id, quoted.echo.identifier);
-    const attempt = session?.attempts[quoted.echo.sequence - 1];
+    const header = quoted.header;
+    if (header.kind !== "icmp") {
+      this.onAppIcmpError(device, packet, message, header, quoted.destination, exchange);
+      return;
+    }
+    if (header.type !== "echo-request") return;
+    const session = this.findSession(device.id, header.identifier);
+    const attempt = session?.attempts[header.sequence - 1];
     if (!session || attempt?.status !== "pending") return;
     attempt.status = "error";
     attempt.from = packet.source;
@@ -2030,6 +2185,8 @@ export class Simulation {
         this.onDnsResponse(device, packet, query, message);
         return;
       }
+    } else if (message.kind === "app") {
+      if (this.onAppDatagram(device, packet, datagram, message, exchange)) return;
     } else if (port && datagram.destinationPort === DHCP_SERVER_PORT && device.kind === "router") {
       this.onDhcpServer(device, port, message, exchange);
       return;
@@ -2041,6 +2198,8 @@ export class Simulation {
       }
     }
     this.emit("udp.no-service", { destinationPort: datagram.destinationPort }, { device, port: port ?? undefined, exchange, pdu: packet });
+    // RFC 1122 §4.1.3.1 : port inaccessible signalé à la source (sauf diffusion ou groupe, vérifié à l'émission de l'erreur).
+    this.sendIcmpError(device, packet, "destination-unreachable", ICMP_PORT_UNREACHABLE, exchange);
   }
 
   /** Datagramme UDP diffusé (255.255.255.255, MAC de diffusion) sur une interface, sans routage. */
@@ -2513,7 +2672,7 @@ export class Simulation {
 
   // ---------------------------------------------------------------- DNS : résolveur du poste
 
-  private newQuery(device: RuntimeDevice, name: string, pingSessionId: string | null): DnsQuery {
+  private newQuery(device: RuntimeDevice, name: string, pingSessionId: string | null, connectionId: string | null = null): DnsQuery {
     const id = `dns-${String(this.nextDnsQuery)}`;
     this.nextDnsQuery += 1;
     const query: DnsQuery = {
@@ -2522,6 +2681,7 @@ export class Simulation {
       name,
       server: device.dnsServer,
       pingSessionId,
+      connectionId,
       messageId: 0,
       sourcePort: 0,
       attempts: 0,
@@ -2536,7 +2696,7 @@ export class Simulation {
   }
 
   private markQuery(query: DnsQuery): void {
-    if (query.pingSessionId === null) this.dirtyLookups.add(query.id);
+    if (query.pingSessionId === null && query.connectionId === null) this.dirtyLookups.add(query.id);
   }
 
   private queryOnPort(deviceId: string, port: number): DnsQuery | undefined {
@@ -2554,12 +2714,7 @@ export class Simulation {
       return;
     }
     query.messageId = this.prng.nextInt(0x10000);
-    // Port source éphémère tiré par le générateur à graine, distinct des questions en cours du poste.
-    const taken = new Set([...this.dnsQueries.values()].filter((other) => other.deviceId === device.id && other.status === "pending").map((other) => other.sourcePort));
-    const span = EPHEMERAL_PORT_MAX - EPHEMERAL_PORT_MIN + 1;
-    let port = EPHEMERAL_PORT_MIN + this.prng.nextInt(span);
-    while (taken.has(port)) port = EPHEMERAL_PORT_MIN + this.prng.nextInt(span);
-    query.sourcePort = port;
+    query.sourcePort = this.ephemeralPort(device.id);
     this.sendQuery(query);
   }
 
@@ -2645,6 +2800,19 @@ export class Simulation {
     query.status = status;
     this.cancel(query.retrySeq);
     this.markQuery(query);
+    const connection = query.connectionId === null ? undefined : this.connections.get(query.connectionId);
+    if (connection) {
+      connection.resolution = status;
+      this.dirtyConnections.add(connection.id);
+      if (status === "resolved" && query.address !== null) {
+        connection.address = query.address;
+        this.startConnection(connection);
+        return;
+      }
+      connection.status = "unresolved";
+      this.emit("app.unresolved", { name: query.name, reason: status }, { device: this.device(connection.deviceId), exchange: connection.id });
+      return;
+    }
     const session = query.pingSessionId === null ? undefined : this.sessions.get(query.pingSessionId);
     if (!session) return;
     session.resolution = status;
@@ -3050,7 +3218,7 @@ export class Simulation {
     this.setBgpState(device, peer, "connect", "start");
     const exchange = this.newBgpExchange();
     this.emit("tcp.syn-sent", { peer: peer.address, port: BGP_PORT, sequence: peer.sendNext }, { device, port, exchange });
-    this.sendTcp(device, peer, { syn: true, ack: false, rst: false }, null, exchange);
+    this.sendTcp(device, peer, { syn: true, ack: false, rst: false, fin: false }, null, exchange);
     // Sans réponse (voisin muet ou connexion refusée), nouvelle tentative après ConnectRetryTime.
     this.schedule(this.clock + this.parameters.bgpConnectRetry, { type: "bgp-retry", deviceId: device.id, address: peer.address, generation: peer.generation }, true);
   }
@@ -3085,7 +3253,7 @@ export class Simulation {
         where,
       );
     }
-    this.sendTcp(device, peer, { syn: false, ack: true, rst: false }, message, exchange);
+    this.sendTcp(device, peer, { syn: false, ack: true, rst: false, fin: false }, message, exchange);
   }
 
   /** Connexion TCP établie : chaque côté envoie son OPEN (RFC 4271 §8.2.2, Connect/Active → OpenSent). */
@@ -3098,6 +3266,10 @@ export class Simulation {
 
   private onTcp(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, segment: TcpSegment, exchange: string | null): void {
     const where = { device, port, exchange, pdu: segment };
+    if (device.kind === "pc") {
+      this.onAppTcp(device, packet, segment, exchange);
+      return;
+    }
     const state = this.bgp.get(device.id);
     const peer = state?.peers.get(packet.source);
     const listening = segment.destinationPort === BGP_PORT || (peer !== undefined && segment.destinationPort === peer.localPort);
@@ -3105,16 +3277,7 @@ export class Simulation {
       // Aucune connexion ni écoute pour ce segment : réinitialisation (RFC 9293 §3.5.2), sauf pour un RST.
       if (segment.flags.rst) return;
       this.emit("tcp.reset", { peer: packet.source, direction: "sent", reason: state ? "unknown-peer" : "no-listener" }, where);
-      const reset: TcpSegment = {
-        kind: "tcp",
-        sourcePort: segment.destinationPort,
-        destinationPort: segment.sourcePort,
-        sequence: segment.flags.ack ? segment.acknowledgment : 0,
-        acknowledgment: (segment.sequence + (segment.flags.syn ? 1 : 0)) >>> 0,
-        flags: { syn: false, ack: true, rst: true },
-        payload: null,
-      };
-      this.sendLocal(device, { source: packet.destination, destination: packet.source, ttl: 1, payload: reset }, { kind: "local" }, exchange);
+      this.sendReset(device, packet, segment, exchange);
       return;
     }
     if (segment.flags.rst) {
@@ -3131,13 +3294,13 @@ export class Simulation {
       peer.sendNext = this.prng.nextInt(0x100000000);
       peer.tcp = "syn-received";
       this.emit("tcp.syn-received", { peer: peer.address, port: BGP_PORT }, where);
-      this.sendTcp(device, peer, { syn: true, ack: true, rst: false }, null, exchange ?? this.newBgpExchange());
+      this.sendTcp(device, peer, { syn: true, ack: true, rst: false, fin: false }, null, exchange ?? this.newBgpExchange());
       return;
     }
     if (segment.flags.syn && segment.flags.ack) {
       if (peer.tcp !== "syn-sent" || segment.acknowledgment !== peer.sendNext) return;
       peer.receiveNext = (segment.sequence + 1) >>> 0;
-      this.sendTcp(device, peer, { syn: false, ack: true, rst: false }, null, exchange ?? this.newBgpExchange());
+      this.sendTcp(device, peer, { syn: false, ack: true, rst: false, fin: false }, null, exchange ?? this.newBgpExchange());
       this.bgpConnected(device, state, peer);
       return;
     }
@@ -3148,6 +3311,348 @@ export class Simulation {
     if (peer.tcp !== "established" || !segment.payload) return;
     peer.receiveNext = (peer.receiveNext + bgpBytes(segment.payload)) >>> 0;
     this.onBgpMessage(device, state, peer, segment.payload, exchange);
+  }
+
+  /**
+   * Réponse RST à un segment sans connexion ni écoute (RFC 9293 §3.5.2) :
+   * séquence = acquittement reçu (ou 0), acquittement = séquence reçue + SYN.
+   */
+  private sendReset(device: RuntimeDevice, packet: Ipv4Packet, segment: TcpSegment, exchange: string | null): void {
+    const reset: TcpSegment = {
+      kind: "tcp",
+      sourcePort: segment.destinationPort,
+      destinationPort: segment.sourcePort,
+      sequence: segment.flags.ack ? segment.acknowledgment : 0,
+      acknowledgment: (segment.sequence + (segment.flags.syn || segment.flags.fin ? 1 : 0)) >>> 0,
+      flags: { syn: false, ack: true, rst: true, fin: false },
+      payload: null,
+    };
+    this.sendLocal(device, { source: packet.destination, destination: packet.source, ttl: this.initialTtl(device), payload: reset }, { kind: "local" }, exchange);
+  }
+
+  // ---------------------------------------------------------------- Applications de test (v17)
+
+  /** Port éphémère tiré par le générateur à graine, distinct des questions DNS et des tests en cours du poste. */
+  private ephemeralPort(deviceId: string): number {
+    const taken = new Set([
+      ...[...this.dnsQueries.values()].filter((other) => other.deviceId === deviceId && other.status === "pending").map((other) => other.sourcePort),
+      ...[...this.connections.values()].filter((other) => other.deviceId === deviceId && (other.status === "pending" || other.tcp !== "none")).map((other) => other.localPort),
+    ]);
+    const span = EPHEMERAL_PORT_MAX - EPHEMERAL_PORT_MIN + 1;
+    let port = EPHEMERAL_PORT_MIN + this.prng.nextInt(span);
+    while (taken.has(port)) port = EPHEMERAL_PORT_MIN + this.prng.nextInt(span);
+    return port;
+  }
+
+  private startConnection(connection: AppConnection): void {
+    connection.localPort = this.ephemeralPort(connection.deviceId);
+    if (connection.protocol === "tcp") connection.iss = this.prng.nextInt(0x100000000);
+    this.sendAppAttempt(connection);
+  }
+
+  /** SYN ou demande UDP, puis attente : 1 s, doublée à chaque retransmission. */
+  private sendAppAttempt(connection: AppConnection): void {
+    const device = this.device(connection.deviceId);
+    const address = connection.address ?? connection.destination;
+    connection.attempts += 1;
+    connection.sentAt = this.clock;
+    this.dirtyConnections.add(connection.id);
+    this.dirtyDevices.add(device.id);
+    const exchange = `${connection.id}#${String(connection.attempts)}`;
+    const payload: Ipv4Payload =
+      connection.protocol === "tcp"
+        ? {
+            kind: "tcp",
+            sourcePort: connection.localPort,
+            destinationPort: connection.port,
+            sequence: connection.iss,
+            acknowledgment: 0,
+            flags: { syn: true, ack: false, rst: false, fin: false },
+            payload: null,
+          }
+        : { kind: "udp", sourcePort: connection.localPort, destinationPort: connection.port, payload: { kind: "app", type: "request", dataLength: APP_DATA_LENGTH } };
+    if (connection.protocol === "tcp") connection.tcp = "syn-sent";
+    this.emit(
+      "app.sent",
+      { protocol: connection.protocol, address, port: connection.port, localPort: connection.localPort, attempt: connection.attempts, sequence: connection.protocol === "tcp" ? connection.iss : null },
+      { device, exchange },
+    );
+    this.sendLocal(device, { source: null, destination: address, ttl: this.initialTtl(device), payload }, { kind: "app", connectionId: connection.id }, exchange);
+    if (connection.status === "pending") {
+      const wait = this.parameters.appRetryTimeout * 2 ** (connection.attempts - 1);
+      connection.retrySeq = this.schedule(this.clock + wait, { type: "app-retry", connectionId: connection.id, attempt: connection.attempts });
+    }
+  }
+
+  private onAppRetry(connectionId: string, attempt: number): void {
+    const connection = this.connections.get(connectionId);
+    if (connection?.status !== "pending" || connection.attempts !== attempt) return;
+    if (connection.attempts < this.parameters.appMaxAttempts) {
+      this.sendAppAttempt(connection);
+      return;
+    }
+    this.finishConnection(connection, "timeout");
+    this.emit(
+      "app.timeout",
+      { protocol: connection.protocol, address: connection.address ?? connection.destination, port: connection.port, attempts: connection.attempts },
+      { device: this.device(connection.deviceId), exchange: connection.id },
+    );
+  }
+
+  private finishConnection(connection: AppConnection, status: Exclude<ConnectionStatus, "pending">): void {
+    connection.status = status;
+    this.cancel(connection.retrySeq);
+    if (status !== "connected") connection.tcp = "none";
+    this.dirtyConnections.add(connection.id);
+    this.dirtyDevices.add(connection.deviceId);
+  }
+
+  /** Émission impossible (adresse, route, résolution ARP, file d'attente) : le test échoue sans attendre. */
+  private appFailed(connectionId: string, failure: PingFailure): void {
+    const connection = this.connections.get(connectionId);
+    if (connection?.status !== "pending") return;
+    connection.failure = failure;
+    this.finishConnection(connection, "failed");
+    this.emit("app.failed", { protocol: connection.protocol, address: connection.address ?? connection.destination, port: connection.port, reason: failure }, {
+      device: this.device(connection.deviceId),
+      exchange: connection.id,
+    });
+  }
+
+  /** Test en cours (ou fermeture TCP en cours) d'un poste, reconnu par ses ports et l'adresse visée. */
+  private clientConnection(deviceId: string, protocol: "tcp" | "udp", localPort: number, remoteAddress: string, remotePort: number): AppConnection | undefined {
+    for (const connection of this.connections.values()) {
+      if (connection.deviceId !== deviceId || connection.protocol !== protocol || connection.localPort !== localPort) continue;
+      if (connection.address !== remoteAddress || connection.port !== remotePort) continue;
+      if (connection.status === "pending" || connection.tcp !== "none") return connection;
+    }
+    return undefined;
+  }
+
+  /** Segment TCP reçu par un PC : test en cours, connexion acceptée, nouvelle demande sur un port en écoute, sinon RST. */
+  private onAppTcp(device: RuntimeDevice, packet: Ipv4Packet, segment: TcpSegment, exchange: string | null): void {
+    const client = this.clientConnection(device.id, "tcp", segment.destinationPort, packet.source, segment.sourcePort);
+    if (client) {
+      this.onClientTcp(device, client, packet, segment, exchange);
+      return;
+    }
+    const key = serverConnectionKey(device.id, packet.destination, segment.destinationPort, packet.source, segment.sourcePort);
+    const accepted = this.serverConnections.get(key);
+    if (accepted) {
+      this.onServerTcp(device, accepted, key, packet, segment, exchange);
+      return;
+    }
+    if (segment.flags.rst) return;
+    const listening = device.listening.has(`tcp/${String(segment.destinationPort)}`);
+    if (listening && segment.flags.syn && !segment.flags.ack) {
+      const connection: ServerConnection = {
+        deviceId: device.id,
+        localAddress: packet.destination,
+        localPort: segment.destinationPort,
+        remoteAddress: packet.source,
+        remotePort: segment.sourcePort,
+        state: "syn-received",
+        iss: this.prng.nextInt(0x100000000),
+        receiveNext: (segment.sequence + 1) >>> 0,
+        expirySeq: -1,
+      };
+      this.serverConnections.set(key, connection);
+      this.armAppExpiry("server", key, connection);
+      this.dirtyDevices.add(device.id);
+      this.emit("app.syn-received", { source: packet.source, port: segment.destinationPort, sequence: connection.iss }, { device, exchange, pdu: segment });
+      this.sendServerSegment(device, connection, connection.iss, { syn: true, ack: true, rst: false, fin: false }, exchange);
+      return;
+    }
+    // Aucune connexion, ou segment autre qu'un SYN sur un port en écoute : RST (RFC 9293 §3.5.2).
+    this.emit("tcp.reset", { peer: packet.source, direction: "sent", reason: listening ? "no-connection" : "no-listener" }, { device, exchange, pdu: segment });
+    this.sendReset(device, packet, segment, exchange);
+  }
+
+  private sendServerSegment(device: RuntimeDevice, connection: ServerConnection, sequence: number, flags: TcpSegment["flags"], exchange: string | null): void {
+    const segment: TcpSegment = {
+      kind: "tcp",
+      sourcePort: connection.localPort,
+      destinationPort: connection.remotePort,
+      sequence,
+      acknowledgment: connection.receiveNext,
+      flags,
+      payload: null,
+    };
+    this.sendLocal(device, { source: connection.localAddress, destination: connection.remoteAddress, ttl: this.initialTtl(device), payload: segment }, { kind: "local" }, exchange);
+  }
+
+  /** Côté serveur : SYN répété, ACK de la poignée de main, FIN du client, dernier ACK. */
+  private onServerTcp(device: RuntimeDevice, connection: ServerConnection, key: string, packet: Ipv4Packet, segment: TcpSegment, exchange: string | null): void {
+    if (segment.flags.rst) {
+      this.cancel(connection.expirySeq);
+      this.serverConnections.delete(key);
+      this.dirtyDevices.add(device.id);
+      return;
+    }
+    if (connection.state === "syn-received" && segment.flags.syn && !segment.flags.ack) {
+      // SYN retransmis (SYN,ACK perdu) : même réponse.
+      this.sendServerSegment(device, connection, connection.iss, { syn: true, ack: true, rst: false, fin: false }, exchange);
+      return;
+    }
+    if (connection.state === "syn-received" && segment.flags.ack && segment.acknowledgment === ((connection.iss + 1) >>> 0)) {
+      connection.state = "established";
+      this.cancel(connection.expirySeq);
+      this.dirtyDevices.add(device.id);
+      this.emit("app.accepted", { source: packet.source, port: connection.localPort }, { device, exchange, pdu: segment });
+    }
+    if (connection.state === "established" && segment.flags.fin) {
+      connection.receiveNext = (segment.sequence + 1) >>> 0;
+      connection.state = "last-ack";
+      this.armAppExpiry("server", key, connection);
+      this.dirtyDevices.add(device.id);
+      this.emit("app.closing", { source: packet.source, port: connection.localPort }, { device, exchange, pdu: segment });
+      this.sendServerSegment(device, connection, (connection.iss + 1) >>> 0, { syn: false, ack: true, rst: false, fin: true }, exchange);
+      return;
+    }
+    if (connection.state === "last-ack" && segment.flags.ack && segment.acknowledgment === ((connection.iss + 2) >>> 0)) {
+      this.cancel(connection.expirySeq);
+      this.serverConnections.delete(key);
+      this.dirtyDevices.add(device.id);
+    }
+  }
+
+  private sendClientSegment(device: RuntimeDevice, connection: AppConnection, sequence: number, flags: TcpSegment["flags"], exchange: string | null): void {
+    const segment: TcpSegment = {
+      kind: "tcp",
+      sourcePort: connection.localPort,
+      destinationPort: connection.port,
+      sequence,
+      acknowledgment: connection.receiveNext,
+      flags,
+      payload: null,
+    };
+    this.sendLocal(device, { source: null, destination: connection.address ?? connection.destination, ttl: this.initialTtl(device), payload: segment }, { kind: "app", connectionId: connection.id }, exchange);
+  }
+
+  /** Côté client : SYN,ACK (connexion établie puis fermeture active), RST (refus), FIN,ACK du serveur (fermeture achevée). */
+  private onClientTcp(device: RuntimeDevice, connection: AppConnection, packet: Ipv4Packet, segment: TcpSegment, exchange: string | null): void {
+    const where = { device, exchange, pdu: segment };
+    const address = connection.address ?? connection.destination;
+    if (segment.flags.rst) {
+      if (connection.tcp === "syn-sent" && segment.flags.ack && segment.acknowledgment === ((connection.iss + 1) >>> 0)) {
+        connection.from = packet.source;
+        this.finishConnection(connection, "refused");
+        this.emit("app.refused", { protocol: "tcp", address, port: connection.port, by: "rst" }, where);
+      } else if (connection.tcp === "fin-wait") {
+        connection.tcp = "none";
+        this.dirtyDevices.add(device.id);
+      }
+      return;
+    }
+    if (connection.tcp === "syn-sent" && segment.flags.syn && segment.flags.ack) {
+      if (segment.acknowledgment !== ((connection.iss + 1) >>> 0)) return;
+      connection.receiveNext = (segment.sequence + 1) >>> 0;
+      connection.rtt = this.clock - connection.sentAt;
+      connection.from = packet.source;
+      this.finishConnection(connection, "connected");
+      this.emit("app.connected", { protocol: "tcp", address, port: connection.port, localPort: connection.localPort, rtt: connection.rtt }, where);
+      // ACK de la poignée de main, puis fermeture active immédiate : le test ne transmet aucune donnée.
+      this.sendClientSegment(device, connection, (connection.iss + 1) >>> 0, { syn: false, ack: true, rst: false, fin: false }, exchange);
+      connection.tcp = "fin-wait";
+      this.armAppExpiry("client", connection.id, connection);
+      this.sendClientSegment(device, connection, (connection.iss + 1) >>> 0, { syn: false, ack: true, rst: false, fin: true }, exchange);
+      return;
+    }
+    if (connection.tcp === "fin-wait" && segment.flags.fin && segment.flags.ack && segment.acknowledgment === ((connection.iss + 2) >>> 0)) {
+      connection.receiveNext = (segment.sequence + 1) >>> 0;
+      this.sendClientSegment(device, connection, (connection.iss + 2) >>> 0, { syn: false, ack: true, rst: false, fin: false }, exchange);
+      this.cancel(connection.expirySeq);
+      connection.tcp = "none";
+      connection.closed = true;
+      this.dirtyConnections.add(connection.id);
+      this.dirtyDevices.add(device.id);
+      this.emit("app.closed", { address, port: connection.port }, where);
+    }
+  }
+
+  /**
+   * Connexion à moitié ouverte (SYN,ACK sans ACK) ou fermeture sans réponse :
+   * abandonnée après la durée d'un test complet (7 s), sans trace.
+   */
+  private armAppExpiry(side: "client" | "server", key: string, connection: { expirySeq: number }): void {
+    this.cancel(connection.expirySeq);
+    const lifetime = this.parameters.appRetryTimeout * (2 ** this.parameters.appMaxAttempts - 1);
+    connection.expirySeq = this.schedule(this.clock + lifetime, { type: "app-expiry", side, key }, true);
+  }
+
+  private onAppExpiry(side: "client" | "server", key: string): void {
+    if (side === "server") {
+      const connection = this.serverConnections.get(key);
+      if (!connection || connection.state === "established") return;
+      this.serverConnections.delete(key);
+      this.dirtyDevices.add(connection.deviceId);
+      return;
+    }
+    const connection = this.connections.get(key);
+    if (connection?.tcp !== "fin-wait") return;
+    connection.tcp = "none";
+    this.dirtyDevices.add(connection.deviceId);
+  }
+
+  /** Datagramme de test : réponse attendue par un client, ou demande à un port UDP en écoute. Faux : aucun service. */
+  private onAppDatagram(device: RuntimeDevice, packet: Ipv4Packet, datagram: UdpDatagram, message: Extract<UdpDatagram["payload"], { kind: "app" }>, exchange: string | null): boolean {
+    if (message.type === "response") {
+      const connection = this.clientConnection(device.id, "udp", datagram.destinationPort, packet.source, datagram.sourcePort);
+      if (connection?.status !== "pending") return false;
+      connection.rtt = this.clock - connection.sentAt;
+      connection.from = packet.source;
+      this.finishConnection(connection, "connected");
+      this.emit("app.connected", { protocol: "udp", address: packet.source, port: connection.port, localPort: connection.localPort, rtt: connection.rtt }, { device, exchange, pdu: datagram });
+      return true;
+    }
+    if (device.kind !== "pc" || !device.listening.has(`udp/${String(datagram.destinationPort)}`)) return false;
+    this.emit("app.request-received", { source: packet.source, port: datagram.destinationPort }, { device, exchange, pdu: datagram });
+    const reply: UdpDatagram = { kind: "udp", sourcePort: datagram.destinationPort, destinationPort: datagram.sourcePort, payload: { kind: "app", type: "response", dataLength: message.dataLength } };
+    this.sendLocal(device, { source: packet.destination, destination: packet.source, ttl: this.initialTtl(device), payload: reply }, { kind: "local" }, exchange);
+    return true;
+  }
+
+  /**
+   * Erreur ICMP citant un test en cours. UDP : port inaccessible = refus, autre
+   * erreur = destination inaccessible. TCP : toute erreur pendant l'ouverture
+   * l'abandonne (simplification : RFC 1122 §4.2.3.9 ne l'impose que pour les
+   * erreurs « dures »).
+   */
+  private onAppIcmpError(device: RuntimeDevice, packet: Ipv4Packet, message: IcmpError, header: Exclude<QuotedHeader, { kind: "icmp" }>, destination: string, exchange: string | null): void {
+    const connection = this.clientConnection(device.id, header.kind, header.sourcePort, destination, header.destinationPort);
+    if (connection?.status !== "pending") return;
+    connection.from = packet.source;
+    connection.errorType = message.type;
+    connection.errorCode = message.code;
+    const where = { device, exchange, pdu: packet };
+    if (header.kind === "udp" && message.type === "destination-unreachable" && message.code === ICMP_PORT_UNREACHABLE) {
+      this.finishConnection(connection, "refused");
+      this.emit("app.refused", { protocol: "udp", address: destination, port: connection.port, by: "icmp" }, where);
+      return;
+    }
+    this.finishConnection(connection, "unreachable");
+    this.emit("app.unreachable", { protocol: connection.protocol, address: destination, port: connection.port, from: packet.source, type: message.type, code: message.code }, where);
+  }
+
+  /** Sockets d'un PC pour netstat : ports en écoute, tests en cours, connexions acceptées. */
+  private socketsOf(device: RuntimeDevice): SocketView[] {
+    if (device.kind !== "pc") return [];
+    const listening: SocketView[] = [...device.listening].map((key) => {
+      const [protocol = "tcp", port = "0"] = key.split("/");
+      return { protocol: protocol === "udp" ? "udp" : "tcp", localPort: Number(port), remoteAddress: null, remotePort: null, state: protocol === "udp" ? null : "listen" };
+    });
+    listening.sort((a, b) => (a.protocol === b.protocol ? a.localPort - b.localPort : a.protocol === "tcp" ? -1 : 1));
+    const open: SocketView[] = [];
+    for (const connection of this.connections.values()) {
+      if (connection.deviceId !== device.id || connection.protocol !== "tcp" || connection.tcp === "none") continue;
+      open.push({ protocol: "tcp", localPort: connection.localPort, remoteAddress: connection.address, remotePort: connection.port, state: connection.tcp });
+    }
+    for (const connection of this.serverConnections.values()) {
+      if (connection.deviceId !== device.id) continue;
+      open.push({ protocol: "tcp", localPort: connection.localPort, remoteAddress: connection.remoteAddress, remotePort: connection.remotePort, state: connection.state });
+    }
+    open.sort((a, b) => a.localPort - b.localPort || (a.remotePort ?? 0) - (b.remotePort ?? 0));
+    return [...listening, ...open];
   }
 
   private armHold(device: RuntimeDevice, peer: BgpPeer): void {
@@ -4675,6 +5180,7 @@ export class Simulation {
     const aging = this.parameters.macAgingTime;
     const lifetime = this.arpLifetime(device);
     return {
+      sockets: this.socketsOf(device),
       deviceId: device.id,
       name: device.name,
       kind: device.kind,
@@ -4780,6 +5286,34 @@ function pingView(session: PingSession): PingView {
       }),
     ),
   };
+}
+
+function connectionView(connection: AppConnection): ConnectionView {
+  return {
+    id: connection.id,
+    deviceId: connection.deviceId,
+    protocol: connection.protocol,
+    destination: connection.destination,
+    address: connection.address,
+    port: connection.port,
+    localPort: connection.localPort,
+    resolution: connection.resolution,
+    status: connection.status,
+    done: connection.status !== "pending",
+    attempts: connection.attempts,
+    rtt: connection.rtt,
+    from: connection.from,
+    errorType: connection.errorType,
+    errorCode: connection.errorCode,
+    failure: connection.failure,
+    closed: connection.closed,
+  };
+}
+
+/** Adresse d'hôte unicast : ni 0.0.0.0, ni diffusion limitée, ni groupe (224.0.0.0/4). */
+function isUnicastHost(address: string): boolean {
+  const value = parseIpv4(address);
+  return value !== null && value !== 0 && value !== 0xffffffff && value >>> 28 !== 0xe;
 }
 
 function lookupView(query: DnsQuery): DnsLookupView {

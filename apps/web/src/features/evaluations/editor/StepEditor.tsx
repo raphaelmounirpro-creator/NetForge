@@ -145,12 +145,18 @@ function CriteriaEditor({ criteria, project, onChange }: { criteria: readonly Cr
             label={fill(t.criterion, { n: index + 1 })}
             value={criterion.kind}
             className="w-48"
-            options={(["ping-succeeds", "ping-fails", "optical-service", "ont-operational"] as const).map((value) => ({ value, label: t.criterionKinds[value] }))}
+            options={(["ping-succeeds", "ping-fails", "connection-succeeds", "connection-fails", "optical-service", "ont-operational"] as const).map((value) => ({ value, label: t.criterionKinds[value] }))}
             onChange={(event) => {
               const kind = event.target.value;
               const onOnt = criterion.kind === "optical-service" || criterion.kind === "ont-operational";
+              const from = onOnt ? defaults.from : criterion.from;
+              const to = onOnt ? defaults.to : criterion.to;
+              const onConnection = criterion.kind === "connection-succeeds" || criterion.kind === "connection-fails";
               if (kind === "optical-service" || kind === "ont-operational") replace(index, { kind, ont: onOnt ? criterion.ont : defaults.ont });
-              else if (kind === "ping-succeeds" || kind === "ping-fails") replace(index, { kind, from: onOnt ? defaults.from : criterion.from, to: onOnt ? defaults.to : criterion.to });
+              else if (kind === "ping-succeeds" || kind === "ping-fails") replace(index, { kind, from, to });
+              else if (kind === "connection-succeeds" || kind === "connection-fails") {
+                replace(index, { kind, from, to, protocol: onConnection ? criterion.protocol : "tcp", port: onConnection ? criterion.port : 80 });
+              }
             }}
           />
           {criterion.kind === "optical-service" || criterion.kind === "ont-operational" ? (
@@ -183,6 +189,33 @@ function CriteriaEditor({ criteria, project, onChange }: { criteria: readonly Cr
                   replace(index, { ...criterion, to: event.target.value.trim() });
                 }}
               />
+              {(criterion.kind === "connection-succeeds" || criterion.kind === "connection-fails") && (
+                <>
+                  <SelectField
+                    label={t.criterionProtocol}
+                    value={criterion.protocol}
+                    className="w-24"
+                    options={[
+                      { value: "tcp", label: "TCP" },
+                      { value: "udp", label: "UDP" },
+                    ]}
+                    onChange={(event) => {
+                      replace(index, { ...criterion, protocol: event.target.value === "udp" ? "udp" : "tcp" });
+                    }}
+                  />
+                  <TextField
+                    label={t.criterionPort}
+                    value={String(criterion.port)}
+                    inputMode="numeric"
+                    className="w-24"
+                    onChange={(event) => {
+                      // Saisie libre bornée : une valeur hors limites est refusée à l'enregistrement par le format de l'exercice.
+                      const value = Number.parseInt(event.target.value, 10);
+                      replace(index, { ...criterion, port: Number.isNaN(value) ? 0 : value });
+                    }}
+                  />
+                </>
+              )}
             </>
           )}
           {criteria.length > 1 && (

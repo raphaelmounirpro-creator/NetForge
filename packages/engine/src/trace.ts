@@ -16,6 +16,7 @@ export const TRACE_CODES = [
   "command.dhcp-renew",
   "command.dhcp-release",
   "command.nslookup",
+  "command.connect",
   // Couche liaison
   "eth.transmit",
   "eth.no-link",
@@ -169,6 +170,18 @@ export const TRACE_CODES = [
   "ping.late-reply",
   "ping.done",
   "ping.unresolved",
+  "app.sent",
+  "app.connected",
+  "app.refused",
+  "app.unreachable",
+  "app.timeout",
+  "app.failed",
+  "app.unresolved",
+  "app.closed",
+  "app.syn-received",
+  "app.accepted",
+  "app.closing",
+  "app.request-received",
   // Limites
   "sim.interrupted",
 ] as const;

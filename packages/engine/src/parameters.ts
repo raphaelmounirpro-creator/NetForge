@@ -58,6 +58,13 @@ export interface SimulationParameters {
   readonly bgpConnectRetry: SimTime;
   readonly bgpHoldTime: SimTime;
   readonly bgpKeepalive: SimTime;
+  /**
+   * Test de connexion (v17) : délai avant la première retransmission du SYN ou
+   * de la demande UDP (1 s, RTO initial de RFC 6298 §2.1), doublé ensuite
+   * (§5.5) ; émissions avant abandon (3 : à 0, 1 puis 3 s ; abandon à 7 s).
+   */
+  readonly appRetryTimeout: SimTime;
+  readonly appMaxAttempts: number;
   readonly limits: SimulationLimits;
 }
 
@@ -71,6 +78,8 @@ export interface SimulationLimits {
   readonly maxPingSessions: number;
   /** Résolutions nslookup simultanées. */
   readonly maxDnsLookups: number;
+  /** Tests de connexion simultanés. */
+  readonly maxConnections: number;
 }
 
 export const DEFAULT_LIMITS: SimulationLimits = {
@@ -78,6 +87,7 @@ export const DEFAULT_LIMITS: SimulationLimits = {
   maxEvents: 2_000_000,
   maxPingSessions: 16,
   maxDnsLookups: 16,
+  maxConnections: 16,
 };
 
 export const DEFAULT_PARAMETERS: SimulationParameters = {
@@ -111,6 +121,8 @@ export const DEFAULT_PARAMETERS: SimulationParameters = {
   bgpConnectRetry: fromSeconds(120),
   bgpHoldTime: fromSeconds(90),
   bgpKeepalive: fromSeconds(30),
+  appRetryTimeout: fromSeconds(1),
+  appMaxAttempts: 3,
   limits: DEFAULT_LIMITS,
 };
 

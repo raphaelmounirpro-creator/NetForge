@@ -1,3 +1,4 @@
+import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
 import { getModel, type DeviceKind } from "./catalog.js";
 import {
   addStaticRoute,
@@ -10,6 +11,7 @@ import {
   setDnsEnabled,
   setDnsRecord,
   setDnsServer,
+  setListeningPort,
   setInterfaceDhcp,
   setInterfaceIpv4,
   setOspfInterface,
@@ -90,6 +92,10 @@ export type CliRequest =
   | { readonly kind: "ping"; readonly destination: string; readonly count: number }
   /** Résolution d'un nom par le serveur DNS du poste (demande d'exécution). */
   | { readonly kind: "nslookup"; readonly name: string }
+  /** Test de connexion TCP ou UDP d'un PC vers une adresse ou un nom, et un port (demande d'exécution). */
+  | { readonly kind: "connect"; readonly destination: string; readonly port: number; readonly protocol: AppProtocol }
+  /** Ports en écoute et connexions de test d'un PC. */
+  | { readonly kind: "netstat" }
   | { readonly kind: "clear-table"; readonly table: "arp" | "mac" }
   | { readonly kind: "help"; readonly entries: readonly CliHelpEntry[] }
   | { readonly kind: "clear-screen" };
@@ -221,6 +227,16 @@ function asNumber(text: string): number | null {
 function ponPort(device: Device, text: string): string | null {
   const port = text.toLowerCase();
   return getModel(device.model).ports.some((item) => item.id === port) ? port : null;
+}
+
+/** Ouverture ou fermeture d'un port en écoute (« server add|delete <tcp|udp> <port> »). */
+function listening(device: Device, mode: CliMode, args: readonly string[], open: boolean): CliResult {
+  const [protocolText = "", portText = ""] = args;
+  const protocol = protocolText.toLowerCase();
+  if (!isAppProtocol(protocol)) return invalid(mode, [error("app.invalid-protocol", { value: protocolText })]);
+  const port = parseAppPort(portText);
+  if (port === null) return invalid(mode, [error("app.invalid-port", { value: portText })]);
+  return ok(mode, { edit: (doc) => setListeningPort(doc, { deviceId: device.id, protocol, port, listening: open }) });
 }
 
 function pcPort(device: Device): string {
@@ -384,6 +400,52 @@ const COMMANDS: readonly CommandSpec[] = [
       if (!Number.isInteger(count) || count < 1 || count > MAX_PING_COUNT) return fail(mode, "cli.invalid-count", { max: MAX_PING_COUNT });
       return ok(mode, { request: { kind: "ping", destination, count } });
     },
+  },
+  {
+    id: "connect",
+    words: ["connect"],
+    syntax: "<adresse|nom> <port> [udp]",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: ["adresse", "port"],
+    maxArgs: 3,
+    run: ({ mode, args }) => {
+      const [destination = "", portText = "", protocol] = args;
+      const port = parseAppPort(portText);
+      if (port === null) return invalid(mode, [error("app.invalid-port", { value: portText })]);
+      if (protocol !== undefined && protocol.toLowerCase() !== "udp" && protocol.toLowerCase() !== "tcp") return fail(mode, "cli.unexpected-argument", { word: protocol });
+      return ok(mode, { request: { kind: "connect", destination, port, protocol: protocol?.toLowerCase() === "udp" ? "udp" : "tcp" } });
+    },
+  },
+  {
+    id: "netstat",
+    words: ["netstat"],
+    syntax: "",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "netstat" } }),
+  },
+  {
+    id: "server-add",
+    words: ["server", "add"],
+    syntax: "<tcp|udp> <port>",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: ["protocole", "port"],
+    maxArgs: 2,
+    run: ({ device, mode, args }) => listening(device, mode, args, true),
+  },
+  {
+    id: "server-delete",
+    words: ["server", "delete"],
+    syntax: "<tcp|udp> <port>",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: ["protocole", "port"],
+    maxArgs: 2,
+    run: ({ device, mode, args }) => listening(device, mode, args, false),
   },
   {
     id: "arp-show",
@@ -1385,6 +1447,7 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     if (config?.interfaces[pcPort(device)]?.dhcp) lines.push("ipconfig dhcp");
     else if (ipv4) lines.push(["ipconfig set", ipv4.address, prefixToMask(ipv4.prefixLength), config.defaultGateway ?? ""].join(" ").trim());
     if (config?.dnsServer) lines.push(`ipconfig dns ${config.dnsServer}`);
+    for (const item of config?.listeningPorts ?? []) lines.push(`server add ${item.protocol} ${String(item.port)}`);
     return lines;
   }
   const lines = ["configure", `hostname ${device.name}`];

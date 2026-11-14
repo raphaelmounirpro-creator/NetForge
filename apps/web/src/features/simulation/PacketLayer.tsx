@@ -52,7 +52,8 @@ function frameLabel(entry: TraceEntry): string {
   if (pdu?.kind !== "ethernet") return "";
   if (pdu.payload.kind === "arp") return "ARP";
   const carried = pdu.payload.payload;
-  if (carried.kind === "udp") return carried.payload.kind.toUpperCase();
+  // Application de test : seul le transport est nommé (le contenu n'est pas modélisé).
+  if (carried.kind === "udp") return carried.payload.kind === "app" ? "UDP" : carried.payload.kind.toUpperCase();
   if (carried.kind === "ospf") return "OSPF";
   if (carried.kind === "vrrp") return "VRRP";
   if (carried.kind === "tcp") return carried.payload ? "BGP" : "TCP";

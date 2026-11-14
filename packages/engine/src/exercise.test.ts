@@ -1,7 +1,7 @@
 import { addStaticRoute, setDefaultGateway, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { evaluateCriteria, maxScore, parseExercise, pingObserved, sameNetwork, type Criterion } from "./exercise.js";
-import { dhcpScenario, twoRoutersScenario } from "./scenarios.js";
+import { appsScenario, dhcpScenario, twoRoutersScenario } from "./scenarios.js";
 import type { PingView } from "./views.js";
 
 function ok(result: CommandResult): NfgDocument {
@@ -19,6 +19,21 @@ describe("critères comportementaux", () => {
     const result = evaluateCriteria(dhcpScenario(), [{ kind: "ping-succeeds", from: "pc1", to: "10.0.0.2" }]);
     expect(result.ok && result.results[0]).toMatchObject({ passed: true, replies: 2 });
   });
+  it("vérifient un test de connexion : établi, refusé, et son issue exposée pour le guide", () => {
+    const result = evaluateCriteria(appsScenario(), [
+      { kind: "connection-succeeds", from: "pc1", to: "10.0.0.10", protocol: "tcp", port: 80 },
+      { kind: "connection-succeeds", from: "pc1", to: "10.0.0.10", protocol: "tcp", port: 22 },
+      { kind: "connection-fails", from: "pc1", to: "10.0.0.10", protocol: "udp", port: 9 },
+      { kind: "connection-fails", from: "pc1", to: "10.0.0.10", protocol: "udp", port: 123 },
+    ]);
+    expect(result.ok && result.results.map((item) => [item.passed, item.connection])).toEqual([
+      [true, "connected"],
+      [false, "refused"],
+      [true, "refused"],
+      [false, "connected"],
+    ]);
+  });
+
   it("échouent sur la topologie de départ (route de retour manquante)", () => {
     const result = evaluateCriteria(twoRoutersScenario({ r2Route: false }), bothWays);
     expect(result.ok && result.results.map((item) => item.passed)).toEqual([false, false]);

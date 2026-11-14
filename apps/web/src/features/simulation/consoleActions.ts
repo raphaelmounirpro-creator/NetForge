@@ -1,6 +1,6 @@
 import { cliPrompt, configurationCommands, interpret, type CliRequest } from "@netforge/project";
 import { fill, formatIssue, messages } from "../../i18n";
-import { formatCliError, helpLines, ipconfig, showArp, showDhcp, showDns, showInterfaces, showMac, showOspf, showOspfDatabase, showRip, showVrrp, showBgp, showBandwidth, showPon, showRoutes, showStp, showVlans } from "../../i18n/console";
+import { formatCliError, helpLines, ipconfig, netstat, showArp, showDhcp, showDns, showInterfaces, showMac, showOspf, showOspfDatabase, showRip, showVrrp, showBgp, showBandwidth, showPon, showRoutes, showStp, showVlans } from "../../i18n/console";
 import { formatCommandError } from "../../i18n/simulation";
 import { useLabStore } from "../lab/store";
 import { consoleKey, EMPTY_CONSOLE, useConsoleStore } from "./consoleStore";
@@ -133,6 +133,19 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
       consoles.append(key, "output", [fill(t.nslookupStart, { name: request.name })]);
       watchSession(key, reply.sessionId);
       if (stale) consoles.append(key, "info", [t.staleNote]);
+      return;
+    }
+    case "netstat":
+      runtime(() => (view ? netstat(view) : []));
+      return;
+    case "connect": {
+      const reply = await simulation.connect(deviceId, request.destination, request.port, request.protocol);
+      if (!reply.ok) {
+        consoles.append(key, "error", [formatCommandError(reply.code, reply.params)]);
+        return;
+      }
+      consoles.append(key, "output", [fill(t.connectStart, { protocol: request.protocol.toUpperCase(), destination: request.destination, port: request.port })]);
+      watchSession(key, reply.sessionId);
       return;
     }
     case "dhcp": {
