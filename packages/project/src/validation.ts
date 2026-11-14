@@ -1,4 +1,5 @@
-import { findPort, getModel } from "./catalog.js";
+import { findPort, getModel, isForwarding } from "./catalog.js";
+import { isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
 import { ONU_ID_MAX, PON_SERVICES, isDownstreamOnly, isOnuId, ponTechnologyOf } from "./pon.js";
 import { error, warning, type Issue } from "./issues.js";
@@ -27,7 +28,75 @@ import { parseSubinterface, switchportOf } from "./vlan.js";
  * passerelle erronée ou une adresse en double.
  */
 export function validateDocument(doc: NfgDocument): Issue[] {
-  return [...checkIntegrity(doc), ...checkAddressing(doc), ...checkRoutes(doc), ...checkSwitchLoops(doc), ...checkVlans(doc), ...checkDhcp(doc), ...checkVrrp(doc), ...checkOspfAreas(doc), ...checkBgp(doc), ...checkPon(doc), ...checkFaults(doc)];
+  return [...checkIntegrity(doc), ...checkAddressing(doc), ...checkRoutes(doc), ...checkSwitchLoops(doc), ...checkVlans(doc), ...checkDhcp(doc), ...checkVrrp(doc), ...checkOspfAreas(doc), ...checkBgp(doc), ...checkPon(doc), ...checkFirewall(doc), ...checkFaults(doc)];
+}
+
+/**
+ * Pare-feu (v18) : configuration présente sur un NG-100 seulement ; ports
+ * connus ; noms uniques par famille (objets et groupes), hors prédéfinis ;
+ * adresses de réseau ; plages de ports ; groupes sans groupe imbriqué ;
+ * références des politiques et identifiants uniques (erreurs). Politique
+ * masquée par une politique antérieure : avertissement.
+ */
+function checkFirewall(doc: NfgDocument): Issue[] {
+  const issues: Issue[] = [];
+  for (const device of doc.topology.devices) {
+    const config = doc.configurations[device.id];
+    const model = getModel(device.model);
+    const base = { deviceId: device.id, deviceName: device.name };
+    const firewall = config?.firewall ?? null;
+    if (model.kind !== "firewall") {
+      if (firewall) issues.push(error("firewall.not-supported", base));
+      continue;
+    }
+    if (!firewall) {
+      issues.push(error("firewall.missing", base));
+      continue;
+    }
+    for (const portId of [...Object.keys(firewall.zones), ...firewall.adminPing]) {
+      if (!findPort(device.model, portId)) issues.push(error("firewall.unknown-port", { ...base, portId }));
+    }
+    const families = [
+      { objects: firewall.addresses.map((item) => item.name), groups: firewall.addressGroups, predefined: isPredefinedAddress },
+      { objects: firewall.services.map((item) => item.name), groups: firewall.serviceGroups, predefined: isPredefinedService },
+    ];
+    for (const family of families) {
+      const names = [...family.objects, ...family.groups.map((group) => group.name)];
+      const seen = new Set<string>();
+      for (const name of names) {
+        if (!isFirewallName(name)) issues.push(error("firewall.invalid-name", { ...base, value: name }));
+        else if (family.predefined(name)) issues.push(error("firewall.reserved-name", { ...base, name }));
+        else if (seen.has(name)) issues.push(error("firewall.duplicate-name", { ...base, name }));
+        seen.add(name);
+      }
+      for (const group of family.groups) {
+        const unknown = group.members.find((member) => !family.objects.includes(member) && !family.predefined(member));
+        if (unknown !== undefined) issues.push(error("firewall.unknown-object", { ...base, name: unknown }));
+      }
+    }
+    for (const item of firewall.addresses) {
+      const value = parseIpv4(item.address);
+      if (value === null || networkAddress(value, item.prefixLength) >>> 0 !== value >>> 0) {
+        issues.push(error("firewall.not-network-address", { ...base, name: item.name, address: item.address, prefixLength: item.prefixLength }));
+      }
+    }
+    for (const item of firewall.services) {
+      if (item.from > item.to) issues.push(error("firewall.invalid-port-range", { ...base, from: item.from, to: item.to }));
+    }
+    const addressNames = new Set([...firewall.addresses, ...firewall.addressGroups].map((item) => item.name));
+    const serviceNames = new Set([...firewall.services, ...firewall.serviceGroups].map((item) => item.name));
+    const ids = new Set<number>();
+    for (const policy of firewall.policies) {
+      if (ids.has(policy.id)) issues.push(error("firewall.duplicate-policy-id", { ...base, id: policy.id }));
+      ids.add(policy.id);
+      const unknown =
+        [...policy.sources, ...policy.destinations].find((name) => !addressNames.has(name) && !isPredefinedAddress(name)) ??
+        policy.services.find((name) => !serviceNames.has(name) && !isPredefinedService(name));
+      if (unknown !== undefined) issues.push(error("firewall.unknown-object", { ...base, name: unknown, policyId: policy.id }));
+    }
+    for (const shadowed of shadowedPolicies(firewall)) issues.push(warning("firewall.policy-shadowed", { ...base, policyId: shadowed.policyId, by: shadowed.by }));
+  }
+  return issues;
 }
 
 /**
@@ -499,7 +568,7 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
       if (config.defaultGateway !== null && model.kind !== "pc") {
         issues.push(error("config.gateway-not-supported", { deviceId: device.id, deviceName: device.name }));
       }
-      if (config.staticRoutes.length > 0 && model.kind !== "router") {
+      if (config.staticRoutes.length > 0 && !isForwarding(model.kind)) {
         issues.push(error("config.routes-not-supported", { deviceId: device.id, deviceName: device.name }));
       }
     }
@@ -677,7 +746,7 @@ function checkRoutes(doc: NfgDocument): Issue[] {
   const interfaces = configuredInterfaces(doc);
   for (const device of doc.topology.devices) {
     const routes = doc.configurations[device.id]?.staticRoutes ?? [];
-    if (routes.length === 0 || getModel(device.model).kind !== "router") continue;
+    if (routes.length === 0 || !isForwarding(getModel(device.model).kind)) continue;
     const own = interfaces.filter((item) => item.device.id === device.id);
     const seen = new Set<string>();
     for (const route of routes) {

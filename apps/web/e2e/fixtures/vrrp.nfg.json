@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 17,
+  "schemaVersion": 18,
   "models": {
-    "catalog": 3
+    "catalog": 4
   },
   "metadata": {
     "id": "vrrp",
@@ -162,7 +162,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw1": {
       "interfaces": {},
@@ -183,7 +184,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "r1": {
       "interfaces": {
@@ -236,7 +238,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "r2": {
       "interfaces": {
@@ -289,7 +292,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "r3": {
       "interfaces": {
@@ -348,7 +352,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc2": {
       "interfaces": {
@@ -374,7 +379,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     }
   },
   "faults": [],

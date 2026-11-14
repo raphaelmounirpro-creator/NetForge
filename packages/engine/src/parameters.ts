@@ -65,7 +65,26 @@ export interface SimulationParameters {
    */
   readonly appRetryTimeout: SimTime;
   readonly appMaxAttempts: number;
+  /**
+   * Pare-feu (v18) : durée de vie des sessions sans nouveau paquet, valeurs par
+   * défaut du suivi de connexions de Linux (netfilter, nf_conntrack-sysctl,
+   * docs.kernel.org, consulté le 2026-11-14).
+   */
+  readonly firewallTimeouts: FirewallTimeouts;
   readonly limits: SimulationLimits;
+}
+
+export interface FirewallTimeouts {
+  readonly tcpSynSent: SimTime;
+  readonly tcpSynRecv: SimTime;
+  readonly tcpEstablished: SimTime;
+  readonly tcpFinWait: SimTime;
+  readonly tcpLastAck: SimTime;
+  readonly tcpTimeWait: SimTime;
+  readonly tcpClose: SimTime;
+  readonly udpUnreplied: SimTime;
+  readonly udpReplied: SimTime;
+  readonly icmp: SimTime;
 }
 
 /** Limites d'exécution : un dépassement interrompt proprement la simulation. */
@@ -123,6 +142,18 @@ export const DEFAULT_PARAMETERS: SimulationParameters = {
   bgpKeepalive: fromSeconds(30),
   appRetryTimeout: fromSeconds(1),
   appMaxAttempts: 3,
+  firewallTimeouts: {
+    tcpSynSent: fromSeconds(120),
+    tcpSynRecv: fromSeconds(60),
+    tcpEstablished: fromSeconds(432_000),
+    tcpFinWait: fromSeconds(120),
+    tcpLastAck: fromSeconds(30),
+    tcpTimeWait: fromSeconds(120),
+    tcpClose: fromSeconds(10),
+    udpUnreplied: fromSeconds(30),
+    udpReplied: fromSeconds(120),
+    icmp: fromSeconds(30),
+  },
   limits: DEFAULT_LIMITS,
 };
 

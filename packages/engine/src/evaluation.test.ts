@@ -1,8 +1,8 @@
-import { addDevice, addStaticRoute, setListeningPort, moveDevice, setDeviceLocation, setOntSerial, setOntServices, setPonAuthorization, setPonService, renameDevice, removeFault, setDhcpPool, setDnsEnabled, setDnsRecord, setDnsServer, setInterfaceDhcp, setBgpAs, setOspfInterface, setRipInterface, setVrrpGroup, setInterfaceIpv4, setStp, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
+import { addDevice, addStaticRoute, moveFirewallPolicy, setFirewallPolicy, setListeningPort, moveDevice, setDeviceLocation, setOntSerial, setOntServices, setPonAuthorization, setPonService, renameDevice, removeFault, setDhcpPool, setDnsEnabled, setDnsRecord, setDnsServer, setInterfaceDhcp, setBgpAs, setOspfInterface, setRipInterface, setVrrpGroup, setInterfaceIpv4, setStp, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { EVALUATION_LIMITS, EVALUATOR_VERSION, evaluationMaxScore, evaluationReadiness, forbiddenChanges, gradeSubmission, parsePublicExercise, publicExercise, type EvaluationAnswer } from "./evaluation.js";
 import { parseExercise, type Exercise } from "./exercise.js";
-import { appsScenario, dhcpScenario, dnsScenario, ftthScenario, xgsPonScenario, bgpScenario, ospfScenario, ripScenario, vrrpScenario, performanceScenario, switchLoopScenario, twoRoutersScenario, vlanScenario } from "./scenarios.js";
+import { appsScenario, dhcpScenario, dnsScenario, firewallScenario, ftthScenario, xgsPonScenario, bgpScenario, ospfScenario, ripScenario, vrrpScenario, performanceScenario, switchLoopScenario, twoRoutersScenario, vlanScenario } from "./scenarios.js";
 
 function ok(result: CommandResult): NfgDocument {
   if (!result.ok) throw new Error(result.errors.map((issue) => issue.code).join(", "));
@@ -277,7 +277,26 @@ describe("fonctions autorisées", () => {
     // L'ONT GPON raccordé à l'OLT XGS-PON ne fonctionne jamais.
     const mismatch = exerciseOn(initial, { version: 3, allowed: ["pon"], steps: [{ ...steps[0], criteria: [{ kind: "ont-operational" as const, ont: "ont3" }] }], hints: [] });
     expect(gradeSubmission(mismatch, ok(setPonAuthorization(initial, { deviceId: "olt1", portId: "pon1", serial: "NFGE00000003", present: true })), [], 0)).toMatchObject({ ok: true, score: 0 });
-    expect(EVALUATOR_VERSION).toBe(12);
+    expect(EVALUATOR_VERSION).toBe(13);
+  });
+
+  it("notent une correction de pare-feu : politique NTP placée avant le rejet, protégée par « firewall »", () => {
+    const initial = firewallScenario();
+    const criteria = [
+      { kind: "connection-succeeds" as const, from: "pc1", to: "10.0.0.10", protocol: "udp" as const, port: 123 },
+      { kind: "connection-fails" as const, from: "ext", to: "10.0.0.10", protocol: "tcp" as const, port: 443 },
+    ];
+    const steps = [{ kind: "fix" as const, title: "Ouvrir NTP", instruction: "Autorisez NTP du LAN vers SRV, sans rien ouvrir depuis le WAN.", criteria, points: 10 }];
+    const exercise = exerciseOn(initial, { version: 5, allowed: ["firewall"], steps, hints: [] });
+    expect(gradeSubmission(exercise, initial, [], 0)).toMatchObject({ ok: true, score: 0 });
+    const policy = { id: 25, name: "", enabled: true, from: ["lan" as const], to: ["dmz" as const], sources: ["LAN_NET"], destinations: ["SRV"], services: ["NTP"], action: "accept" as const, log: false };
+    // Ajoutée en dernier, après le rejet 40 : jamais appliquée.
+    const last = ok(setFirewallPolicy(initial, { deviceId: "fw1", policy }));
+    expect(gradeSubmission(exercise, last, [], 0)).toMatchObject({ ok: true, score: 0 });
+    const before = ok(moveFirewallPolicy(last, { deviceId: "fw1", id: 25, before: 40 }));
+    expect(gradeSubmission(exercise, before, [], 0)).toMatchObject({ ok: true, score: 10 });
+    expect(forbiddenChanges(initial, before, ["routes"])).toEqual(["firewall"]);
+    expect(forbiddenChanges(initial, before, ["firewall"])).toEqual([]);
   });
 
   it("notent les critères de connexion : port ouvert ou refermé sur le serveur, ports en écoute protégés par « addressing »", () => {

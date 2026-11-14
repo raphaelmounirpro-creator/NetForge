@@ -111,6 +111,22 @@ function Glyph({ kind, color }: { kind: DeviceKind; color: string }) {
       </>
     );
   }
+  if (kind === "firewall") {
+    // Pare-feu : mur de briques.
+    return (
+      <>
+        <Rect x={-16} y={-12} width={32} height={24} cornerRadius={2} {...stroke} />
+        <Line points={[-16, -4, 16, -4]} {...stroke} />
+        <Line points={[-16, 4, 16, 4]} {...stroke} />
+        <Line points={[-4, -12, -4, -4]} {...stroke} />
+        <Line points={[8, -12, 8, -4]} {...stroke} />
+        <Line points={[-10, -4, -10, 4]} {...stroke} />
+        <Line points={[2, -4, 2, 4]} {...stroke} />
+        <Line points={[-4, 4, -4, 12]} {...stroke} />
+        <Line points={[8, 4, 8, 12]} {...stroke} />
+      </>
+    );
+  }
   // Routeur : cercle et quatre flèches (acheminement dans toutes les directions).
   return (
     <>

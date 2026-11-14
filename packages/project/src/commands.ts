@@ -1,5 +1,15 @@
 import { compareListening, isAppPort, isAppProtocol, MAX_LISTENING_PORTS } from "./apps.js";
-import { CATALOG_VERSION, findPort, getModel, type DeviceModelId } from "./catalog.js";
+import {
+  emptyFirewall,
+  FIREWALL_LIMITS,
+  isFirewallName,
+  isFirewallZone,
+  isPredefinedAddress,
+  isPredefinedService,
+  type FirewallConfig,
+  type FirewallPolicy,
+} from "./firewall.js";
+import { CATALOG_VERSION, findPort, getModel, isForwarding, type DeviceModelId } from "./catalog.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_PRIORITY_MAX, isOspfCost, isOspfPriority, parseOspfArea, type OspfInterface } from "./ospf.js";
@@ -8,7 +18,7 @@ import type { RipMode } from "./rip.js";
 import { BGP_AS_MAX, BGP_AS_MIN, BGP_MAX_NEIGHBORS, BGP_MAX_NETWORKS, isBgpAs } from "./bgp.js";
 import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN, isVrid, isVrrpPriority, type VrrpGroup } from "./vrrp.js";
 import { error, type Issue } from "./issues.js";
-import { isIpv4Address, parseIpv4, parsePrefixOrMask, type Ipv4Interface } from "./ipv4.js";
+import { isIpv4Address, networkAddress, parseIpv4, parsePrefixOrMask, type Ipv4Interface } from "./ipv4.js";
 import {
   CURRENT_SCHEMA_VERSION,
   DEVICE_NAME_PATTERN,
@@ -59,7 +69,7 @@ function commit(before: NfgDocument, after: NfgDocument): CommandResult {
 }
 
 function emptyConfig(): DeviceConfig {
-  return { interfaces: {}, defaultGateway: null, staticRoutes: [], switchports: {}, stp: null, dhcpPools: {}, dnsServer: null, dnsRecords: null, ripInterfaces: {}, ospfInterfaces: {}, vrrpGroups: {}, bgp: null, ponAuthorizations: {}, ponServices: {}, serialNumber: null, listeningPorts: [] };
+  return { interfaces: {}, defaultGateway: null, staticRoutes: [], switchports: {}, stp: null, dhcpPools: {}, dnsServer: null, dnsRecords: null, ripInterfaces: {}, ospfInterfaces: {}, vrrpGroups: {}, bgp: null, ponAuthorizations: {}, ponServices: {}, serialNumber: null, listeningPorts: [], firewall: null };
 }
 
 function findDevice(doc: NfgDocument, deviceId: string): Device | undefined {
@@ -136,7 +146,9 @@ export function addDevice(
       ? { ...emptyConfig(), stp: { enabled: true, priority: STP_DEFAULT_PRIORITY } }
       : kind === "ont"
         ? { ...emptyConfig(), serialNumber: nextPonSerial(Object.values(doc.configurations).flatMap((item) => (item.serialNumber === null ? [] : [item.serialNumber]))) }
-        : emptyConfig();
+        : kind === "firewall"
+          ? { ...emptyConfig(), firewall: emptyFirewall() }
+          : emptyConfig();
   return commit(doc, {
     ...doc,
     topology: { ...doc.topology, devices: [...doc.topology.devices, device] },
@@ -534,7 +546,7 @@ function routesNotSupported(device: Device): CommandResult {
 export function addStaticRoute(doc: NfgDocument, params: { deviceId: string; route: StaticRoute }): CommandResult {
   const device = findDevice(doc, params.deviceId);
   if (!device) return deviceNotFound(params.deviceId);
-  if (getModel(device.model).kind !== "router") return routesNotSupported(device);
+  if (!isForwarding(getModel(device.model).kind)) return routesNotSupported(device);
   for (const value of [params.route.destination, params.route.nextHop]) {
     if (!isIpv4Address(value)) return fail(error("ipv4.invalid-address", { value }));
   }
@@ -669,6 +681,220 @@ export function setDnsServer(doc: NfgDocument, params: { deviceId: string; serve
   if (server !== null && !isDnsAddress(server)) return fail(error("dns.invalid-address", { value: server }));
   const config = doc.configurations[device.id] ?? emptyConfig();
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, dnsServer: server } } });
+}
+
+// ---------------------------------------------------------------- Pare-feu (v18)
+
+type FirewallContext = { readonly device: Device; readonly config: DeviceConfig; readonly firewall: FirewallConfig };
+
+function firewallOf(doc: NfgDocument, deviceId: string): FirewallContext | CommandResult {
+  const device = findDevice(doc, deviceId);
+  if (!device) return deviceNotFound(deviceId);
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  if (getModel(device.model).kind !== "firewall") return fail(error("firewall.not-supported", { deviceId: device.id, deviceName: device.name }));
+  return { device, config, firewall: config.firewall ?? emptyFirewall() };
+}
+
+const isContext = (value: FirewallContext | CommandResult): value is FirewallContext => "firewall" in value;
+
+function withFirewall(doc: NfgDocument, context: FirewallContext, firewall: FirewallConfig): CommandResult {
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [context.device.id]: { ...context.config, firewall } } });
+}
+
+/** Zone d'une interface physique du pare-feu (null : aucune zone). */
+export function setFirewallZone(doc: NfgDocument, params: { deviceId: string; portId: string; zone: string | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { device, firewall } = context;
+  if (!findPort(device.model, params.portId)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
+  if (params.zone !== null && !isFirewallZone(params.zone)) return fail(error("firewall.invalid-zone", { value: params.zone }));
+  const others = Object.entries(firewall.zones).filter(([portId]) => portId !== params.portId);
+  const zones = Object.fromEntries(params.zone === null ? others : [...others, [params.portId, params.zone]]);
+  return withFirewall(doc, context, { ...firewall, zones });
+}
+
+/** Accès d'administration : le pare-feu répond (ou non) au ping reçu sur cette interface. */
+export function setFirewallAdminPing(doc: NfgDocument, params: { deviceId: string; portId: string; enabled: boolean }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { device, firewall } = context;
+  const ports = getModel(device.model).ports.map((port) => port.id);
+  if (!ports.includes(params.portId)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
+  const adminPing = ports.filter((id) => (id === params.portId ? params.enabled : firewall.adminPing.includes(id)));
+  return withFirewall(doc, context, { ...firewall, adminPing });
+}
+
+type Family = "address" | "service";
+
+/** Noms existants d'une famille (objets et groupes), hors prédéfinis. */
+function familyNames(firewall: FirewallConfig, family: Family): { objects: string[]; groups: string[] } {
+  return family === "address"
+    ? { objects: firewall.addresses.map((item) => item.name), groups: firewall.addressGroups.map((item) => item.name) }
+    : { objects: firewall.services.map((item) => item.name), groups: firewall.serviceGroups.map((item) => item.name) };
+}
+
+/** Qui utilise ce nom : un groupe de la même famille, ou une politique (identifiant). */
+function usageOf(firewall: FirewallConfig, family: Family, name: string): string | null {
+  const groups = family === "address" ? firewall.addressGroups : firewall.serviceGroups;
+  const group = groups.find((item) => item.members.includes(name));
+  if (group) return group.name;
+  const policy = firewall.policies.find((item) => (family === "address" ? [...item.sources, ...item.destinations] : item.services).includes(name));
+  return policy ? String(policy.id) : null;
+}
+
+function checkName(firewall: FirewallConfig, family: Family, name: string, kind: "object" | "group"): Issue | null {
+  if (!isFirewallName(name)) return error("firewall.invalid-name", { value: name });
+  if (family === "address" ? isPredefinedAddress(name) : isPredefinedService(name)) return error("firewall.reserved-name", { name });
+  const names = familyNames(firewall, family);
+  if ((kind === "object" ? names.groups : names.objects).includes(name)) return error("firewall.duplicate-name", { name });
+  return null;
+}
+
+function upsertNamed<T extends { readonly name: string }>(list: readonly T[], item: T): T[] {
+  return list.some((entry) => entry.name === item.name) ? list.map((entry) => (entry.name === item.name ? item : entry)) : [...list, item];
+}
+
+function removeNamed(doc: NfgDocument, context: FirewallContext, family: Family, kind: "object" | "group", name: string): CommandResult {
+  const { firewall } = context;
+  const names = familyNames(firewall, family);
+  if (!(kind === "object" ? names.objects : names.groups).includes(name)) return fail(error("firewall.object-not-found", { name }));
+  const by = usageOf(firewall, family, name);
+  if (by !== null) return fail(error("firewall.object-in-use", { name, by }));
+  const keep = <T extends { readonly name: string }>(list: readonly T[]) => list.filter((item) => item.name !== name);
+  return withFirewall(
+    doc,
+    context,
+    family === "address"
+      ? kind === "object"
+        ? { ...firewall, addresses: keep(firewall.addresses) }
+        : { ...firewall, addressGroups: keep(firewall.addressGroups) }
+      : kind === "object"
+        ? { ...firewall, services: keep(firewall.services) }
+        : { ...firewall, serviceGroups: keep(firewall.serviceGroups) },
+  );
+}
+
+/** Objet adresse : réseau ou hôte (/32), ajouté, remplacé ou retiré (null ; refusé s'il est utilisé). */
+export function setFirewallAddress(doc: NfgDocument, params: { deviceId: string; name: string; value: { address: string; prefixLength: number } | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  if (params.value === null) return removeNamed(doc, context, "address", "object", params.name);
+  const { firewall } = context;
+  const problem = checkName(firewall, "address", params.name, "object");
+  if (problem) return fail(problem);
+  const { address, prefixLength } = params.value;
+  const value = parseIpv4(address);
+  if (value === null) return fail(error("ipv4.invalid-address", { value: address }));
+  if (!Number.isInteger(prefixLength) || prefixLength < 0 || prefixLength > 32) return fail(error("ipv4.invalid-mask", { value: String(prefixLength) }));
+  if (networkAddress(value, prefixLength) >>> 0 !== value >>> 0) return fail(error("firewall.not-network-address", { name: params.name, address, prefixLength }));
+  const exists = firewall.addresses.some((item) => item.name === params.name);
+  if (!exists && firewall.addresses.length >= FIREWALL_LIMITS.addresses) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.addresses }));
+  return withFirewall(doc, context, { ...firewall, addresses: upsertNamed(firewall.addresses, { name: params.name, address, prefixLength }) });
+}
+
+/** Objet service : protocole TCP ou UDP et plage de ports de destination. */
+export function setFirewallService(doc: NfgDocument, params: { deviceId: string; name: string; value: { protocol: string; from: number; to: number } | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  if (params.value === null) return removeNamed(doc, context, "service", "object", params.name);
+  const { firewall } = context;
+  const problem = checkName(firewall, "service", params.name, "object");
+  if (problem) return fail(problem);
+  const { protocol, from, to } = params.value;
+  if (protocol !== "tcp" && protocol !== "udp") return fail(error("app.invalid-protocol", { value: protocol }));
+  if (!isAppPort(from) || !isAppPort(to) || from > to) return fail(error("firewall.invalid-port-range", { from, to }));
+  const exists = firewall.services.some((item) => item.name === params.name);
+  if (!exists && firewall.services.length >= FIREWALL_LIMITS.services) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.services }));
+  return withFirewall(doc, context, { ...firewall, services: upsertNamed(firewall.services, { name: params.name, protocol, from, to }) });
+}
+
+/** Groupe d'objets de la même famille (objets ou prédéfinis, jamais un autre groupe). */
+function setGroup(doc: NfgDocument, params: { deviceId: string; name: string; members: readonly string[] | null }, family: Family): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  if (params.members === null) return removeNamed(doc, context, family, "group", params.name);
+  const { firewall } = context;
+  const problem = checkName(firewall, family, params.name, "group");
+  if (problem) return fail(problem);
+  const members = [...new Set(params.members)];
+  if (members.length === 0) return fail(error("firewall.empty-list", { name: params.name }));
+  if (members.length > FIREWALL_LIMITS.groupMembers) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.groupMembers }));
+  const objects = familyNames(firewall, family).objects;
+  const unknown = members.find((member) => !objects.includes(member) && !(family === "address" ? isPredefinedAddress(member) : isPredefinedService(member)));
+  if (unknown !== undefined) return fail(error("firewall.unknown-object", { name: unknown }));
+  const list = family === "address" ? firewall.addressGroups : firewall.serviceGroups;
+  const max = family === "address" ? FIREWALL_LIMITS.addressGroups : FIREWALL_LIMITS.serviceGroups;
+  if (!list.some((item) => item.name === params.name) && list.length >= max) return fail(error("firewall.too-many", { max }));
+  const groups = upsertNamed(list, { name: params.name, members });
+  return withFirewall(doc, context, family === "address" ? { ...firewall, addressGroups: groups } : { ...firewall, serviceGroups: groups });
+}
+
+export function setFirewallAddressGroup(doc: NfgDocument, params: { deviceId: string; name: string; members: readonly string[] | null }): CommandResult {
+  return setGroup(doc, params, "address");
+}
+
+export function setFirewallServiceGroup(doc: NfgDocument, params: { deviceId: string; name: string; members: readonly string[] | null }): CommandResult {
+  return setGroup(doc, params, "service");
+}
+
+/**
+ * Politique ajoutée (en dernière position) ou remplacée à sa place, par
+ * identifiant. Zones, adresses et services doivent exister ; les doublons
+ * d'une liste sont retirés.
+ */
+export function setFirewallPolicy(doc: NfgDocument, params: { deviceId: string; policy: FirewallPolicy }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { firewall } = context;
+  const input = params.policy;
+  if (!Number.isInteger(input.id) || input.id < 1 || input.id > FIREWALL_LIMITS.policyIdMax) return fail(error("firewall.invalid-policy-id", { value: String(input.id), max: FIREWALL_LIMITS.policyIdMax }));
+  const unique = <T>(list: readonly T[]) => [...new Set(list)];
+  const policy: FirewallPolicy = {
+    ...input,
+    name: input.name.trim().slice(0, FIREWALL_LIMITS.policyNameLength),
+    from: unique(input.from),
+    to: unique(input.to),
+    sources: unique(input.sources),
+    destinations: unique(input.destinations),
+    services: unique(input.services),
+  };
+  for (const zone of [...policy.from, ...policy.to]) if (!isFirewallZone(zone)) return fail(error("firewall.invalid-zone", { value: zone }));
+  for (const [list, field] of [[policy.from, "from"], [policy.to, "to"], [policy.sources, "sources"], [policy.destinations, "destinations"], [policy.services, "services"]] as const) {
+    if (list.length === 0) return fail(error("firewall.empty-list", { name: field }));
+    if (list.length > FIREWALL_LIMITS.policyItems) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.policyItems }));
+  }
+  const addresses = familyNames(firewall, "address");
+  const services = familyNames(firewall, "service");
+  const unknownAddress = [...policy.sources, ...policy.destinations].find((name) => !isPredefinedAddress(name) && !addresses.objects.includes(name) && !addresses.groups.includes(name));
+  if (unknownAddress !== undefined) return fail(error("firewall.unknown-object", { name: unknownAddress }));
+  const unknownService = policy.services.find((name) => !isPredefinedService(name) && !services.objects.includes(name) && !services.groups.includes(name));
+  if (unknownService !== undefined) return fail(error("firewall.unknown-object", { name: unknownService }));
+  const exists = firewall.policies.some((item) => item.id === policy.id);
+  if (!exists && firewall.policies.length >= FIREWALL_LIMITS.policies) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.policies }));
+  const policies = exists ? firewall.policies.map((item) => (item.id === policy.id ? policy : item)) : [...firewall.policies, policy];
+  return withFirewall(doc, context, { ...firewall, policies });
+}
+
+export function deleteFirewallPolicy(doc: NfgDocument, params: { deviceId: string; id: number }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { firewall } = context;
+  if (!firewall.policies.some((item) => item.id === params.id)) return fail(error("firewall.policy-not-found", { id: params.id }));
+  return withFirewall(doc, context, { ...firewall, policies: firewall.policies.filter((item) => item.id !== params.id) });
+}
+
+/** Déplace une politique juste avant une autre (null : en dernière position). L'ordre décide de la politique appliquée. */
+export function moveFirewallPolicy(doc: NfgDocument, params: { deviceId: string; id: number; before: number | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { firewall } = context;
+  const moved = firewall.policies.find((item) => item.id === params.id);
+  if (!moved) return fail(error("firewall.policy-not-found", { id: params.id }));
+  if (params.before !== null && !firewall.policies.some((item) => item.id === params.before)) return fail(error("firewall.policy-not-found", { id: params.before }));
+  if (params.before === params.id) return commit(doc, doc);
+  const rest = firewall.policies.filter((item) => item.id !== params.id);
+  const index = params.before === null ? rest.length : rest.findIndex((item) => item.id === params.before);
+  return withFirewall(doc, context, { ...firewall, policies: [...rest.slice(0, index), moved, ...rest.slice(index)] });
 }
 
 /**

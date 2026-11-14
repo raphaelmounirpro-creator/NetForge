@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 17,
+  "schemaVersion": 18,
   "models": {
-    "catalog": 3
+    "catalog": 4
   },
   "metadata": {
     "id": "apps",
@@ -108,7 +108,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw1": {
       "interfaces": {},
@@ -129,7 +130,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "r1": {
       "interfaces": {
@@ -165,7 +167,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "srv": {
       "interfaces": {
@@ -204,7 +207,8 @@
           "protocol": "udp",
           "port": 123
         }
-      ]
+      ],
+      "firewall": null
     }
   },
   "faults": [],

@@ -1,6 +1,8 @@
 import {
   COMMAND_ERROR_CODES,
   appsScenario,
+  DEFAULT_PARAMETERS,
+  firewallScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -21,7 +23,7 @@ import {
   type SimCommand,
   type TraceEntry,
 } from "@netforge/engine";
-import { addStaticRoute, disconnect, setDefaultGateway, setDnsServer, setInterfaceIpv4, setSwitchport, type NfgDocument } from "@netforge/project";
+import { addStaticRoute, disconnect, setDefaultGateway, setDnsServer, setFirewallPolicy, setInterfaceIpv4, setListeningPort, setSwitchport, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import {
   buildNameIndex,
@@ -737,7 +739,7 @@ describe("applications de test : textes", () => {
         if (!entry.code.startsWith("app.") && entry.code !== "command.connect" && entry.code !== "tcp.reset") continue;
         seen.add(entry.code);
         for (const level of ["beginner", "technical"] as const) {
-          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/{w+}|undefined|null|NaN/);
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
         }
       }
     }
@@ -789,5 +791,50 @@ describe("applications de test : textes", () => {
     const timeout = runs[2]?.snapshot.connections[0];
     expect(timeout && connectionOutcome(timeout)?.text).toBe("Aucune réponse de 10.0.0.10, port 80, après 3 émission(s) : délai dépassé.");
     expect(formatCommandError("command.too-many-connections", { max: 16 })).toBe("Déjà 16 tests de connexion en cours : attendez la fin de l'un d'eux.");
+  });
+});
+
+describe("pare-feu : textes", () => {
+  const connect = (deviceId: string, destination: string, port: number, protocol: "tcp" | "udp" = "tcp"): SimCommand => ({ type: "connect", deviceId, destination, port, protocol });
+  const base = firewallScenario();
+  const deny = ok(setFirewallPolicy(base, { deviceId: "fw1", policy: { id: 40, name: "", enabled: true, from: ["lan"], to: ["dmz"], sources: ["all"], destinations: ["all"], services: ["ALL"], action: "deny", log: true } })).document;
+  const closedDns = ok(setListeningPort(base, { deviceId: "ext", protocol: "udp", port: 53, listening: false })).document;
+  const runs = [
+    run(base, [connect("pc1", "10.0.0.10", 80), connect("pc1", "10.0.0.10", 22), connect("ext", "10.0.0.10", 443), { type: "ping", deviceId: "ext", destination: "203.0.113.2", count: 1 }]),
+    run(deny, [connect("pc1", "10.0.0.10", 22)]),
+    run(closedDns, [connect("pc1", "198.51.100.10", 53, "udp")]),
+    run(firewallScenario({ dmzZone: false }), [connect("pc1", "10.0.0.10", 80)]),
+    run(base, [connect("pc1", "10.0.0.10", 80)], { parameters: { firewallTimeouts: { ...DEFAULT_PARAMETERS.firewallTimeouts, tcpSynRecv: 1 } } }),
+  ];
+
+  it("explique chaque décision du pare-feu aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const { trace, snapshot } of runs) {
+      const names = buildNameIndex(snapshot.devices);
+      for (const entry of trace) {
+        if (!entry.code.startsWith("fw.")) continue;
+        seen.add(entry.code === "fw.deny" ? `fw.deny/${String(entry.params["reason"])}` : entry.code);
+        for (const level of ["beginner", "technical"] as const) {
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+        }
+      }
+    }
+    for (const code of TRACE_CODES.filter((item) => item.startsWith("fw.") && item !== "fw.deny")) expect(seen, code).toContain(code);
+    for (const variant of ["fw.deny/policy", "fw.deny/implicit", "fw.deny/no-zone"]) expect(seen, variant).toContain(variant);
+  });
+
+  it("formule les décisions attendues et les classe dans « Pare-feu »", () => {
+    const { trace, snapshot } = runs[0] ?? { trace: [], snapshot: undefined };
+    if (!snapshot) throw new Error("scénario attendu");
+    const names = buildNameIndex(snapshot.devices);
+    const text = (code: string) => {
+      const entry = trace.find((item) => item.code === code);
+      if (!entry) throw new Error("décision attendue : " + code);
+      return formatTrace(entry, names);
+    };
+    expect(text("fw.accept")).toBe("FW1 accepte le flux TCP 192.168.1.10 → 10.0.0.10, port 80 (LAN → DMZ) par la politique 20 ; session n° 1 créée.");
+    expect(text("fw.reject")).toBe("FW1 rejette le flux TCP 192.168.1.10 → 10.0.0.10, port 22 (LAN → DMZ) par la politique 40 et prévient la source (ICMP « communication interdite »).");
+    expect(text("fw.deny")).toBe("FW1 refuse le flux TCP 198.51.100.10 → 10.0.0.10, port 443 (WAN → DMZ) : aucune politique ne correspond (refus implicite).");
+    expect(traceCategory("fw.accept")).toBe("firewall");
   });
 });

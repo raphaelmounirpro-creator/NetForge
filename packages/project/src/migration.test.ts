@@ -34,13 +34,13 @@ const errorCodes = (value: unknown) => {
   return result.ok ? [] : result.errors.map((issue) => issue.code);
 };
 
-describe("migration du format version 1 → 17", () => {
+describe("migration du format version 1 → 18", () => {
   it("migre un fichier version 1 sans perte et ajoute des routes vides", () => {
     const result = parseNfgText(JSON.stringify(versionOne));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.schemaVersion).toBe(17);
-    expect(result.document.models).toEqual({ catalog: 3 });
+    expect(result.document.schemaVersion).toBe(18);
+    expect(result.document.models).toEqual({ catalog: 4 });
     expect(result.document.faults).toEqual([]);
     // Routes (v2), ports de switch, STP (v5), DHCP (v6), DNS (v7), RIP (v8) et OSPF (v9) : tous les ports en accès dans
     // le VLAN 1, aucun STP hors switch, adressage manuel conservé, aucun serveur DHCP, ni résolveur ni service DNS,
@@ -62,6 +62,7 @@ describe("migration du format version 1 → 17", () => {
       serialNumber: null,
       ponServices: {},
       listeningPorts: [],
+      firewall: null,
     });
     expect(result.document.configurations["r1"]).toEqual({
       ...versionOne.configurations.r1,
@@ -80,6 +81,7 @@ describe("migration du format version 1 → 17", () => {
       serialNumber: null,
       ponServices: {},
       listeningPorts: [],
+      firewall: null,
     });
     // Tous les liens d'une version antérieure sont en cuivre : aucune propriété de fibre ; aucune implantation (v16).
     expect(result.document.topology).toEqual({
@@ -139,8 +141,8 @@ describe("migration du format version 1 → 17", () => {
     const result = parseNfgValue(versionThree);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.schemaVersion).toBe(17);
-    expect(result.document.models.catalog).toBe(3);
+    expect(result.document.schemaVersion).toBe(18);
+    expect(result.document.models.catalog).toBe(4);
     expect(result.document.topology.links[0]?.fiber).toBeNull();
     expect(result.document.faults).toEqual([]);
   });
@@ -219,7 +221,7 @@ describe("migration du format version 1 → 17", () => {
     expect(errorCodes({ ...old, schemaVersion: 9 })).toEqual(["import.schema", "import.schema"]);
   });
 
-  it("migre les anciens fichiers v12 : catalogue 3, numéro de série NetForge par ONT dans l'ordre des équipements, aucun ONT autorisé", () => {
+  it("migre les anciens fichiers v12 : catalogue 3 (puis 4), numéro de série NetForge par ONT dans l'ordre des équipements, aucun ONT autorisé", () => {
     const current = projectWith(["olt1", "OLT-16"], ["ont1", "ONT-1G"], ["pc1", "PC"], ["ont2", "ONT-1G"]);
     const old = {
       ...current,
@@ -230,7 +232,7 @@ describe("migration du format version 1 → 17", () => {
     const result = parseNfgValue(old);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.models.catalog).toBe(3);
+    expect(result.document.models.catalog).toBe(4);
     expect(Object.fromEntries(Object.entries(result.document.configurations).map(([id, config]) => [id, config.serialNumber]))).toEqual({ olt1: null, ont1: "NFGE00000001", pc1: null, ont2: "NFGE00000002" });
     expect(result.document.configurations["olt1"]?.ponAuthorizations).toEqual({});
     // Un fichier v13 doit porter les deux champs PON de chaque configuration.

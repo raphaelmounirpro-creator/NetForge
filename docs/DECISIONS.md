@@ -383,3 +383,22 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - exercices v4 (critères « connexion établie » et « connexion impossible ») ;
   - correcteur v12.
 - **Texte des traces** : le paramètre numérique « port » d'une décision (port TCP ou UDP) n'est plus remplacé par le nom de l'interface. Cela corrige aussi les traces TCP de BGP, qui affichaient l'interface au lieu du port 179.
+
+## D-067 — Pare-feu NG-100 à états, ordre de traitement, format v18 (phase 10)
+
+- **Équipement générique** : le NG-100 (catalogue 4) est un nouveau type d'équipement, « pare-feu ».
+  - Ses interfaces sont routées comme celles d'un routeur : adresses, routes statiques, ARP, TTL et latence de routeur. Le prédicat `isForwarding` remplace les tests « routeur » partout où un pare-feu doit relayer.
+  - Ni routage dynamique, ni sous-interface, ni DHCP sur le pare-feu.
+  - Il ne copie aucun produit commercial (spécification §5).
+- **Ordre de traitement fixé avant le NAT** (spécification §16 E) : accès d'administration, TTL, session existante ou trafic ICMP lié, nouveau flux bien formé, route, zones, première politique active, action.
+  - Les emplacements du NAT de destination (avant la route) et de source (après la politique) sont réservés pour la tranche 3.
+  - Le refus faute de route précède la politique, comme sur un routeur.
+- **Suivi de connexions** : durées de vie de netfilter (Linux), vérifiées à la source plutôt qu'inventées. États TCP réduits (sans contrôle des numéros de séquence), UDP « répondu », écho ICMP.
+  - Les politiques ne s'évaluent qu'à l'ouverture d'un flux ; la réponse passe par la session.
+  - Un segment TCP sans SYN hors session est refusé.
+- **Refuser ou rejeter** : « refuser » abandonne en silence, « rejeter » renvoie ICMP code 13 (RFC 1812 §5.2.7.1). La différence est observable côté client : délai dépassé ou échec immédiat.
+- **Zones fixes** (LAN, WAN, DMZ, Invités) plutôt que libres : elles suffisent aux scénarios de la spécification et simplifient les formulaires. Une interface sans zone ne laisse rien passer.
+- **Objets** : réseaux, hôtes et services TCP ou UDP, avec des prédéfinis (`all`, `ALL`, `PING`, `HTTP`…). Les groupes ne s'imbriquent pas.
+  - Les règles masquées sont calculées sur des plages d'adresses et de ports fusionnées, puis signalées en avertissement : un laboratoire de dépannage peut en contenir.
+- **Évaluations** : la fonction autorisée « firewall » protège zones, objets et politiques (exercices v5, correcteur v13). Les critères de connexion de la tranche 1 suffisent à noter une politique.
+- **Versions** : format v18 (migration : catalogue 4, aucun pare-feu), moteur 0.16.0.

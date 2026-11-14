@@ -1,6 +1,7 @@
 import { cliPrompt, configurationCommands, interpret, type CliRequest } from "@netforge/project";
 import { fill, formatIssue, messages } from "../../i18n";
 import { formatCliError, helpLines, ipconfig, netstat, showArp, showDhcp, showDns, showInterfaces, showMac, showOspf, showOspfDatabase, showRip, showVrrp, showBgp, showBandwidth, showPon, showRoutes, showStp, showVlans } from "../../i18n/console";
+import { firewallHitLines, firewallLogText, firewallObjectLines, firewallSessionText } from "../../i18n/firewall";
 import { formatCommandError } from "../../i18n/simulation";
 import { useLabStore } from "../lab/store";
 import { consoleKey, EMPTY_CONSOLE, useConsoleStore } from "./consoleStore";
@@ -137,6 +138,20 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
     }
     case "netstat":
       runtime(() => (view ? netstat(view) : []));
+      return;
+    case "show-firewall-objects": {
+      const firewall = doc.configurations[deviceId]?.firewall;
+      consoles.append(key, "output", firewall ? firewallObjectLines(firewall) : [t.noConfig]);
+      return;
+    }
+    case "show-firewall-policies":
+      runtime(() => (view?.firewall ? firewallHitLines(view.firewall).map((line) => `${line.label} · ${line.detail}`) : []));
+      return;
+    case "show-firewall-sessions":
+      runtime(() => (view?.firewall ? (view.firewall.sessions.length === 0 ? [messages.firewall.runtime.sessionsNone] : view.firewall.sessions.map(firewallSessionText)) : []));
+      return;
+    case "show-firewall-log":
+      runtime(() => (view?.firewall ? (view.firewall.log.length === 0 ? [messages.firewall.runtime.logNone] : view.firewall.log.map(firewallLogText)) : []));
       return;
     case "connect": {
       const reply = await simulation.connect(deviceId, request.destination, request.port, request.protocol);

@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 17,
+  "schemaVersion": 18,
   "models": {
-    "catalog": 3
+    "catalog": 4
   },
   "metadata": {
     "id": "scenario-xgs-pon",
@@ -245,7 +245,8 @@
       },
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "odf1": {
       "interfaces": {},
@@ -263,7 +264,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "cpl1": {
       "interfaces": {},
@@ -281,7 +283,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pto1": {
       "interfaces": {},
@@ -299,7 +302,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pto2": {
       "interfaces": {},
@@ -317,7 +321,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pto3": {
       "interfaces": {},
@@ -335,7 +340,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "ont1": {
       "interfaces": {},
@@ -353,7 +359,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": "NFGE00000001",
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "ont2": {
       "interfaces": {},
@@ -371,7 +378,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": "NFGE00000002",
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "ont3": {
       "interfaces": {},
@@ -389,7 +397,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": "NFGE00000003",
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     }
   },
   "faults": [],

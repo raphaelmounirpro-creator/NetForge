@@ -182,6 +182,14 @@ export const TRACE_CODES = [
   "app.accepted",
   "app.closing",
   "app.request-received",
+  "fw.local-denied",
+  "fw.session",
+  "fw.related",
+  "fw.no-session",
+  "fw.accept",
+  "fw.deny",
+  "fw.reject",
+  "fw.session-expired",
   // Limites
   "sim.interrupted",
 ] as const;

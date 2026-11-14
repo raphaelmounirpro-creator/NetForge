@@ -1,14 +1,18 @@
 import {
+  addressInSet,
   carriesVlan,
   DEFAULT_SWITCHPORT,
   formatIpv4,
+  isForwarding,
   networkAddress,
   normalizeDnsName,
   parseIpv4,
   parsePrefixOrMask,
   prefixToMask,
+  serviceMatches,
   unassignableReason,
   validateDocument,
+  type FirewallZone,
   type Issue,
   type NfgDocument,
 } from "@netforge/project";
@@ -80,6 +84,9 @@ import { MAX_SIM_TIME, fromSeconds, type SimTime } from "./time.js";
 import type { Diagnostic, TraceCode, TraceEntry, TraceParams } from "./trace.js";
 import type {
   ConnectionStatus,
+  FirewallLogView,
+  FirewallSessionState,
+  FirewallView,
   ConnectionView,
   DeviceView,
   DhcpClientPhase,
@@ -133,6 +140,7 @@ type EventValue =
   | { readonly type: "dns-retry"; readonly queryId: string; readonly attempt: number }
   | { readonly type: "app-retry"; readonly connectionId: string; readonly attempt: number }
   | { readonly type: "app-expiry"; readonly side: "client" | "server"; readonly key: string }
+  | { readonly type: "fw-expiry"; readonly deviceId: string; readonly key: string; readonly generation: number }
   | { readonly type: "rip-start"; readonly deviceId: string }
   | { readonly type: "rip-periodic"; readonly deviceId: string }
   | { readonly type: "rip-triggered"; readonly deviceId: string }
@@ -316,6 +324,51 @@ interface ServerConnection {
 
 const serverConnectionKey = (deviceId: string, localAddress: string, localPort: number, remoteAddress: string, remotePort: number) =>
   `${deviceId}|${localAddress}:${String(localPort)}|${remoteAddress}:${String(remotePort)}`;
+
+/** Session du pare-feu, indexée par le quintuplet du sens aller (« protocole|source|port|destination|port »). */
+interface FirewallSession {
+  readonly id: number;
+  readonly protocol: "tcp" | "udp" | "icmp";
+  readonly source: string;
+  readonly sourcePort: number;
+  readonly destination: string;
+  readonly destinationPort: number;
+  readonly fromZone: FirewallZone;
+  readonly toZone: FirewallZone;
+  readonly policyId: number;
+  state: FirewallSessionState;
+  /** Sens qui a envoyé le premier FIN (TCP). */
+  firstFin: "original" | "reply" | null;
+  packets: number;
+  expiresAt: SimTime;
+  generation: number;
+}
+
+interface FirewallState {
+  readonly sessions: Map<string, FirewallSession>;
+  /** Quintuplet du sens retour → clé de la session. */
+  readonly replies: Map<string, string>;
+  readonly hits: Map<number, number>;
+  implicitHits: number;
+  readonly log: FirewallLogView[];
+  nextSession: number;
+}
+
+/** Journal du trafic conservé par pare-feu. */
+const FIREWALL_LOG_LIMIT = 100;
+/** Code ICMP « communication administrativement interdite » d'une destination inaccessible (RFC 1812 §5.2.7.1). */
+const ICMP_ADMIN_PROHIBITED = 13;
+
+const tupleKey = (protocol: string, source: string, sourcePort: number, destination: string, destinationPort: number) =>
+  `${protocol}|${source}|${String(sourcePort)}|${destination}|${String(destinationPort)}`;
+
+/** Quintuplet d'un paquet pour le suivi de connexions (écho ICMP : identifiant en guise de ports) ; null s'il n'est pas suivi. */
+function flowOf(packet: Ipv4Packet): { protocol: "tcp" | "udp" | "icmp"; sourcePort: number; destinationPort: number } | null {
+  const payload = packet.payload;
+  if (payload.kind === "tcp" || payload.kind === "udp") return { protocol: payload.kind, sourcePort: payload.sourcePort, destinationPort: payload.destinationPort };
+  if (payload.kind === "icmp" && !isIcmpError(payload)) return { protocol: "icmp", sourcePort: payload.identifier, destinationPort: payload.identifier };
+  return null;
+}
 
 /** Octets de données d'une demande UDP de test (contenu non modélisé, comme l'écho d'un ping). */
 const APP_DATA_LENGTH = 32;
@@ -670,6 +723,7 @@ export class Simulation {
   private readonly dirtyConnections = new Set<string>();
   private nextConnection = 1;
   private readonly serverConnections = new Map<string, ServerConnection>();
+  private readonly firewalls = new Map<string, FirewallState>();
 
   constructor(doc: NfgDocument, options: SimulationOptions = {}) {
     this.seed = options.seed ?? DEFAULT_SEED;
@@ -1183,6 +1237,9 @@ export class Simulation {
       case "app-expiry":
         this.onAppExpiry(value.side, value.key);
         return;
+      case "fw-expiry":
+        this.onFirewallExpiry(value.deviceId, value.key, value.generation);
+        return;
       case "rip-start":
         this.onRipStart(value.deviceId);
         return;
@@ -1295,15 +1352,15 @@ export class Simulation {
 
   private latency(device: RuntimeDevice): SimTime {
     const { switchLatency, routerLatency, hostLatency } = this.parameters;
-    return device.kind === "switch" ? switchLatency : device.kind === "router" ? routerLatency : hostLatency;
+    return device.kind === "switch" ? switchLatency : isForwarding(device.kind) ? routerLatency : hostLatency;
   }
 
   private arpLifetime(device: RuntimeDevice): SimTime {
-    return device.kind === "router" ? this.parameters.routerArpLifetime : this.parameters.hostArpLifetime;
+    return isForwarding(device.kind) ? this.parameters.routerArpLifetime : this.parameters.hostArpLifetime;
   }
 
   private initialTtl(device: RuntimeDevice): number {
-    return device.kind === "router" ? this.parameters.routerInitialTtl : this.parameters.hostInitialTtl;
+    return isForwarding(device.kind) ? this.parameters.routerInitialTtl : this.parameters.hostInitialTtl;
   }
 
   private invalidDestination(device: RuntimeDevice, destination: string): string | null {
@@ -1965,11 +2022,16 @@ export class Simulation {
       return;
     }
     if (this.ownsAddress(device, destination)) {
+      // Pare-feu : seul le ping autorisé sur l'interface de réception lui est remis (accès d'administration).
+      if (device.firewall && !(packet.payload.kind === "icmp" && packet.payload.type === "echo-request" && device.firewall.adminPing.has(port.portId))) {
+        this.emit("fw.local-denied", { source: packet.source, protocol: packet.payload.kind, interface: port.portId }, where);
+        return;
+      }
       this.emit("ip.local", { destination: packet.destination }, where);
       this.deliverLocal(device, packet, exchange, port);
       return;
     }
-    if (device.kind !== "router") {
+    if (!isForwarding(device.kind)) {
       this.emit("ip.not-for-host", { destination: packet.destination }, where);
       return;
     }
@@ -1983,16 +2045,246 @@ export class Simulation {
       this.sendIcmpError(device, packet, "time-exceeded", 0, exchange);
       return;
     }
+    if (device.firewall) {
+      this.firewallForward(device, port, packet, exchange);
+      return;
+    }
+    this.forward(device, packet, exchange, where);
+  }
+
+  /** Relais d'un routeur (ou d'un pare-feu après sa décision) : route, TTL décrémenté, résolution ARP. */
+  private forward(device: RuntimeDevice, packet: Ipv4Packet, exchange: string | null, where: Where): RuntimePort | null {
+    const destination = parseIpv4(packet.destination) ?? 0;
     const routes = this.routes(device);
     const route = lookup(routes, destination);
     if (!route?.port) {
       this.emit("ip.no-route", { destination: packet.destination, reason: this.noRouteReason(device, routes) }, where);
       this.sendIcmpError(device, packet, "destination-unreachable", 0, exchange);
-      return;
+      return null;
     }
     const forwarded: Ipv4Packet = { ...packet, ttl: packet.ttl - 1 };
     this.emit("ip.forward", { ...routeParams(route, destination), ttl: forwarded.ttl }, { ...where, pdu: forwarded });
     this.resolveAndSend(device, route.port, route.nextHop ?? destination, forwarded, { kind: "forwarded" }, exchange);
+    return route.port;
+  }
+
+  // ---------------------------------------------------------------- Pare-feu (v18)
+
+  private firewallState(deviceId: string): FirewallState {
+    let state = this.firewalls.get(deviceId);
+    if (!state) {
+      state = { sessions: new Map(), replies: new Map(), hits: new Map(), implicitHits: 0, log: [], nextSession: 1 };
+      this.firewalls.set(deviceId, state);
+    }
+    return state;
+  }
+
+  /**
+   * Ordre de traitement d'un paquet à relayer (docs/protocols/pare-feu.md) :
+   * 1. session existante, dans un sens ou dans l'autre, ou erreur ICMP liée à
+   *    une session : relais sans nouvelle décision ;
+   * 2. sinon, TCP sans SYN ou réponse sans session : refus ;
+   * 3. route vers la destination (sans route : erreur ICMP, comme un routeur),
+   *    zones d'entrée et de sortie, puis première politique active qui
+   *    correspond ; à défaut, refus implicite ;
+   * 4. acceptation : création de la session, puis relais.
+   * Le NAT (tranche 3) s'insère avant la route (destination) et après la politique (source).
+   */
+  private firewallForward(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, exchange: string | null): void {
+    const firewall = device.firewall;
+    if (!firewall) return;
+    const where: Where = { device, port, exchange, pdu: packet };
+    const state = this.firewallState(device.id);
+    const payload = packet.payload;
+    // Erreur ICMP : relayée seulement si le paquet qu'elle cite appartient à une session (trafic lié).
+    if (payload.kind === "icmp" && isIcmpError(payload)) {
+      const quoted = payload.original;
+      const header = quoted.header;
+      const ports = header.kind === "icmp" ? [header.identifier, header.identifier] : [header.sourcePort, header.destinationPort];
+      const key = tupleKey(header.kind, quoted.source, ports[0] ?? 0, quoted.destination, ports[1] ?? 0);
+      const session = state.sessions.get(key) ?? state.sessions.get(state.replies.get(key) ?? "");
+      if (!session) {
+        this.emit("fw.no-session", { protocol: "icmp", source: packet.source, destination: packet.destination, reason: "unrelated-error" }, where);
+        return;
+      }
+      this.emit("fw.related", { sessionId: session.id, type: payload.type, code: payload.code }, where);
+      this.forward(device, packet, exchange, where);
+      return;
+    }
+    const flow = flowOf(packet);
+    if (!flow) {
+      this.emit("fw.no-session", { protocol: payload.kind, source: packet.source, destination: packet.destination, reason: "not-tracked" }, where);
+      return;
+    }
+    const key = tupleKey(flow.protocol, packet.source, flow.sourcePort, packet.destination, flow.destinationPort);
+    const replyOf = state.replies.get(key);
+    const existing = state.sessions.get(key) ?? (replyOf === undefined ? undefined : state.sessions.get(replyOf));
+    if (existing) {
+      const direction = state.sessions.has(key) ? "original" : "reply";
+      this.advanceSession(device, existing, direction, packet);
+      this.emit("fw.session", { sessionId: existing.id, direction, state: existing.state, policyId: existing.policyId }, where);
+      this.forward(device, packet, exchange, where);
+      return;
+    }
+    // Nouveau flux : il doit l'ouvrir (SYN pour TCP, demande d'écho pour ICMP).
+    if ((payload.kind === "tcp" && !(payload.flags.syn && !payload.flags.ack)) || (payload.kind === "icmp" && payload.type !== "echo-request")) {
+      this.emit("fw.no-session", { protocol: flow.protocol, source: packet.source, destination: packet.destination, reason: payload.kind === "tcp" ? "not-syn" : "reply" }, where);
+      return;
+    }
+    const routes = this.routes(device);
+    const route = lookup(routes, parseIpv4(packet.destination) ?? 0);
+    if (!route?.port) {
+      this.forward(device, packet, exchange, where);
+      return;
+    }
+    const fromZone = firewall.zones.get(port.portId) ?? null;
+    const toZone = firewall.zones.get(route.port.parent ?? route.port.portId) ?? null;
+    const sourceValue = parseIpv4(packet.source) ?? 0;
+    const destinationValue = parseIpv4(packet.destination) ?? 0;
+    const servicePort = flow.protocol === "icmp" ? null : flow.destinationPort;
+    const policy =
+      fromZone === null || toZone === null
+        ? undefined
+        : firewall.policies.find(
+            (item) =>
+              item.enabled &&
+              item.from.has(fromZone) &&
+              item.to.has(toZone) &&
+              addressInSet(item.sources, sourceValue) &&
+              addressInSet(item.destinations, destinationValue) &&
+              serviceMatches(item.services, flow.protocol, servicePort),
+          );
+    const flowParams = { protocol: flow.protocol, source: packet.source, destination: packet.destination, port: servicePort, fromZone, toZone };
+    this.dirtyDevices.add(device.id);
+    if (!policy) {
+      state.implicitHits += 1;
+      this.logTraffic(state, { policyId: 0, action: "deny", ...flowParams });
+      this.emit("fw.deny", { ...flowParams, policyId: 0, reason: fromZone === null || toZone === null ? "no-zone" : "implicit", interface: fromZone === null ? port.portId : (route.port.parent ?? route.port.portId) }, where);
+      return;
+    }
+    state.hits.set(policy.id, (state.hits.get(policy.id) ?? 0) + 1);
+    if (policy.log) this.logTraffic(state, { policyId: policy.id, action: policy.action, ...flowParams });
+    if (policy.action !== "accept") {
+      this.emit(policy.action === "deny" ? "fw.deny" : "fw.reject", { ...flowParams, policyId: policy.id, name: policy.name, reason: "policy" }, where);
+      if (policy.action === "reject") this.sendIcmpError(device, packet, "destination-unreachable", ICMP_ADMIN_PROHIBITED, exchange);
+      return;
+    }
+    const session: FirewallSession = {
+      id: state.nextSession,
+      protocol: flow.protocol,
+      source: packet.source,
+      sourcePort: flow.sourcePort,
+      destination: packet.destination,
+      destinationPort: flow.destinationPort,
+      fromZone: fromZone ?? "lan",
+      toZone: toZone ?? "lan",
+      policyId: policy.id,
+      state: flow.protocol === "tcp" ? "syn-sent" : flow.protocol === "udp" ? "unreplied" : "active",
+      firstFin: null,
+      packets: 1,
+      expiresAt: 0,
+      generation: 0,
+    };
+    state.nextSession += 1;
+    state.sessions.set(key, session);
+    state.replies.set(tupleKey(flow.protocol, packet.destination, flow.destinationPort, packet.source, flow.sourcePort), key);
+    this.armFirewallExpiry(device, key, session);
+    this.emit("fw.accept", { ...flowParams, policyId: policy.id, name: policy.name, sessionId: session.id }, where);
+    this.forward(device, packet, exchange, where);
+  }
+
+  /** États d'une session au fil des paquets (TCP simplifié d'après netfilter ; UDP répondu ; écho ICMP). */
+  private advanceSession(device: RuntimeDevice, session: FirewallSession, direction: "original" | "reply", packet: Ipv4Packet): void {
+    session.packets += 1;
+    const payload = packet.payload;
+    if (payload.kind === "tcp") {
+      const flags = payload.flags;
+      if (flags.rst) session.state = "close";
+      else if (session.state === "syn-sent" && direction === "reply" && flags.syn && flags.ack) session.state = "syn-recv";
+      else if (session.state === "syn-recv" && direction === "original" && flags.ack && !flags.syn) session.state = flags.fin ? "fin-wait" : "established";
+      else if (session.state === "established" && flags.fin) session.state = "fin-wait";
+      else if (session.state === "fin-wait" && flags.fin && direction !== session.firstFin) session.state = "last-ack";
+      else if (session.state === "last-ack" && flags.ack && !flags.fin) session.state = "time-wait";
+      if (flags.fin && session.firstFin === null) session.firstFin = direction;
+    } else if (payload.kind === "udp" && direction === "reply") {
+      session.state = "replied";
+    }
+    this.armFirewallExpiry(device, tupleKey(session.protocol, session.source, session.sourcePort, session.destination, session.destinationPort), session);
+    this.dirtyDevices.add(device.id);
+  }
+
+  private sessionTimeout(session: FirewallSession): SimTime {
+    const timeouts = this.parameters.firewallTimeouts;
+    switch (session.state) {
+      case "syn-sent":
+        return timeouts.tcpSynSent;
+      case "syn-recv":
+        return timeouts.tcpSynRecv;
+      case "established":
+        return timeouts.tcpEstablished;
+      case "fin-wait":
+        return timeouts.tcpFinWait;
+      case "last-ack":
+        return timeouts.tcpLastAck;
+      case "time-wait":
+        return timeouts.tcpTimeWait;
+      case "close":
+        return timeouts.tcpClose;
+      case "unreplied":
+        return timeouts.udpUnreplied;
+      case "replied":
+        return timeouts.udpReplied;
+      case "active":
+        return timeouts.icmp;
+    }
+  }
+
+  private armFirewallExpiry(device: RuntimeDevice, key: string, session: FirewallSession): void {
+    session.generation += 1;
+    session.expiresAt = this.clock + this.sessionTimeout(session);
+    this.schedule(session.expiresAt, { type: "fw-expiry", deviceId: device.id, key, generation: session.generation }, true);
+  }
+
+  private onFirewallExpiry(deviceId: string, key: string, generation: number): void {
+    const state = this.firewalls.get(deviceId);
+    const session = state?.sessions.get(key);
+    if (!state || session?.generation !== generation) return;
+    state.sessions.delete(key);
+    state.replies.delete(tupleKey(session.protocol, session.destination, session.destinationPort, session.source, session.sourcePort));
+    this.dirtyDevices.add(deviceId);
+    this.emit("fw.session-expired", { sessionId: session.id, protocol: session.protocol, source: session.source, destination: session.destination, state: session.state }, { device: this.device(deviceId) });
+  }
+
+  private logTraffic(state: FirewallState, entry: Omit<FirewallLogView, "time">): void {
+    state.log.push({ time: this.clock, ...entry });
+    if (state.log.length > FIREWALL_LOG_LIMIT) state.log.splice(0, state.log.length - FIREWALL_LOG_LIMIT);
+  }
+
+  private firewallView(device: RuntimeDevice): FirewallView | null {
+    const firewall = device.firewall;
+    if (!firewall) return null;
+    const state = this.firewalls.get(device.id);
+    return {
+      policies: firewall.policies.map((policy) => ({ id: policy.id, name: policy.name, enabled: policy.enabled, action: policy.action, hits: state?.hits.get(policy.id) ?? 0 })),
+      implicitHits: state?.implicitHits ?? 0,
+      sessions: [...(state?.sessions.values() ?? [])]
+        .sort((a, b) => a.id - b.id)
+        .map((session) => ({
+          id: session.id,
+          protocol: session.protocol,
+          source: session.source,
+          sourcePort: session.sourcePort,
+          destination: session.destination,
+          destinationPort: session.destinationPort,
+          fromZone: session.fromZone,
+          toZone: session.toZone,
+          policyId: session.policyId,
+          state: session.state,
+          packets: session.packets,
+          expiresAt: session.expiresAt,
+        })),
+      log: [...(state?.log ?? [])],
+    };
   }
 
   private noRouteReason(device: RuntimeDevice, routes: readonly Route[]): NoRouteReason {
@@ -5181,6 +5473,7 @@ export class Simulation {
     const lifetime = this.arpLifetime(device);
     return {
       sockets: this.socketsOf(device),
+      firewall: this.firewallView(device),
       deviceId: device.id,
       name: device.name,
       kind: device.kind,

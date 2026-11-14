@@ -1,4 +1,5 @@
 import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
+import { FIREWALL_LIMITS, isFirewallZone, parsePortRange } from "./firewall.js";
 import { getModel, type DeviceKind } from "./catalog.js";
 import {
   addStaticRoute,
@@ -12,6 +13,15 @@ import {
   setDnsRecord,
   setDnsServer,
   setListeningPort,
+  setFirewallZone,
+  setFirewallAdminPing,
+  setFirewallAddress,
+  setFirewallService,
+  setFirewallAddressGroup,
+  setFirewallServiceGroup,
+  setFirewallPolicy,
+  deleteFirewallPolicy,
+  moveFirewallPolicy,
   setInterfaceDhcp,
   setInterfaceIpv4,
   setOspfInterface,
@@ -47,7 +57,7 @@ import {
   type OspfInterface,
   type OspfMode,
 } from "./ospf.js";
-import { isIpv4Address, prefixToMask } from "./ipv4.js";
+import { isIpv4Address, parsePrefixOrMask, prefixToMask } from "./ipv4.js";
 import type { Device, NfgDocument } from "./schema.js";
 import { STP_DEFAULT_PRIORITY, STP_PRIORITY_MAX, STP_PRIORITY_STEP, isStpPriority } from "./stp.js";
 import { DEFAULT_VLAN, VLAN_MAX, VLAN_MIN, formatVlanList, isVlanId, parseSubinterface, parseVlanList, subinterfaceId } from "./vlan.js";
@@ -96,6 +106,11 @@ export type CliRequest =
   | { readonly kind: "connect"; readonly destination: string; readonly port: number; readonly protocol: AppProtocol }
   /** Ports en écoute et connexions de test d'un PC. */
   | { readonly kind: "netstat" }
+  /** Pare-feu : politiques et compteurs, sessions, journal (état d'exécution) ; objets (projet). */
+  | { readonly kind: "show-firewall-policies" }
+  | { readonly kind: "show-firewall-sessions" }
+  | { readonly kind: "show-firewall-log" }
+  | { readonly kind: "show-firewall-objects" }
   | { readonly kind: "clear-table"; readonly table: "arp" | "mac" }
   | { readonly kind: "help"; readonly entries: readonly CliHelpEntry[] }
   | { readonly kind: "clear-screen" };
@@ -161,7 +176,9 @@ interface CommandSpec {
 }
 
 const ALL_MODES: readonly ModeKind[] = ["operation", "config", "interface"];
-const NETWORK_DEVICES: readonly DeviceKind[] = ["router", "switch"];
+const NETWORK_DEVICES: readonly DeviceKind[] = ["router", "switch", "firewall"];
+/** Équipements qui relaient l'IPv4 : routes statiques, cache ARP, interfaces adressées. */
+const FORWARDING_DEVICES: readonly DeviceKind[] = ["router", "firewall"];
 /** Équipements actifs du réseau optique : OLT (autorisations) et ONT (numéro de série). */
 const PON_DEVICES: readonly DeviceKind[] = ["olt", "ont"];
 const CONFIGURABLE_DEVICES: readonly DeviceKind[] = [...NETWORK_DEVICES, ...PON_DEVICES];
@@ -229,6 +246,84 @@ function ponPort(device: Device, text: string): string | null {
   return getModel(device.model).ports.some((item) => item.id === port) ? port : null;
 }
 
+/** Liste séparée par des virgules, sans élément vide. */
+function splitList(text: string): string[] {
+  return text
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+}
+
+/**
+ * « policy <id> … » : création ou remplacement (mots-clés from, to, src, dst,
+ * service, action, puis log, disabled, name), suppression, déplacement,
+ * activation. Les vérifications métier sont celles de la commande du formulaire.
+ */
+function policyCommand(device: Device, mode: CliMode, args: readonly string[]): CliResult {
+  const [idText = "", verb = "", ...rest] = args;
+  if (!/^[1-9]\d{0,3}$/.test(idText)) return invalid(mode, [error("firewall.invalid-policy-id", { value: idText, max: FIREWALL_LIMITS.policyIdMax })]);
+  const id = Number(idText);
+  const lower = verb.toLowerCase();
+  if (lower === "delete" && rest.length === 0) return ok(mode, { edit: (doc) => deleteFirewallPolicy(doc, { deviceId: device.id, id }) });
+  if (lower === "move") {
+    const [where = "", target = ""] = rest;
+    if (where.toLowerCase() === "end") return ok(mode, { edit: (doc) => moveFirewallPolicy(doc, { deviceId: device.id, id, before: null }) });
+    if (where.toLowerCase() !== "before") return fail(mode, "cli.missing-argument", { argument: "before" });
+    if (!/^[1-9]\d{0,3}$/.test(target)) return invalid(mode, [error("firewall.invalid-policy-id", { value: target, max: FIREWALL_LIMITS.policyIdMax })]);
+    return ok(mode, { edit: (doc) => moveFirewallPolicy(doc, { deviceId: device.id, id, before: Number(target) }) });
+  }
+  if ((lower === "enable" || lower === "disable") && rest.length === 0) {
+    return ok(mode, {
+      edit: (doc) => {
+        const policy = doc.configurations[device.id]?.firewall?.policies.find((item) => item.id === id);
+        return policy ? setFirewallPolicy(doc, { deviceId: device.id, policy: { ...policy, enabled: lower === "enable" } }) : deleteFirewallPolicy(doc, { deviceId: device.id, id });
+      },
+    });
+  }
+  const words = [verb, ...rest];
+  const fields: Record<string, string> = {};
+  let log = false;
+  let enabled = true;
+  let name = "";
+  for (let index = 0; index < words.length; index += 1) {
+    const word = (words[index] ?? "").toLowerCase();
+    if (word === "log") log = true;
+    else if (word === "disabled") enabled = false;
+    else if (word === "name") {
+      name = words.slice(index + 1).join(" ");
+      break;
+    } else if (["from", "to", "src", "dst", "service", "action"].includes(word)) {
+      const value = words[index + 1];
+      if (value === undefined) return fail(mode, "cli.missing-argument", { argument: word });
+      fields[word] = value;
+      index += 1;
+    } else return fail(mode, "cli.unexpected-argument", { word: words[index] ?? "" });
+  }
+  for (const key of ["from", "to", "src", "dst", "service", "action"]) {
+    if (fields[key] === undefined) return fail(mode, "cli.missing-argument", { argument: key });
+  }
+  const action = (fields["action"] ?? "").toLowerCase();
+  if (action !== "accept" && action !== "deny" && action !== "reject") return fail(mode, "cli.unexpected-argument", { word: fields["action"] ?? "" });
+  const zones = (text: string) => splitList(text.toLowerCase());
+  const from = zones(fields["from"] ?? "");
+  const to = zones(fields["to"] ?? "");
+  const badZone = [...from, ...to].find((zone) => !isFirewallZone(zone));
+  if (badZone !== undefined) return invalid(mode, [error("firewall.invalid-zone", { value: badZone })]);
+  const policy = {
+    id,
+    name,
+    enabled,
+    from: from.filter(isFirewallZone),
+    to: to.filter(isFirewallZone),
+    sources: splitList(fields["src"] ?? ""),
+    destinations: splitList(fields["dst"] ?? ""),
+    services: splitList(fields["service"] ?? ""),
+    action,
+    log,
+  } as const;
+  return ok(mode, { edit: (doc) => setFirewallPolicy(doc, { deviceId: device.id, policy }) });
+}
+
 /** Ouverture ou fermeture d'un port en écoute (« server add|delete <tcp|udp> <port> »). */
 function listening(device: Device, mode: CliMode, args: readonly string[], open: boolean): CliResult {
   const [protocolText = "", portText = ""] = args;
@@ -250,7 +345,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["help"],
     syntax: "",
     modes: ALL_MODES,
-    devices: ["pc", "router", "switch", "olt", "ont"],
+    devices: ["pc", "router", "switch", "firewall", "olt", "ont"],
     required: [],
     maxArgs: 0,
     run: ({ device, mode }) => ok(mode, { request: { kind: "help", entries: helpEntries(device, mode) } }),
@@ -260,7 +355,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["cls"],
     syntax: "",
     modes: ALL_MODES,
-    devices: ["pc", "router", "switch", "olt", "ont"],
+    devices: ["pc", "router", "switch", "firewall", "olt", "ont"],
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "clear-screen" } }),
@@ -483,7 +578,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["show", "routes"],
     syntax: "",
     modes: ALL_MODES,
-    devices: ["router"],
+    devices: FORWARDING_DEVICES,
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-routes" } }),
@@ -493,7 +588,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["show", "arp"],
     syntax: "",
     modes: ALL_MODES,
-    devices: ["router"],
+    devices: FORWARDING_DEVICES,
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-arp" } }),
@@ -711,7 +806,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["clear", "arp"],
     syntax: "",
     modes: ["operation"],
-    devices: ["router"],
+    devices: FORWARDING_DEVICES,
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "clear-table", table: "arp" } }),
@@ -837,7 +932,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["address"],
     syntax: "<adresse>/<préfixe> | <adresse> <masque>",
     modes: ["interface"],
-    devices: ["router"],
+    devices: FORWARDING_DEVICES,
     required: ["adresse"],
     maxArgs: 2,
     run: ({ device, mode, args }) => {
@@ -854,7 +949,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["address", "clear"],
     syntax: "",
     modes: ["interface"],
-    devices: ["router"],
+    devices: FORWARDING_DEVICES,
     required: [],
     maxArgs: 0,
     run: ({ device, mode }) => {
@@ -1240,12 +1335,119 @@ const COMMANDS: readonly CommandSpec[] = [
     maxArgs: 1,
     run: ({ device, mode, args }) => ok(mode, { edit: (doc) => setOntSerial(doc, { deviceId: device.id, serial: args[0] ?? "" }) }),
   },
+  // ------------------------------------------------ Pare-feu (v18)
+  ...(["policies", "sessions", "log", "objects"] as const).map(
+    (what): CommandSpec => ({
+      id: `show-firewall-${what}`,
+      words: ["show", "firewall", what],
+      syntax: "",
+      modes: ALL_MODES,
+      devices: ["firewall"],
+      required: [],
+      maxArgs: 0,
+      run: ({ mode }) => ok(mode, { request: { kind: `show-firewall-${what}` } }),
+    }),
+  ),
+  {
+    id: "zone",
+    words: ["zone"],
+    syntax: "<lan|wan|dmz|guest|none>",
+    modes: ["interface"],
+    devices: ["firewall"],
+    required: ["zone"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.wrong-mode", { command: "zone" });
+      const value = (args[0] ?? "").toLowerCase();
+      if (value !== "none" && !isFirewallZone(value)) return invalid(mode, [error("firewall.invalid-zone", { value: args[0] ?? "" })]);
+      return ok(mode, { edit: (doc) => setFirewallZone(doc, { deviceId: device.id, portId: mode.portId, zone: value === "none" ? null : value }) });
+    },
+  },
+  {
+    id: "admin-ping",
+    words: ["admin-ping"],
+    syntax: "<on|off>",
+    modes: ["interface"],
+    devices: ["firewall"],
+    required: ["on|off"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.wrong-mode", { command: "admin-ping" });
+      const value = (args[0] ?? "").toLowerCase();
+      if (value !== "on" && value !== "off") return fail(mode, "cli.unexpected-argument", { word: args[0] ?? "" });
+      return ok(mode, { edit: (doc) => setFirewallAdminPing(doc, { deviceId: device.id, portId: mode.portId, enabled: value === "on" }) });
+    },
+  },
+  {
+    id: "object-address",
+    words: ["object", "address"],
+    syntax: "<nom> <réseau>/<préfixe> | <nom> delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["nom", "réseau"],
+    maxArgs: 3,
+    run: ({ device, mode, args }) => {
+      const [name = "", ...rest] = args;
+      if (rest[0]?.toLowerCase() === "delete" && rest.length === 1) return ok(mode, { edit: (doc) => setFirewallAddress(doc, { deviceId: device.id, name, value: null }) });
+      const { address, mask } = splitCidr(rest);
+      if (mask === "") return fail(mode, "cli.missing-argument", { argument: "préfixe" });
+      const prefixLength = parsePrefixOrMask(mask);
+      if (prefixLength === null) return invalid(mode, [error("ipv4.invalid-mask", { value: mask })]);
+      return ok(mode, { edit: (doc) => setFirewallAddress(doc, { deviceId: device.id, name, value: { address, prefixLength } }) });
+    },
+  },
+  {
+    id: "object-service",
+    words: ["object", "service"],
+    syntax: "<nom> <tcp|udp> <port>[-<port>] | <nom> delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["nom", "protocole"],
+    maxArgs: 3,
+    run: ({ device, mode, args }) => {
+      const [name = "", protocolText = "", range = ""] = args;
+      if (protocolText.toLowerCase() === "delete" && args.length === 2) return ok(mode, { edit: (doc) => setFirewallService(doc, { deviceId: device.id, name, value: null }) });
+      const protocol = protocolText.toLowerCase();
+      if (protocol !== "tcp" && protocol !== "udp") return invalid(mode, [error("app.invalid-protocol", { value: protocolText })]);
+      if (range === "") return fail(mode, "cli.missing-argument", { argument: "port" });
+      const ports = parsePortRange(range);
+      if (!ports) return invalid(mode, [error("app.invalid-port", { value: range })]);
+      return ok(mode, { edit: (doc) => setFirewallService(doc, { deviceId: device.id, name, value: { protocol, ...ports } }) });
+    },
+  },
+  ...(["address", "service"] as const).map(
+    (family): CommandSpec => ({
+      id: `object-group-${family}`,
+      words: ["object", "group", family],
+      syntax: "<nom> <membre>[,<membre>…] | <nom> delete",
+      modes: ["config"],
+      devices: ["firewall"],
+      required: ["nom", "membres"],
+      maxArgs: 2,
+      run: ({ device, mode, args }) => {
+        const [name = "", list = ""] = args;
+        const members = list.toLowerCase() === "delete" ? null : splitList(list);
+        const command = family === "address" ? setFirewallAddressGroup : setFirewallServiceGroup;
+        return ok(mode, { edit: (doc) => command(doc, { deviceId: device.id, name, members }) });
+      },
+    }),
+  ),
+  {
+    id: "policy",
+    words: ["policy"],
+    syntax: "<id> from <zones> to <zones> src <adresses> dst <adresses> service <services> action <accept|deny|reject> [log] [disabled] [name <texte>] | <id> delete | <id> move before <id>|end | <id> enable|disable",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["id"],
+    maxArgs: 40,
+    run: ({ device, mode, args }) => policyCommand(device, mode, args),
+  },
   {
     id: "route-add",
     words: ["route", "add"],
     syntax: "<réseau>/<préfixe> via <prochain-saut>",
     modes: ["config"],
-    devices: ["router"],
+    devices: FORWARDING_DEVICES,
     required: ["réseau", "via", "prochain-saut"],
     maxArgs: 4,
     run: ({ device, mode, args }) => {
@@ -1263,7 +1465,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["route", "delete"],
     syntax: "<réseau>/<préfixe>",
     modes: ["config"],
-    devices: ["router"],
+    devices: FORWARDING_DEVICES,
     required: ["réseau"],
     maxArgs: 2,
     run: ({ device, mode, args }) => {
@@ -1525,6 +1727,31 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     lines.push(`bgp as ${String(config.bgp.as)}`);
     for (const neighbor of config.bgp.neighbors) lines.push(`bgp neighbor ${neighbor.address} remote-as ${String(neighbor.remoteAs)}`);
     for (const network of config.bgp.networks) lines.push(`bgp network ${network.address}/${String(network.prefixLength)}`);
+  }
+  // Pare-feu : zones et accès d'administration par interface, objets, groupes, puis politiques dans l'ordre.
+  const firewall = config?.firewall;
+  if (firewall) {
+    for (const port of model.ports) {
+      const zone = firewall.zones[port.id];
+      const ping = firewall.adminPing.includes(port.id);
+      if (zone !== undefined || ping) lines.push(`interface ${port.id}`, ...(zone === undefined ? [] : [`zone ${zone}`]), ...(ping ? ["admin-ping on"] : []), "exit");
+    }
+    for (const item of firewall.addresses) lines.push(`object address ${item.name} ${item.address}/${String(item.prefixLength)}`);
+    for (const item of firewall.services) lines.push(`object service ${item.name} ${item.protocol} ${item.from === item.to ? String(item.from) : `${String(item.from)}-${String(item.to)}`}`);
+    for (const item of firewall.addressGroups) lines.push(`object group address ${item.name} ${item.members.join(",")}`);
+    for (const item of firewall.serviceGroups) lines.push(`object group service ${item.name} ${item.members.join(",")}`);
+    for (const policy of firewall.policies) {
+      lines.push(
+        [
+          `policy ${String(policy.id)} from ${policy.from.join(",")} to ${policy.to.join(",")} src ${policy.sources.join(",")} dst ${policy.destinations.join(",")} service ${policy.services.join(",")} action ${policy.action}`,
+          policy.log ? "log" : "",
+          policy.enabled ? "" : "disabled",
+          policy.name === "" ? "" : `name ${policy.name}`,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    }
   }
   // STP : seulement ce qui diffère d'un switch neuf (activé, priorité 32768).
   if (config?.stp && !config.stp.enabled) lines.push("spanning-tree disable");

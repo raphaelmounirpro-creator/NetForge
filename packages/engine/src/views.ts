@@ -1,4 +1,4 @@
-import type { DeviceKind } from "@netforge/project";
+import type { DeviceKind, FirewallAction, FirewallZone } from "@netforge/project";
 import type { MacAddress } from "./mac.js";
 import type { IcmpError } from "./pdu.js";
 import type { InactiveReason, RouteKind } from "./routing.js";
@@ -210,6 +210,51 @@ export interface SocketView {
   readonly state: SocketState | null;
 }
 
+/**
+ * Session du pare-feu (suivi de connexions) : états TCP simplifiés d'après
+ * netfilter, « unreplied »/« replied » pour UDP, « active » pour l'écho ICMP.
+ */
+export type FirewallSessionState = "syn-sent" | "syn-recv" | "established" | "fin-wait" | "last-ack" | "time-wait" | "close" | "unreplied" | "replied" | "active";
+
+export interface FirewallSessionView {
+  readonly id: number;
+  readonly protocol: "tcp" | "udp" | "icmp";
+  readonly source: string;
+  /** Port source (TCP, UDP) ou identifiant de l'écho (ICMP). */
+  readonly sourcePort: number;
+  readonly destination: string;
+  readonly destinationPort: number;
+  readonly fromZone: FirewallZone;
+  readonly toZone: FirewallZone;
+  readonly policyId: number;
+  readonly state: FirewallSessionState;
+  readonly packets: number;
+  readonly expiresAt: SimTime;
+}
+
+export interface FirewallLogView {
+  readonly time: SimTime;
+  /** 0 : refus implicite (aucune politique ne correspond). */
+  readonly policyId: number;
+  readonly action: FirewallAction;
+  readonly protocol: "tcp" | "udp" | "icmp";
+  readonly source: string;
+  readonly destination: string;
+  /** Port de destination (TCP, UDP) ; null pour ICMP. */
+  readonly port: number | null;
+  readonly fromZone: FirewallZone | null;
+  readonly toZone: FirewallZone | null;
+}
+
+export interface FirewallView {
+  /** Politiques dans l'ordre d'évaluation, avec le nombre de flux qu'elles ont décidés. */
+  readonly policies: ReadonlyArray<{ readonly id: number; readonly name: string; readonly enabled: boolean; readonly action: FirewallAction; readonly hits: number }>;
+  readonly implicitHits: number;
+  readonly sessions: readonly FirewallSessionView[];
+  /** Journal du trafic (100 dernières entrées) : politiques journalisées et refus implicite. */
+  readonly log: readonly FirewallLogView[];
+}
+
 /** Entrée de la table RIP : réseau local (annoncé), route apprise valide, ou en cours de suppression. */
 export interface RipRouteView {
   readonly destination: string;
@@ -381,6 +426,8 @@ export interface DeviceView {
   readonly bgp: BgpView | null;
   /** Applications de test (PC) : ports en écoute puis connexions, triés ; vide ailleurs. */
   readonly sockets: readonly SocketView[];
+  /** Pare-feu (NG-100). */
+  readonly firewall: FirewallView | null;
 }
 
 export type PingFailure = "no-address" | "no-route" | "host-unreachable" | "queue-full";

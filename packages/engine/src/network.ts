@@ -1,6 +1,12 @@
 import {
   broadcastAddress,
   getModel,
+  resolveAddresses,
+  resolveServices,
+  type AddressSet,
+  type FirewallAction,
+  type FirewallZone,
+  type ServiceSet,
   isOptical,
   networkAddress,
   parseIpv4,
@@ -99,6 +105,29 @@ export interface RuntimeDevice {
   readonly bgp: BgpConfig | null;
   /** Applications de test (PC, v17) : ports en écoute, clés « tcp/80 » ou « udp/53 ». */
   readonly listening: ReadonlySet<string>;
+  /** Pare-feu (NG-100, v18) : zones, accès d'administration et politiques compilées ; null ailleurs. */
+  readonly firewall: RuntimeFirewall | null;
+}
+
+/** Politique compilée : ensembles d'adresses et de services résolus une fois pour toutes. */
+export interface RuntimeFirewallPolicy {
+  readonly id: number;
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly from: ReadonlySet<FirewallZone>;
+  readonly to: ReadonlySet<FirewallZone>;
+  readonly sources: AddressSet;
+  readonly destinations: AddressSet;
+  readonly services: ServiceSet;
+  readonly action: FirewallAction;
+  readonly log: boolean;
+}
+
+export interface RuntimeFirewall {
+  readonly zones: ReadonlyMap<string, FirewallZone>;
+  readonly adminPing: ReadonlySet<string>;
+  /** Dans l'ordre d'évaluation ; une politique aux références introuvables (refusée par la validation) est ignorée. */
+  readonly policies: readonly RuntimeFirewallPolicy[];
 }
 
 export interface RuntimeDhcpPool {
@@ -215,9 +244,25 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       vrrpGroups: new Map(model.kind === "router" ? Object.entries(config?.vrrpGroups ?? {}).sort(([a], [b]) => a.localeCompare(b)) : []),
       bgp: model.kind === "router" ? (config?.bgp ?? null) : null,
       listening: new Set(model.kind === "pc" ? (config?.listeningPorts ?? []).map((item) => `${item.protocol}/${String(item.port)}`) : []),
+      firewall: model.kind === "firewall" && config?.firewall ? compileFirewall(config.firewall) : null,
     });
   }
   return { devices, links };
+}
+
+function compileFirewall(config: NonNullable<NfgDocument["configurations"][string]["firewall"]>): RuntimeFirewall {
+  const policies = config.policies.flatMap((policy) => {
+    const sources = resolveAddresses(config, policy.sources);
+    const destinations = resolveAddresses(config, policy.destinations);
+    const services = resolveServices(config, policy.services);
+    if (!sources || !destinations || !services) return [];
+    return [{ id: policy.id, name: policy.name, enabled: policy.enabled, from: new Set(policy.from), to: new Set(policy.to), sources, destinations, services, action: policy.action, log: policy.log }];
+  });
+  return {
+    zones: new Map(Object.entries(config.zones).flatMap(([port, zone]) => (zone === undefined ? [] : [[port, zone] as const]))),
+    adminPing: new Set(config.adminPing),
+    policies,
+  };
 }
 
 /** Un port est actif s'il est câblé et que son lien n'est pas coupé. */

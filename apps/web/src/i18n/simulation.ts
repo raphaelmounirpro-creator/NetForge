@@ -90,8 +90,8 @@ export function buildNameIndex(devices: readonly DeviceView[]): NameIndex {
   };
 }
 
-export type TraceCategory = "link" | "switch" | "arp" | "ip" | "icmp" | "dhcp" | "dns" | "routing" | "app" | "system";
-export const TRACE_CATEGORIES: readonly TraceCategory[] = ["link", "switch", "arp", "ip", "icmp", "dhcp", "dns", "routing", "app", "system"];
+export type TraceCategory = "link" | "switch" | "arp" | "ip" | "icmp" | "dhcp" | "dns" | "routing" | "app" | "firewall" | "system";
+export const TRACE_CATEGORIES: readonly TraceCategory[] = ["link", "switch", "arp", "ip", "icmp", "dhcp", "dns", "routing", "app", "firewall", "system"];
 
 export function traceCategory(code: TraceCode): TraceCategory {
   const family = code.slice(0, code.indexOf("."));
@@ -118,6 +118,8 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "tcp": // Sessions BGP et applications de test.
     case "app":
       return "app";
+    case "fw":
+      return "firewall";
     case "ip":
       return "ip";
     case "icmp":
@@ -179,6 +181,10 @@ const LOSS_OR_ERROR_CODES: ReadonlySet<TraceCode> = new Set<TraceCode>([
   "app.timeout",
   "app.failed",
   "app.unresolved",
+  "fw.local-denied",
+  "fw.no-session",
+  "fw.deny",
+  "fw.reject",
   "bgp.notification-sent",
   "bgp.notification-received",
 ]);
@@ -244,6 +250,8 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
     case "app.connected":
     case "app.refused":
       return params["protocol"] === "udp" ? `${entry.code}.udp` : entry.code;
+    case "fw.deny":
+      return params["reason"] === "implicit" ? "fw.deny.implicit" : params["reason"] === "no-zone" ? "fw.deny.no-zone" : entry.code;
     case "bgp.update-sent":
       return params["announced"] === 0 ? "bgp.update-sent.withdraw" : entry.code;
     case "bgp.best-path":
@@ -302,6 +310,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code === "ping.failed" || entry.code === "app.failed") values["failure"] = failureText(params["reason"]);
   if (entry.code === "dns.send-failed" || entry.code === "ping.unresolved" || entry.code === "app.unresolved") values["reasonText"] = dnsStatusText(params["reason"]);
   if (typeof params["protocol"] === "string") values["protocolText"] = params["protocol"].toUpperCase();
+  if (entry.code.startsWith("fw.")) Object.assign(values, firewallValues(params));
   if (entry.code === "app.sent") values["retryText"] = typeof params["attempt"] === "number" && params["attempt"] > 1 ? fill(t.connectRetry, { attempt: params["attempt"] }) : "";
   if (entry.code === "dns.ignored" && typeof params["reason"] === "string" && params["reason"] in t.dnsIgnored) {
     values["reasonText"] = t.dnsIgnored[params["reason"] as keyof typeof t.dnsIgnored];
@@ -333,6 +342,20 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   }
   const template: string = level === "technical" ? technicalTemplate(entry) : messages.trace[templateKey(entry)];
   return fill(template, values);
+}
+
+/** Libellés des décisions du pare-feu : zones, sens, état de session, cause d'un refus hors session. */
+function firewallValues(params: TraceParams): Record<string, string> {
+  const f = messages.firewall;
+  const zone = (value: unknown) => (typeof value === "string" ? label(f.zones, value) : f.zoneNone);
+  return {
+    fromZoneText: zone(params["fromZone"]),
+    toZoneText: zone(params["toZone"]),
+    directionText: label(f.runtime.directions, params["direction"]),
+    stateText: label(f.runtime.states, params["state"]),
+    reasonText: label(f.runtime.noSession, params["reason"]),
+    portText: typeof params["port"] === "number" ? fill(f.runtime.port, { port: params["port"] }) : "",
+  };
 }
 
 /** Valeur d'une table de libellés, ou la valeur brute si elle n'y figure pas. */

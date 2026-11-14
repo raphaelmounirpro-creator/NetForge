@@ -12,6 +12,15 @@ import {
   setFiber,
   setInterfaceIpv4,
   setListeningPort,
+  setFirewallAddress,
+  setFirewallAddressGroup,
+  setFirewallAdminPing,
+  setFirewallPolicy,
+  setFirewallService,
+  setFirewallServiceGroup,
+  setFirewallZone,
+  type FirewallPolicy,
+  type FirewallZone,
   setOspfInterface,
   setRipInterface,
   setStp,
@@ -78,6 +87,49 @@ export function appsScenario(options: { serverGateway?: boolean } = {}): NfgDocu
     .dnsRecord("r1", "www.lab", "10.0.0.10").dnsRecord("r1", "ghost.lab", "10.0.0.99")
     .listen("srv", "tcp", 80).listen("srv", "tcp", 443).listen("srv", "udp", 123);
   if (options.serverGateway !== false) builder.gateway("srv", "10.0.0.1");
+  return builder.build();
+}
+
+/**
+ * Pare-feu NG-100 (v18) : LAN 192.168.1.0/24 (PC1, admin ping sur ge0), DMZ
+ * 10.0.0.0/24 (SRV : TCP 80 et 443, UDP 123), WAN 203.0.113.0/30 vers R1 et
+ * Internet simulé 198.51.100.0/24 (EXT : TCP 80, UDP 53). Pas de NAT : R1
+ * route les réseaux internes vers FW1. Politiques, dans l'ordre :
+ * 10 LAN → WAN, LAN_NET vers tout, HTTP, HTTPS, DNS et PING, journalisée ;
+ * 20 LAN → DMZ, LAN_NET vers SRV, groupe WEB (HTTP, HTTPS) ;
+ * 30 WAN → DMZ, tout vers SRV, HTTP, journalisée ;
+ * 40 LAN → DMZ, tout, rejet (ICMP code 13), journalisée ;
+ * 50 LAN → WAN, LAN_NET, HTTP : masquée par 10.
+ * Options : DMZ sans zone ; politique 40 placée avant 20.
+ */
+export function firewallScenario(options: { dmzZone?: boolean; rejectFirst?: boolean } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("firewall", "Pare-feu : zones et politiques")
+    .device("pc1", "PC", 80, 120).device("sw1", "S-24", 260, 120)
+    .device("fw1", "NG-100", 460, 220).device("srv", "PC", 300, 400)
+    .device("r1", "R-200", 680, 220).device("ext", "PC", 880, 220)
+    .link("pc1", "eth0", "sw1", "ge1").link("sw1", "ge2", "fw1", "ge0")
+    .link("fw1", "ge1", "srv", "eth0").link("fw1", "ge2", "r1", "ge0").link("r1", "ge1", "ext", "eth0")
+    .ip("pc1", "eth0", "192.168.1.10/24").gateway("pc1", "192.168.1.1")
+    .ip("fw1", "ge0", "192.168.1.1/24").ip("fw1", "ge1", "10.0.0.1/24").ip("fw1", "ge2", "203.0.113.2/30")
+    .route("fw1", "0.0.0.0/0", "203.0.113.1")
+    .ip("srv", "eth0", "10.0.0.10/24").gateway("srv", "10.0.0.1")
+    .listen("srv", "tcp", 80).listen("srv", "tcp", 443).listen("srv", "udp", 123)
+    .ip("r1", "ge0", "203.0.113.1/30").ip("r1", "ge1", "198.51.100.1/24")
+    .route("r1", "192.168.1.0/24", "203.0.113.2").route("r1", "10.0.0.0/24", "203.0.113.2")
+    .ip("ext", "eth0", "198.51.100.10/24").gateway("ext", "198.51.100.1")
+    .listen("ext", "tcp", 80).listen("ext", "udp", 53)
+    .zone("fw1", "ge0", "lan", true).zone("fw1", "ge2", "wan")
+    .fwAddress("fw1", "LAN_NET", "192.168.1.0/24").fwAddress("fw1", "SRV", "10.0.0.10/32")
+    .fwGroup("fw1", "service", "WEB", ["HTTP", "HTTPS"]);
+  if (options.dmzZone !== false) builder.zone("fw1", "ge1", "dmz");
+  const allowDmz = () => builder.policy("fw1", 20, { from: ["lan"], to: ["dmz"], sources: ["LAN_NET"], destinations: ["SRV"], services: ["WEB"] });
+  const rejectDmz = () => builder.policy("fw1", 40, { from: ["lan"], to: ["dmz"], action: "reject", log: true });
+  builder.policy("fw1", 10, { from: ["lan"], to: ["wan"], sources: ["LAN_NET"], services: ["HTTP", "HTTPS", "DNS", "PING"], log: true });
+  if (options.rejectFirst) rejectDmz();
+  allowDmz();
+  builder.policy("fw1", 30, { from: ["wan"], to: ["dmz"], destinations: ["SRV"], services: ["HTTP"], log: true });
+  if (!options.rejectFirst) rejectDmz();
+  builder.policy("fw1", 50, { from: ["lan"], to: ["wan"], sources: ["LAN_NET"], services: ["HTTP"] });
   return builder.build();
 }
 
@@ -428,6 +480,37 @@ export class ScenarioBuilder {
   /** Port TCP ou UDP en écoute d'un PC serveur (v17). */
   listen(deviceId: string, protocol: "tcp" | "udp", port: number): this {
     this.doc = ok(setListeningPort(this.doc, { deviceId, protocol, port, listening: true }));
+    return this;
+  }
+
+  /** Zone d'une interface du pare-feu, avec ou sans réponse au ping d'administration. */
+  zone(deviceId: string, portId: string, zone: FirewallZone, adminPing = false): this {
+    this.doc = ok(setFirewallZone(this.doc, { deviceId, portId, zone }));
+    if (adminPing) this.doc = ok(setFirewallAdminPing(this.doc, { deviceId, portId, enabled: true }));
+    return this;
+  }
+
+  /** Objet adresse « réseau/préfixe » d'un pare-feu. */
+  fwAddress(deviceId: string, name: string, cidr: string): this {
+    const [address = "", prefix = "32"] = cidr.split("/");
+    this.doc = ok(setFirewallAddress(this.doc, { deviceId, name, value: { address, prefixLength: Number(prefix) } }));
+    return this;
+  }
+
+  fwService(deviceId: string, name: string, protocol: "tcp" | "udp", from: number, to = from): this {
+    this.doc = ok(setFirewallService(this.doc, { deviceId, name, value: { protocol, from, to } }));
+    return this;
+  }
+
+  fwGroup(deviceId: string, family: "address" | "service", name: string, members: readonly string[]): this {
+    this.doc = ok((family === "address" ? setFirewallAddressGroup : setFirewallServiceGroup)(this.doc, { deviceId, name, members }));
+    return this;
+  }
+
+  /** Politique ajoutée en dernière position (valeurs par défaut : active, tout, accepter, sans journal). */
+  policy(deviceId: string, id: number, rule: Partial<Omit<FirewallPolicy, "id">> & Pick<FirewallPolicy, "from" | "to">): this {
+    const policy: FirewallPolicy = { id, name: "", enabled: true, sources: ["all"], destinations: ["all"], services: ["ALL"], action: "accept", log: false, ...rule };
+    this.doc = ok(setFirewallPolicy(this.doc, { deviceId, policy }));
     return this;
   }
 

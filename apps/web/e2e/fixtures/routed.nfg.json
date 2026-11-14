@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 17,
+  "schemaVersion": 18,
   "models": {
-    "catalog": 3
+    "catalog": 4
   },
   "metadata": {
     "id": "scenario-routed",
@@ -128,7 +128,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw1": {
       "interfaces": {},
@@ -149,7 +150,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "r1": {
       "interfaces": {
@@ -182,7 +184,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw2": {
       "interfaces": {},
@@ -203,7 +206,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc2": {
       "interfaces": {
@@ -229,7 +233,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     }
   },
   "faults": [],

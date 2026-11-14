@@ -71,6 +71,22 @@ Code : [packages/project/src/cli.ts](../packages/project/src/cli.ts) (interprét
 
 `show …`, `help` et `cls` sont disponibles dans tous les modes.
 
+## Pare-feu NG-100
+
+Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear arp`, `configure`, `interface <port>`, `address`, `route add|delete`, `hostname`, `exit`, `end`. Ordre de traitement et règles : [protocols/pare-feu.md](protocols/pare-feu.md).
+
+| Commande | Mode | Effet |
+|---|---|---|
+| `zone <lan\|wan\|dmz\|guest\|none>` | interface | Zone de l'interface (none : aucune, tout flux refusé) |
+| `admin-ping <on\|off>` | interface | Le pare-feu répond, ou non, au ping reçu sur l'interface |
+| `object address <nom> <réseau>/<préfixe>` / `… <nom> delete` | configuration | Objet adresse (réseau ou hôte /32) ; retrait refusé s'il est utilisé |
+| `object service <nom> <tcp\|udp> <port>[-<port>]` / `… <nom> delete` | configuration | Objet service |
+| `object group address\|service <nom> <membre>,…` / `… <nom> delete` | configuration | Groupe d'objets de la même famille (sans groupe imbriqué) |
+| `policy <id> from <zones> to <zones> src <adresses> dst <adresses> service <services> action <accept\|deny\|reject> [log] [disabled] [name <texte>]` | configuration | Crée la politique (en dernière position) ou la remplace à sa place ; listes séparées par des virgules |
+| `policy <id> move before <id>` / `policy <id> move end` | configuration | Déplace la politique (l'ordre décide) |
+| `policy <id> enable\|disable` / `policy <id> delete` | configuration | Active, désactive ou supprime |
+| `show firewall policies\|sessions\|log\|objects` | tous | Politiques et compteurs, sessions, journal du trafic (état d'exécution) ; objets (projet) |
+
 ## PC (outils)
 
 | Commande | Effet |

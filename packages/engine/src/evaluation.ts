@@ -36,8 +36,10 @@ import { createSimulation } from "./simulation.js";
  * Version 12 : applications de test (format v17), ports en écoute des PC
  * protégés par « addressing » ; critères « connexion établie » et « connexion
  * impossible » ; erreurs ICMP pour l'UDP et le TCP (port inaccessible).
+ * Version 13 : pare-feu NG-100 (format v18), zones, objets et politiques
+ * protégés par la fonction « firewall » ; routes statiques du pare-feu par « routes ».
  */
-export const EVALUATOR_VERSION = 12;
+export const EVALUATOR_VERSION = 13;
 
 export const EVALUATION_LIMITS = {
   /** Équipements et liens du projet soumis. */
@@ -50,7 +52,7 @@ export const EVALUATION_LIMITS = {
 } as const;
 
 /** Fonctions autorisées qui correspondent à des modifications du projet (les autres sont des moyens d'agir). */
-export const GUARDED_FUNCTIONS = ["topology", "addressing", "routes", "optics", "switching", "pon"] as const;
+export const GUARDED_FUNCTIONS = ["topology", "addressing", "routes", "optics", "switching", "pon", "firewall"] as const;
 export type GuardedFunction = (typeof GUARDED_FUNCTIONS)[number];
 /** Modification refusée : une fonction non autorisée, ou des pannes ajoutées ou modifiées (jamais permis). */
 export type ForbiddenChange = GuardedFunction | "faults";
@@ -241,6 +243,11 @@ function routesOf(doc: NfgDocument): string {
   );
 }
 
+/** Configuration des pare-feu (zones, accès d'administration, objets, politiques), seuls les équipements qui en portent une. */
+function firewallsOf(doc: NfgDocument): string {
+  return stable(sortedEntries(doc.configurations).flatMap(([id, config]) => (config.firewall ? [[id, config.firewall]] : [])));
+}
+
 /** ONT autorisés par port d'OLT, avec leur offre, et profils de service (seuls les OLT qui en portent). */
 function authorizationsOf(doc: NfgDocument): string {
   return stable(
@@ -276,6 +283,7 @@ export function forbiddenChanges(initial: NfgDocument, submitted: NfgDocument, a
   if (!allowed.includes("routes") && routesOf(initial) !== routesOf(submitted)) violations.push("routes");
   if (!allowed.includes("switching") && switchingOf(initial) !== switchingOf(submitted)) violations.push("switching");
   if (!allowed.includes("pon") && ponChanged(initial, submitted)) violations.push("pon");
+  if (!allowed.includes("firewall") && firewallsOf(initial) !== firewallsOf(submitted)) violations.push("firewall");
   const initialFaults = new Map(initial.faults.map((fault) => [fault.id, stable(fault)]));
   if (submitted.faults.some((fault) => initialFaults.get(fault.id) !== stable(fault))) violations.push("faults");
   else if (submitted.faults.length !== initial.faults.length && !allowed.includes("optics")) violations.push("optics");

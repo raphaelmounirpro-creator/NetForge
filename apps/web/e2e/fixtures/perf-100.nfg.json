@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 17,
+  "schemaVersion": 18,
   "models": {
-    "catalog": 3
+    "catalog": 4
   },
   "metadata": {
     "id": "scenario-perf-100",
@@ -2023,7 +2023,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw1": {
       "interfaces": {},
@@ -2044,7 +2045,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc1": {
       "interfaces": {
@@ -2070,7 +2072,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc2": {
       "interfaces": {
@@ -2096,7 +2099,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc3": {
       "interfaces": {
@@ -2122,7 +2126,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc4": {
       "interfaces": {
@@ -2148,7 +2153,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc5": {
       "interfaces": {
@@ -2174,7 +2180,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc6": {
       "interfaces": {
@@ -2200,7 +2207,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc7": {
       "interfaces": {
@@ -2226,7 +2234,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc8": {
       "interfaces": {
@@ -2252,7 +2261,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc9": {
       "interfaces": {
@@ -2278,7 +2288,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc10": {
       "interfaces": {
@@ -2304,7 +2315,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw2": {
       "interfaces": {},
@@ -2325,7 +2337,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc11": {
       "interfaces": {
@@ -2351,7 +2364,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc12": {
       "interfaces": {
@@ -2377,7 +2391,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc13": {
       "interfaces": {
@@ -2403,7 +2418,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc14": {
       "interfaces": {
@@ -2429,7 +2445,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc15": {
       "interfaces": {
@@ -2455,7 +2472,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc16": {
       "interfaces": {
@@ -2481,7 +2499,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc17": {
       "interfaces": {
@@ -2507,7 +2526,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc18": {
       "interfaces": {
@@ -2533,7 +2553,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc19": {
       "interfaces": {
@@ -2559,7 +2580,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc20": {
       "interfaces": {
@@ -2585,7 +2607,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw3": {
       "interfaces": {},
@@ -2606,7 +2629,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc21": {
       "interfaces": {
@@ -2632,7 +2656,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc22": {
       "interfaces": {
@@ -2658,7 +2683,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc23": {
       "interfaces": {
@@ -2684,7 +2710,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc24": {
       "interfaces": {
@@ -2710,7 +2737,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc25": {
       "interfaces": {
@@ -2736,7 +2764,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc26": {
       "interfaces": {
@@ -2762,7 +2791,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc27": {
       "interfaces": {
@@ -2788,7 +2818,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc28": {
       "interfaces": {
@@ -2814,7 +2845,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc29": {
       "interfaces": {
@@ -2840,7 +2872,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc30": {
       "interfaces": {
@@ -2866,7 +2899,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw4": {
       "interfaces": {},
@@ -2887,7 +2921,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc31": {
       "interfaces": {
@@ -2913,7 +2948,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc32": {
       "interfaces": {
@@ -2939,7 +2975,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc33": {
       "interfaces": {
@@ -2965,7 +3002,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc34": {
       "interfaces": {
@@ -2991,7 +3029,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc35": {
       "interfaces": {
@@ -3017,7 +3056,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc36": {
       "interfaces": {
@@ -3043,7 +3083,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc37": {
       "interfaces": {
@@ -3069,7 +3110,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc38": {
       "interfaces": {
@@ -3095,7 +3137,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc39": {
       "interfaces": {
@@ -3121,7 +3164,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc40": {
       "interfaces": {
@@ -3147,7 +3191,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw5": {
       "interfaces": {},
@@ -3168,7 +3213,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc41": {
       "interfaces": {
@@ -3194,7 +3240,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc42": {
       "interfaces": {
@@ -3220,7 +3267,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc43": {
       "interfaces": {
@@ -3246,7 +3294,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc44": {
       "interfaces": {
@@ -3272,7 +3321,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc45": {
       "interfaces": {
@@ -3298,7 +3348,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc46": {
       "interfaces": {
@@ -3324,7 +3375,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc47": {
       "interfaces": {
@@ -3350,7 +3402,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc48": {
       "interfaces": {
@@ -3376,7 +3429,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc49": {
       "interfaces": {
@@ -3402,7 +3456,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc50": {
       "interfaces": {
@@ -3428,7 +3483,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw6": {
       "interfaces": {},
@@ -3449,7 +3505,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc51": {
       "interfaces": {
@@ -3475,7 +3532,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc52": {
       "interfaces": {
@@ -3501,7 +3559,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc53": {
       "interfaces": {
@@ -3527,7 +3586,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc54": {
       "interfaces": {
@@ -3553,7 +3613,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc55": {
       "interfaces": {
@@ -3579,7 +3640,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc56": {
       "interfaces": {
@@ -3605,7 +3667,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc57": {
       "interfaces": {
@@ -3631,7 +3694,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc58": {
       "interfaces": {
@@ -3657,7 +3721,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc59": {
       "interfaces": {
@@ -3683,7 +3748,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc60": {
       "interfaces": {
@@ -3709,7 +3775,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw7": {
       "interfaces": {},
@@ -3730,7 +3797,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc61": {
       "interfaces": {
@@ -3756,7 +3824,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc62": {
       "interfaces": {
@@ -3782,7 +3851,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc63": {
       "interfaces": {
@@ -3808,7 +3878,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc64": {
       "interfaces": {
@@ -3834,7 +3905,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc65": {
       "interfaces": {
@@ -3860,7 +3932,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc66": {
       "interfaces": {
@@ -3886,7 +3959,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc67": {
       "interfaces": {
@@ -3912,7 +3986,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc68": {
       "interfaces": {
@@ -3938,7 +4013,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc69": {
       "interfaces": {
@@ -3964,7 +4040,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc70": {
       "interfaces": {
@@ -3990,7 +4067,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw8": {
       "interfaces": {},
@@ -4011,7 +4089,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc71": {
       "interfaces": {
@@ -4037,7 +4116,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc72": {
       "interfaces": {
@@ -4063,7 +4143,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc73": {
       "interfaces": {
@@ -4089,7 +4170,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc74": {
       "interfaces": {
@@ -4115,7 +4197,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc75": {
       "interfaces": {
@@ -4141,7 +4224,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc76": {
       "interfaces": {
@@ -4167,7 +4251,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc77": {
       "interfaces": {
@@ -4193,7 +4278,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc78": {
       "interfaces": {
@@ -4219,7 +4305,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc79": {
       "interfaces": {
@@ -4245,7 +4332,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc80": {
       "interfaces": {
@@ -4271,7 +4359,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "sw9": {
       "interfaces": {},
@@ -4292,7 +4381,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc81": {
       "interfaces": {
@@ -4318,7 +4408,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc82": {
       "interfaces": {
@@ -4344,7 +4435,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc83": {
       "interfaces": {
@@ -4370,7 +4462,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc84": {
       "interfaces": {
@@ -4396,7 +4489,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc85": {
       "interfaces": {
@@ -4422,7 +4516,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc86": {
       "interfaces": {
@@ -4448,7 +4543,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc87": {
       "interfaces": {
@@ -4474,7 +4570,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc88": {
       "interfaces": {
@@ -4500,7 +4597,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc89": {
       "interfaces": {
@@ -4526,7 +4624,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     },
     "pc90": {
       "interfaces": {
@@ -4552,7 +4651,8 @@
       "ponAuthorizations": {},
       "ponServices": {},
       "serialNumber": null,
-      "listeningPorts": []
+      "listeningPorts": [],
+      "firewall": null
     }
   },
   "faults": [],

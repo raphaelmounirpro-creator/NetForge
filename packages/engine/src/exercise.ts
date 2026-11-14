@@ -22,9 +22,11 @@ import type { ConnectionStatus, PingView } from "./views.js";
  * Version 4 (phase 10) : critères « connexion établie » et « connexion
  * impossible » (test TCP ou UDP d'un PC vers une adresse et un port). Les
  * versions 1 à 3 restent valides telles quelles.
+ * Version 5 (phase 10) : fonction autorisée « firewall » (zones, objets et
+ * politiques des pare-feu). Les versions 1 à 4 restent valides telles quelles.
  */
 export const EXERCISE_FORMAT = "netforge-exercise";
-export const EXERCISE_VERSION = 4;
+export const EXERCISE_VERSION = 5;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const identifier = z.string().regex(/^[a-z0-9-]{1,64}$/);
@@ -102,7 +104,7 @@ export type ExerciseStep = z.infer<typeof stepSchema>;
 
 export const exerciseSchema = z.strictObject({
   format: z.literal(EXERCISE_FORMAT),
-  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(EXERCISE_VERSION)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(EXERCISE_VERSION)]),
   id: identifier,
   revision: z.int().min(1),
   title: text(120),
@@ -111,7 +113,7 @@ export const exerciseSchema = z.strictObject({
   objective: text(1000),
   statement: text(2000),
   /** Fonctions utiles à l'exercice (indicatif en phase 3). */
-  allowed: z.array(z.enum(["simulation", "addressing", "routes", "console", "topology", "optics", "switching", "pon"])).max(8),
+  allowed: z.array(z.enum(["simulation", "addressing", "routes", "console", "topology", "optics", "switching", "pon", "firewall"])).max(9),
   project: z.unknown(),
   steps: z.array(stepSchema).min(1).max(12),
   hints: z.array(text(600)).max(5),

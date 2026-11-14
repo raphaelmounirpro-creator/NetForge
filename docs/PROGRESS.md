@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 10 — NG Firewall
 
-**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranche 1 (applications TCP et UDP de test) terminée et vérifiée le 2026-11-14.
+**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test) et 2 (pare-feu NG-100 à états) terminées et vérifiées le 2026-11-14.
 
 ### Périmètre retenu
 
@@ -45,13 +45,45 @@ La ligne « phase 10 » de la feuille de route (FW-01 à FW-04 ; spécification 
 | Tranche | Critère | État |
 |---|---|---|
 | Applications | Connexion TCP établie vers un port en écoute, refusée vers un port fermé, sans réponse quand rien ne répond ; UDP : réponse ou port inaccessible ; console et interface équivalentes | atteint : `engine/apps.test.ts` (séquences et acquittements selon RFC 9293, RST, émissions à 0, 1 et 3 s puis abandon à 7 s, hôte inaccessible, par nom, UDP ouvert et port inaccessible, déterminisme), `project/apps.test.ts` (console et formulaires équivalents, configuration rejouable, migration v16 → v17), `exercise.test.ts` et `evaluation.test.ts` (critères de connexion), `apps.spec.ts` (formulaire, console, tests et netstat dans Edge) |
-| Pare-feu | Ordre de traitement défini et testé : première politique correspondante appliquée, refus implicite, compteurs exacts | à faire |
-| Pare-feu | Trafic de retour accepté par la session sans politique inverse ; segment hors session refusé ; expiration selon les durées documentées | à faire |
-| Pare-feu | Règle masquée signalée avec la règle qui la masque ; console et formulaires équivalents | à faire |
+| Pare-feu | Ordre de traitement défini et testé : première politique correspondante appliquée, refus implicite, compteurs exacts | atteint : `engine/firewall.test.ts` (acceptation, rejet ICMP 13, ordre inversé, refus implicite à chaque SYN, interface sans zone, compteurs et journal exacts), ordre documenté dans [protocols/pare-feu.md](protocols/pare-feu.md) avec les emplacements du NAT |
+| Pare-feu | Trafic de retour accepté par la session sans politique inverse ; segment hors session refusé ; expiration selon les durées documentées | atteint : `engine/firewall.test.ts` (états TCP jusqu'à TIME_WAIT, UDP répondu, écho ICMP, erreur ICMP liée, ACK hors session refusé, expirations aux durées de netfilter vérifiées), `firewall.spec.ts` (session en TIME_WAIT visible) |
+| Pare-feu | Règle masquée signalée avec la règle qui la masque ; console et formulaires équivalents | atteint : `project/firewall.test.ts` (règles masquées calculées à la main, console et formulaires identiques, configuration rejouable), `firewall.spec.ts` (avertissement affiché, politique créée au formulaire et à la console) |
 | NAT | Source traduite et retour détraduit ; serveur de la DMZ publié joignable depuis le WAN par l'adresse publique ; ordre NAT destination → routage → politique → NAT source testé ; politique hors horaire non appliquée | à faire |
 | Profils | Catégorie, application, signature et fichier de test bloqués, chacun expliqué par des métadonnées documentées ; aucune cryptographie revendiquée | à faire |
 | VPN, SD-WAN | Trafic entre sites par le tunnel ; tunnel coupé observable ; sonde dégradée → bascule SD-WAN observable | à faire |
 | HA | Bascule actif/passif observable, sessions conservées ; pare-feux logiques isolés | à faire |
+
+### Vérifications de la tranche pare-feu (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche applications commitée (`76b39f6`).
+- Sources consultées le 2026-11-14 :
+  - docs.kernel.org, `nf_conntrack-sysctl` : durées de vie des sessions ;
+  - RFC 1812 §5.2.7.1 : code ICMP 13 et option de ne rien envoyer, texte relu dans le RFC téléchargé.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **666 tests** : format 234, moteur 263, interface 114, contrats 2, API 53 sur PostgreSQL réel ;
+  - bundle principal 1 476 kB (424 kB gzip), Worker 336 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **49 parcours** réussis, dont les 2 de `firewall.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (« correcteur version 13 »).
+- Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) :
+  - symbole du pare-feu sur le canevas ;
+  - onglet « Pare-feu » : politiques, actions, avertissement de règle masquée ;
+  - état d'exécution : compteurs par politique, session en TIME_WAIT, journal.
+  - Défaut corrigé : l'étiquette d'un port chevauchait le nom FW1 (serveur placé à la verticale), le scénario a été déplacé.
+- Défauts trouvés par les vérifications et corrigés :
+  - **Expression régulière cassée** dans le test des textes de la tranche 1, déjà commitée : les antislashs avaient été retirés par le shell. Le test « aucun paramètre manquant » ne détectait donc rien. Corrigé avec l'outil d'édition ; les textes des tranches 1 et 2 n'avaient pas de paramètre manquant.
+  - **Lint** : affectation inutile, suppression de clé dynamique, condition jugée toujours fausse (drapeaux modifiés dans une fermeture), retour non typé dans un test.
+  - **Erreurs dans mes propres tests** :
+    - exercice noté sur un port que le serveur n'écoute pas ;
+    - cases à cocher « WAN » présentes dans les deux groupes de zones ;
+    - client proposé par défaut (EXT, premier par ordre alphabétique).
+- Format **v18** (catalogue 4), moteur **0.16.0**, exercices **v5**, correcteur **v13**.
+- Limites connues : voir [protocols/pare-feu.md](protocols/pare-feu.md) et D-067.
+  - États TCP sans contrôle des numéros de séquence.
+  - Accès d'administration limité au ping.
+  - Pas de NAT ni d'horaires (tranche 3).
+  - Ni routage dynamique ni sous-interface sur le pare-feu.
 
 ### Vérifications de la tranche applications (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

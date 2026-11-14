@@ -1,4 +1,4 @@
-import { formatIpv4, networkAddress } from "@netforge/project";
+import { formatIpv4, isForwarding, networkAddress } from "@netforge/project";
 import type { RuntimeDevice, RuntimePort } from "./network.js";
 
 /**
@@ -90,7 +90,7 @@ export function routingTable(device: RuntimeDevice, isUp: (port: RuntimePort) =>
   };
 
   const others: Route[] = [];
-  if (device.kind === "router") {
+  if (isForwarding(device.kind)) {
     for (const route of device.staticRoutes) {
       others.push(viaNextHop("static", route.destinationValue, route.prefixLength, route.nextHopValue));
     }

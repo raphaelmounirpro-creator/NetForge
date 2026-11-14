@@ -6,10 +6,11 @@
  * impose d'incrémenter CATALOG_VERSION et d'écrire une migration.
  * Version 2 : ajout des équipements FTTH (aucun modèle existant modifié).
  * Version 3 : ajout de l'OLT et de l'ONT XGS-PON (aucun modèle existant modifié).
+ * Version 4 : ajout du pare-feu NG-100 (aucun modèle existant modifié).
  */
-export const CATALOG_VERSION = 3;
+export const CATALOG_VERSION = 4;
 
-export type DeviceKind = "pc" | "switch" | "router" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
+export type DeviceKind = "pc" | "switch" | "router" | "firewall" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
 
 /** Connectique physique : un câble ne relie que deux ports de même support. */
 export type PortMedium = "rj45" | "fiber";
@@ -100,6 +101,7 @@ export const DEVICE_MODELS = {
   PC: { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0) },
   "S-24": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24) },
   "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3) },
+  "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5) },
   "OLT-16": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 16, "SC/UPC"), optical: "gpon-b+-olt" },
   "OLT-XGS-8": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 8, "SC/UPC"), optical: "xgs-pon-n1-olt" },
   "ONT-1G": { kind: "ont", namePrefix: "ONT", ipCapable: false, ports: [{ id: "pon", medium: "fiber", speedMbps: 0, connector: "SC/APC" }], optical: "gpon-b+-ont" },
@@ -159,5 +161,10 @@ export function findPort(modelId: DeviceModelId, portId: string): PortSpec | und
 
 /** Vrai pour les équipements du réseau optique (aucun trafic Ethernet simulé). */
 export function isOptical(kind: DeviceKind): boolean {
-  return kind !== "pc" && kind !== "switch" && kind !== "router";
+  return kind !== "pc" && kind !== "switch" && kind !== "router" && kind !== "firewall";
+}
+
+/** Équipement qui relaie des paquets IPv4 entre ses interfaces (routes statiques, ARP de routeur) : routeur ou pare-feu. */
+export function isForwarding(kind: DeviceKind): boolean {
+  return kind === "router" || kind === "firewall";
 }

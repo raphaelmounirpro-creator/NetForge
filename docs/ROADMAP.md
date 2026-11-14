@@ -148,7 +148,7 @@ Statuts : **prévu**, **en cours**, **disponible**, **disponible avec limites**,
 | CM-01 | Cloud Manager : organisation/sites, adoption, modèles, carte, clients | 11 | prévu | P-03 | Adoption par numéro de série |
 | CM-02 | SSID, WPA2/WPA3, 802.1X pédagogiques, portail captif, VLAN, limites, PoE | 11 | prévu | CM-01 | Niveau pédagogique documenté |
 | CM-03 | VPN intersites, alertes, journaux, mises à jour fictives, diagnostic, rôles | 11 | prévu | CM-01 | Perte du contrôleur sans arrêt du plan de données |
-| FW-01 | Zones, objets, politiques ordonnées, compteurs, règles masquées, états de connexion | 10 | en cours | P-05 | Ordre politique/routage/NAT défini et testé |
+| FW-01 | Zones, objets, politiques ordonnées, compteurs, règles masquées, états de connexion | 10 | disponible avec limites | P-05 | Ordre politique/routage/NAT défini et testé ([fiche](protocols/pare-feu.md), firewall.test.ts, firewall.spec.ts) ; NAT et horaires en tranche 3, accès d'administration limité au ping |
 | FW-02 | NAT source/destination, publication de serveurs | 10 | en cours | FW-01 | Scénarios de référence |
 | FW-03 | IPS fictif, catégories web, contrôle applicatif, antivirus de test, inspection TLS pédagogique | 10 | en cours | FW-01 | Métadonnées simulées documentées |
 | FW-04 | VPN, SD-WAN, sondes, bascule, HA actif/passif, pare-feux logiques | 10 | en cours | FW-01 | Bascule observable |

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { APP_PORT_MAX, APP_PORT_MIN, APP_PROTOCOLS, compareListening, MAX_LISTENING_PORTS } from "./apps.js";
+import { FIREWALL_ACTIONS, FIREWALL_LIMITS, FIREWALL_NAME_PATTERN, FIREWALL_ZONES } from "./firewall.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS } from "./catalog.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
 import { DNS_MAX_RECORDS, normalizeDnsName } from "./dns.js";
@@ -26,7 +27,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 17;
+export const CURRENT_SCHEMA_VERSION = 18;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -120,6 +121,39 @@ export const staticRouteSchema = z.strictObject({
   nextHop: ipv4AddressSchema,
 });
 
+const firewallName = z.string().regex(FIREWALL_NAME_PATTERN, "nom d'objet invalide");
+const firewallGroupSchema = z.strictObject({ name: firewallName, members: z.array(firewallName).min(1).max(FIREWALL_LIMITS.groupMembers) });
+const zoneListSchema = z.array(z.enum(FIREWALL_ZONES)).min(1).max(FIREWALL_ZONES.length);
+const objectListSchema = z.array(firewallName).min(1).max(FIREWALL_LIMITS.policyItems);
+
+/** Pare-feu NG-100 (v18) : zones, accès d'administration, objets et politiques ordonnées. */
+const firewallSchema = z.strictObject({
+  zones: z.partialRecord(portIdSchema, z.enum(FIREWALL_ZONES)),
+  adminPing: z.array(portIdSchema).max(16),
+  addresses: z.array(z.strictObject({ name: firewallName, address: ipv4AddressSchema, prefixLength: z.int().min(0).max(32) })).max(FIREWALL_LIMITS.addresses),
+  addressGroups: z.array(firewallGroupSchema).max(FIREWALL_LIMITS.addressGroups),
+  services: z
+    .array(z.strictObject({ name: firewallName, protocol: z.enum(["tcp", "udp"]), from: z.int().min(APP_PORT_MIN).max(APP_PORT_MAX), to: z.int().min(APP_PORT_MIN).max(APP_PORT_MAX) }))
+    .max(FIREWALL_LIMITS.services),
+  serviceGroups: z.array(firewallGroupSchema).max(FIREWALL_LIMITS.serviceGroups),
+  policies: z
+    .array(
+      z.strictObject({
+        id: z.int().min(1).max(FIREWALL_LIMITS.policyIdMax),
+        name: z.string().max(FIREWALL_LIMITS.policyNameLength),
+        enabled: z.boolean(),
+        from: zoneListSchema,
+        to: zoneListSchema,
+        sources: objectListSchema,
+        destinations: objectListSchema,
+        services: objectListSchema,
+        action: z.enum(FIREWALL_ACTIONS),
+        log: z.boolean(),
+      }),
+    )
+    .max(FIREWALL_LIMITS.policies),
+});
+
 const deviceConfigSchema = z.strictObject({
   /** Configuration par interface (port ou sous-interface) ; une interface absente n'est pas configurée. */
   interfaces: z.record(interfaceIdSchema, interfaceConfigSchema),
@@ -203,6 +237,8 @@ const deviceConfigSchema = z.strictObject({
     .array(z.strictObject({ protocol: z.enum(APP_PROTOCOLS), port: z.int().min(APP_PORT_MIN).max(APP_PORT_MAX) }))
     .max(MAX_LISTENING_PORTS)
     .refine((ports) => ports.every((item, index) => index === 0 || compareListening(ports[index - 1] ?? item, item) < 0), "ordre canonique sans doublon"),
+  /** Pare-feu (NG-100 uniquement, v18) ; null pour les autres équipements. */
+  firewall: firewallSchema.nullable(),
 });
 
 const locationPart = z.string().trim().min(1).max(LIMITS.maxLocationLength).nullable();

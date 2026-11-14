@@ -1,5 +1,5 @@
 import { getModel, type DeviceModelId } from "@netforge/project";
-import { Box, Cable, GitFork, Monitor, Network, Plug, Router, Server, SquareStack, StickyNote, Wifi, type LucideIcon } from "lucide-react";
+import { Box, BrickWall, Cable, GitFork, Monitor, Network, Plug, Router, Server, SquareStack, StickyNote, Wifi, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { fill, messages } from "../../i18n";
 import { addDeviceAtViewCenter, addNoteAtViewCenter } from "./actions";
@@ -19,6 +19,7 @@ const IP_ENTRIES: readonly Entry[] = [
   { model: "PC", label: t.pc, hint: t.pcHint, icon: Monitor },
   { model: "S-24", label: t.switch, hint: t.switchHint, icon: Network },
   { model: "R-200", label: t.router, hint: t.routerHint, icon: Router },
+  { model: "NG-100", label: t.firewall, hint: t.firewallHint, icon: BrickWall },
 ];
 
 /** Ordre de la chaîne FTTH, du central à l'abonné ; le coupleur a son propre sélecteur de rapport. */

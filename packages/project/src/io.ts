@@ -262,6 +262,17 @@ function migrateV16toV17(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** Version 17 → 18 : catalogue 4 (pare-feu NG-100) ; aucun équipement n'a de configuration de pare-feu. */
+function migrateV17toV18(doc: Record<string, unknown>): Record<string, unknown> {
+  const configs = doc["configurations"];
+  return {
+    ...doc,
+    schemaVersion: 18,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 3 ? { ...doc["models"], catalog: 4 } : doc["models"],
+    configurations: isRecord(configs) ? Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, isRecord(config) ? { ...config, firewall: null } : config])) : configs,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -283,6 +294,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   14: migrateV14toV15,
   15: migrateV15toV16,
   16: migrateV16toV17,
+  17: migrateV17toV18,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

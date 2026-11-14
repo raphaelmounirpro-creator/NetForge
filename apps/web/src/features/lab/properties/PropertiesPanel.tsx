@@ -1,4 +1,5 @@
 import {
+  isForwarding,
   disconnect,
   editAnnotation,
   getModel,
@@ -28,6 +29,7 @@ import { FiberForm } from "./FiberForm";
 import { Ipv4Form } from "./Ipv4Form";
 import { DhcpMode, DhcpPools } from "./DhcpForms";
 import { DnsServerForm, DnsServiceSection } from "./DnsForms";
+import { FirewallPortForm, FirewallTab } from "./FirewallTab";
 import { ListeningSection } from "./ListeningSection";
 import { SubinterfacesSection } from "./SubinterfacesSection";
 import { SwitchportForm } from "./SwitchportForm";
@@ -38,7 +40,7 @@ import { StpForm } from "./StpForm";
 import { LocationForm } from "./LocationForm";
 
 const t = messages.properties;
-type DeviceTab = "general" | "interfaces" | "routes" | "pon";
+type DeviceTab = "general" | "interfaces" | "routes" | "pon" | "firewall";
 
 function findLinkOnPort(doc: NfgDocument, deviceId: string, portId: string) {
   return doc.topology.links.find((link) => link.endpoints.some((end) => end.deviceId === deviceId && end.portId === portId));
@@ -224,6 +226,16 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                     disabled={!editable}
                   />
                 )}
+                {model.kind === "firewall" && (
+                  <FirewallPortForm
+                    projectId={projectId}
+                    deviceId={device.id}
+                    portId={port.id}
+                    zone={config?.firewall?.zones[port.id]}
+                    adminPing={config?.firewall?.adminPing.includes(port.id) ?? false}
+                    disabled={!editable}
+                  />
+                )}
               </fieldset>
             </li>
           );
@@ -264,8 +276,9 @@ function DeviceProperties({ projectId, project, device, issues }: { projectId: s
         tabs={[
           { id: "general", label: t.general },
           { id: "interfaces", label: isOptical(getModel(device.model).kind) ? t.portsTab : t.interfaces },
-          ...(getModel(device.model).kind === "router" ? [{ id: "routes" as const, label: t.routes }] : []),
+          ...(isForwarding(getModel(device.model).kind) ? [{ id: "routes" as const, label: t.routes }] : []),
           ...(getModel(device.model).kind === "olt" ? [{ id: "pon" as const, label: t.ponTab }] : []),
+          ...(getModel(device.model).kind === "firewall" ? [{ id: "firewall" as const, label: messages.firewall.tab }] : []),
         ]}
         selected={tab}
         onSelect={setTab}
@@ -277,6 +290,8 @@ function DeviceProperties({ projectId, project, device, issues }: { projectId: s
           <RoutesTab projectId={projectId} project={project} device={device} />
         ) : tab === "pon" ? (
           <PonTab projectId={projectId} doc={project.document} device={device} disabled={project.access !== "editor"} />
+        ) : tab === "firewall" ? (
+          <FirewallTab projectId={projectId} doc={project.document} device={device} disabled={project.access !== "editor"} />
         ) : (
           <InterfacesTab projectId={projectId} project={project} device={device} />
         )}

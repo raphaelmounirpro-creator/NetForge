@@ -163,6 +163,25 @@ export const ISSUE_CODES = [
   "app.too-many-ports",
   "app.already-listening",
   "app.not-listening",
+  // Pare-feu (v18)
+  "firewall.not-supported",
+  "firewall.missing",
+  "firewall.unknown-port",
+  "firewall.invalid-zone",
+  "firewall.invalid-name",
+  "firewall.reserved-name",
+  "firewall.duplicate-name",
+  "firewall.object-not-found",
+  "firewall.object-in-use",
+  "firewall.not-network-address",
+  "firewall.invalid-port-range",
+  "firewall.unknown-object",
+  "firewall.empty-list",
+  "firewall.too-many",
+  "firewall.invalid-policy-id",
+  "firewall.duplicate-policy-id",
+  "firewall.policy-not-found",
+  "firewall.policy-shadowed",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];

@@ -9,6 +9,7 @@ export * from "./cli.js";
 export * from "./commands.js";
 export * from "./dhcp.js";
 export * from "./dns.js";
+export * from "./firewall.js";
 export * from "./ospf.js";
 export * from "./pon.js";
 export * from "./rip.js";

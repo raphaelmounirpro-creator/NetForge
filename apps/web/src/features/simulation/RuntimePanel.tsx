@@ -2,6 +2,7 @@ import type { DeviceView } from "@netforge/engine";
 import { useId, useMemo, type ReactNode } from "react";
 import { Button } from "../../components/ui/Button";
 import { compareNames, fill, messages } from "../../i18n";
+import { firewallHitLines, firewallLogText, firewallSessionText } from "../../i18n/firewall";
 import { buildNameIndex, formatSimTime, ospfSequence, type NameIndex } from "../../i18n/simulation";
 import { useLabStore, type Selection } from "../lab/store";
 import { simulation } from "./services";
@@ -203,6 +204,30 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
                         : fill(t.ospfAttached, { routers: lsa.attachedRouters.map((id) => names.router(id)).join(", ") }),
                 })}
               />
+            ))}
+          </EntryList>
+        </>
+      )}
+
+      {device.firewall && (
+        <>
+          <EntryList title={messages.firewall.runtime.policies} empty={null}>
+            {firewallHitLines(device.firewall).map((line) => (
+              <Entry key={line.label} main={line.label} detail={line.detail} />
+            ))}
+          </EntryList>
+          <EntryList title={fill(messages.firewall.runtime.sessions, { count: device.firewall.sessions.length })} empty={device.firewall.sessions.length === 0 ? messages.firewall.runtime.sessionsNone : null}>
+            {device.firewall.sessions.map((session) => (
+              <li key={session.id} className="rounded-sm border border-border px-2 py-1.5 font-mono text-xs break-words text-text">
+                {firewallSessionText(session)}
+              </li>
+            ))}
+          </EntryList>
+          <EntryList title={messages.firewall.runtime.log} empty={device.firewall.log.length === 0 ? messages.firewall.runtime.logNone : null}>
+            {[...device.firewall.log].reverse().map((entry, index) => (
+              <li key={`${String(entry.time)}-${String(index)}`} className={`rounded-sm border border-border px-2 py-1.5 text-xs break-words ${entry.action === "accept" ? "text-text" : "font-semibold text-danger"}`}>
+                {`${entry.action === "accept" ? "✓" : "✕"} ${firewallLogText(entry)}`}
+              </li>
             ))}
           </EntryList>
         </>
