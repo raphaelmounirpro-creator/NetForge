@@ -95,6 +95,7 @@ function checkFirewall(doc: NfgDocument): Issue[] {
       if (unknown !== undefined) issues.push(error("firewall.unknown-object", { ...base, name: unknown, policyId: policy.id }));
       if (policy.sourceNat !== null && policy.sourceNat !== NAT_INTERFACE && !firewall.pools.some((item) => item.name === policy.sourceNat)) issues.push(error("firewall.unknown-pool", { ...base, name: policy.sourceNat }));
       if (policy.schedule !== null && !firewall.schedules.some((item) => item.name === policy.schedule)) issues.push(error("firewall.unknown-schedule", { ...base, name: policy.schedule }));
+      if (policy.profile !== null && !firewall.profiles.some((item) => item.name === policy.profile)) issues.push(error("firewall.unknown-profile", { ...base, name: policy.profile }));
     }
     for (const pool of firewall.pools) {
       const start = parseIpv4(pool.start);
@@ -108,7 +109,7 @@ function checkFirewall(doc: NfgDocument): Issue[] {
     for (const schedule of firewall.schedules) {
       if (schedule.start >= schedule.end) issues.push(error("firewall.invalid-schedule", { ...base, name: schedule.name }));
     }
-    for (const family of [firewall.pools, firewall.virtualIps, firewall.schedules]) {
+    for (const family of [firewall.pools, firewall.virtualIps, firewall.schedules, firewall.profiles]) {
       const names = family.map((item) => item.name);
       for (const name of names.filter((item, index) => names.indexOf(item) !== index)) issues.push(error("firewall.duplicate-name", { ...base, name }));
     }

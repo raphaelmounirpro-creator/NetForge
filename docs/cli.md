@@ -82,12 +82,13 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `object address <nom> <réseau>/<préfixe>` / `… <nom> delete` | configuration | Objet adresse (réseau ou hôte /32) ; retrait refusé s'il est utilisé |
 | `object service <nom> <tcp\|udp> <port>[-<port>]` / `… <nom> delete` | configuration | Objet service |
 | `object group address\|service <nom> <membre>,…` / `… <nom> delete` | configuration | Groupe d'objets de la même famille (sans groupe imbriqué) |
-| `policy <id> from <zones> to <zones> src <adresses> dst <adresses> service <services> action <accept\|deny\|reject> [nat interface\|<plage>] [schedule <horaire>] [log] [disabled] [name <texte>]` | configuration | Crée la politique (en dernière position) ou la remplace à sa place ; listes séparées par des virgules |
+| `policy <id> from <zones> to <zones> src <adresses> dst <adresses> service <services> action <accept\|deny\|reject> [nat interface\|<plage>] [schedule <horaire>] [profile <profil>] [log] [disabled] [name <texte>]` | configuration | Crée la politique (en dernière position) ou la remplace à sa place ; listes séparées par des virgules |
 | `policy <id> move before <id>` / `policy <id> move end` | configuration | Déplace la politique (l'ordre décide) |
 | `policy <id> enable\|disable` / `policy <id> delete` | configuration | Active, désactive ou supprime |
 | `object pool <nom> <début>-<fin>` / `… <nom> delete` | configuration | Plage d'adresses du NAT source |
 | `vip <nom> <interface> <externe> <interne> [<tcp\|udp> <port-externe> <port-interne>]` / `vip <nom> delete` | configuration | Adresse virtuelle (NAT de destination) : adresse entière, ou un port redirigé |
 | `schedule <nom> <jours> <hh:mm>-<hh:mm>` / `schedule <nom> delete` | configuration | Horaire : jours `mon` à `sun` séparés par des virgules, début inclus, fin exclue |
+| `security-profile <nom> [block-categories <c>,…] [block-apps <a>,…] [ips] [antivirus] [tls-inspection]` / `security-profile <nom> delete` | configuration | Profil de sécurité simulé ; catégories : news, finance, games, entertainment, social, malicious, unclassified ; applications : web, messaging, video, cloud-storage, online-games |
 | `clock <jour> <hh:mm>` | configuration | Jour et heure du pare-feu au démarrage de la simulation |
 | `show firewall policies\|sessions\|log\|objects` | tous | Politiques et compteurs, sessions, journal du trafic (état d'exécution) ; objets (projet) |
 
@@ -106,6 +107,7 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `arp -a` / `arp -d` | Affiche / vide le cache ARP |
 | `connect <adresse\|nom> <port> [udp]` | Teste une connexion TCP (par défaut) ou UDP ; issue affichée au fil du calcul : établie, refusée, inaccessible ou sans réponse ([protocols/applications.md](protocols/applications.md)) |
 | `netstat` | Ports en écoute et connexions encore ouvertes du poste (état de la simulation chargée) |
+| `web <http\|https>://<hôte>[:<port>]/<chemin>` | Requête web simulée : réponse (statut, fichier), page de blocage d'un pare-feu, réinitialisation ou délai dépassé |
 | `server add <tcp\|udp> <port>` / `server delete <tcp\|udp> <port>` | Ouvre / ferme un port en écoute (même commande que « Services en écoute » dans les propriétés) |
 
 ## Limites

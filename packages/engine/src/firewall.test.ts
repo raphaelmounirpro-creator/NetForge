@@ -50,7 +50,7 @@ describe("pare-feu : décisions et ordre de traitement", () => {
     expect(view()).toMatchObject({ status: "unreachable", errorType: "destination-unreachable", errorCode: 13, from: "192.168.1.1", attempts: 1 });
     expect(find(trace, "fw.reject", "fw1").map((entry) => entry.params["policyId"])).toEqual([40]);
     expect(firewall(sim).sessions).toEqual([]);
-    expect(firewall(sim).log).toEqual([{ time: expect.any(Number) as number, policyId: 40, action: "reject", protocol: "tcp", source: "192.168.1.10", destination: "10.0.0.10", port: 22, fromZone: "lan", toZone: "dmz" }]);
+    expect(firewall(sim).log).toEqual([{ time: expect.any(Number) as number, event: "traffic", detail: null, policyId: 40, action: "reject", protocol: "tcp", source: "192.168.1.10", destination: "10.0.0.10", port: 22, fromZone: "lan", toZone: "dmz" }]);
   });
 
   it("l'ordre décide : la politique 40 placée avant la 20 rejette aussi le HTTP", () => {

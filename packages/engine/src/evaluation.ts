@@ -40,8 +40,10 @@ import { createSimulation } from "./simulation.js";
  * protégés par la fonction « firewall » ; routes statiques du pare-feu par « routes ».
  * Version 14 : NAT, adresses virtuelles et horaires du pare-feu (format v19),
  * protégés par « firewall » ; sessions et NAT avant la remise locale au pare-feu.
+ * Version 15 : profils de sécurité simulés du pare-feu (format v20), protégés
+ * par « firewall » ; requêtes web simulées et numéros de séquence TCP suivis.
  */
-export const EVALUATOR_VERSION = 14;
+export const EVALUATOR_VERSION = 15;
 
 export const EVALUATION_LIMITS = {
   /** Équipements et liens du projet soumis. */

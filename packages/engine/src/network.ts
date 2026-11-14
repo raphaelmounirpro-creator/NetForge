@@ -5,6 +5,7 @@ import {
   resolveServices,
   type AddressSet,
   type FirewallAction,
+  type FirewallProfile,
   type FirewallSchedule,
   type FirewallVirtualIp,
   WEEK_DAYS,
@@ -129,6 +130,8 @@ export interface RuntimeFirewallPolicy {
   readonly sourceNat: string | null;
   /** Horaire (null : toujours active). */
   readonly schedule: FirewallSchedule | null;
+  /** Profil de sécurité appliqué aux flux acceptés (null : aucune inspection). */
+  readonly profile: FirewallProfile | null;
 }
 
 export interface RuntimeFirewall {
@@ -270,7 +273,8 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
     const services = resolveServices(config, policy.services);
     if (!sources || !destinations || !services) return [];
     const schedule = policy.schedule === null ? null : (config.schedules.find((item) => item.name === policy.schedule) ?? null);
-    return [{ id: policy.id, name: policy.name, enabled: policy.enabled, from: new Set(policy.from), to: new Set(policy.to), sources, destinations, services, action: policy.action, log: policy.log, sourceNat: policy.sourceNat, schedule }];
+    const profile = policy.profile === null ? null : (config.profiles.find((item) => item.name === policy.profile) ?? null);
+    return [{ id: policy.id, name: policy.name, enabled: policy.enabled, from: new Set(policy.from), to: new Set(policy.to), sources, destinations, services, action: policy.action, log: policy.log, sourceNat: policy.sourceNat, schedule, profile }];
   });
   return {
     zones: new Map(Object.entries(config.zones).flatMap(([port, zone]) => (zone === undefined ? [] : [[port, zone] as const]))),

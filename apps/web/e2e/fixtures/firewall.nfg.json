@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 19,
+  "schemaVersion": 20,
   "models": {
     "catalog": 4
   },
@@ -271,6 +271,7 @@
             "log": true,
             "sourceNat": null,
             "schedule": null,
+            "profile": null,
             "from": [
               "lan"
             ],
@@ -295,6 +296,7 @@
             "log": false,
             "sourceNat": null,
             "schedule": null,
+            "profile": null,
             "from": [
               "lan"
             ],
@@ -319,6 +321,7 @@
             "log": true,
             "sourceNat": null,
             "schedule": null,
+            "profile": null,
             "from": [
               "wan"
             ],
@@ -343,6 +346,7 @@
             "log": true,
             "sourceNat": null,
             "schedule": null,
+            "profile": null,
             "from": [
               "lan"
             ],
@@ -367,6 +371,7 @@
             "log": false,
             "sourceNat": null,
             "schedule": null,
+            "profile": null,
             "from": [
               "lan"
             ],
@@ -381,7 +386,8 @@
         "clock": {
           "day": "mon",
           "minutes": 540
-        }
+        },
+        "profiles": []
       }
     },
     "srv": {

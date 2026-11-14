@@ -16,6 +16,11 @@ import {
   setFirewallSchedule,
   setFirewallVirtualIp,
   WEEK_DAYS,
+  WEB_CATEGORIES,
+  APPLICATIONS,
+  setFirewallProfile,
+  type Application,
+  type WebCategory,
   type WeekDay,
   PREDEFINED_ADDRESSES,
   PREDEFINED_SERVICES,
@@ -40,7 +45,7 @@ import { Button } from "../../../components/ui/Button";
 import { SelectField } from "../../../components/ui/SelectField";
 import { TextField } from "../../../components/ui/TextField";
 import { fill, formatIssue, messages } from "../../../i18n";
-import { scheduleText, vipText } from "../../../i18n/firewall";
+import { profileText, scheduleText, vipText } from "../../../i18n/firewall";
 import { useLabStore } from "../store";
 
 const t = messages.firewall;
@@ -134,6 +139,7 @@ function PolicyForm({ projectId, deviceId, firewall, editing, disabled, onDone }
   const [enabled, setEnabled] = useState(editing?.enabled ?? true);
   const [sourceNat, setSourceNat] = useState(editing?.sourceNat ?? "");
   const [schedule, setSchedule] = useState(editing?.schedule ?? "");
+  const [profile, setProfile] = useState(editing?.profile ?? "");
   const [error, setError] = useState<string | null>(null);
   const addressNames = [...Object.keys(PREDEFINED_ADDRESSES), ...firewall.addresses.map((item) => item.name), ...firewall.addressGroups.map((item) => item.name)].join(", ");
   const serviceNames = [...Object.keys(PREDEFINED_SERVICES), ...firewall.services.map((item) => item.name), ...firewall.serviceGroups.map((item) => item.name)].join(", ");
@@ -157,6 +163,7 @@ function PolicyForm({ projectId, deviceId, firewall, editing, disabled, onDone }
       log,
       sourceNat: sourceNat === "" ? null : sourceNat,
       schedule: schedule === "" ? null : schedule,
+      profile: profile === "" ? null : profile,
     };
     const message = errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallPolicy(doc, { deviceId, policy })));
     setError(message);
@@ -209,6 +216,16 @@ function PolicyForm({ projectId, deviceId, firewall, editing, disabled, onDone }
             setSchedule(event.target.value);
           }}
         />
+        <SelectField
+          label={t.profile}
+          value={profile}
+          className="w-40"
+          disabled={disabled}
+          options={[{ value: "", label: t.profileNone }, ...firewall.profiles.map((item) => ({ value: item.name, label: item.name }))]}
+          onChange={(event) => {
+            setProfile(event.target.value);
+          }}
+        />
         <label className="flex min-h-9 items-center gap-1.5 text-sm text-text">
           <input type="checkbox" checked={log} disabled={disabled} onChange={(event) => { setLog(event.target.checked); }} />
           {t.log}
@@ -256,6 +273,7 @@ function PolicyList({ projectId, deviceId, firewall, disabled, onEdit }: { proje
                     t.actions[policy.action],
                     policy.sourceNat === null ? "" : fill(t.flagNat, { nat: policy.sourceNat === NAT_INTERFACE ? t.natInterface : fill(t.natPool, { name: policy.sourceNat }) }),
                     policy.schedule === null ? "" : fill(t.flagSchedule, { name: policy.schedule }),
+                    policy.profile === null ? "" : fill(t.flagProfile, { name: policy.profile }),
                     policy.log ? t.flagLogged : "",
                     policy.enabled ? "" : t.flagDisabled,
                   ]
@@ -436,6 +454,7 @@ export function FirewallTab({ projectId, doc, device, disabled }: { projectId: s
       ))}
       <PoolSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <VipSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
+      <ProfileSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <ScheduleSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <ClockForm key={`${firewall.clock.day}-${String(firewall.clock.minutes)}`} projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
     </div>
@@ -562,6 +581,87 @@ function VipSection({ projectId, device, firewall, disabled }: { projectId: stri
         <TextField label={t.vipMapped} value={mapped} inputMode="decimal" spellCheck={false} className="w-36" disabled={disabled} onChange={(event) => { setMapped(event.target.value); }} />
         <TextField label={t.vipPorts} hint={t.vipPortsHint} value={forward} spellCheck={false} className="min-w-40 flex-1" disabled={disabled} onChange={(event) => { setForward(event.target.value); }} />
         <Button type="submit" size="sm" variant="secondary" disabled={disabled}>
+          {t.saveObject}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Profils de sécurité simulés : même commande que « security-profile » à la console. */
+function ProfileSection({ projectId, deviceId, firewall, disabled }: { projectId: string; deviceId: string; firewall: FirewallConfig; disabled: boolean }) {
+  const titleId = useId();
+  const [name, setName] = useState("");
+  const [categories, setCategories] = useState<WebCategory[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [ips, setIps] = useState(false);
+  const [antivirus, setAntivirus] = useState(false);
+  const [tlsInspection, setTlsInspection] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const message = errorsOf(
+      useLabStore.getState().apply(projectId, (doc) => setFirewallProfile(doc, { deviceId, name: name.trim(), value: { categories, applications, ips, antivirus, tlsInspection } })),
+    );
+    setError(message);
+    if (message === null) setName("");
+  };
+  const check = (label: string, checked: boolean, onChange: (value: boolean) => void) => (
+    <label key={label} className="flex items-center gap-1.5 text-sm text-text">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => {
+          onChange(event.target.checked);
+        }}
+      />
+      {label}
+    </label>
+  );
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 id={titleId} className="text-sm font-semibold text-text">
+        {t.profilesTitle}
+      </h4>
+      <p className="text-xs text-text-muted">{t.profilesHint}</p>
+      <NamedList
+        title={t.profilesTitle}
+        rows={firewall.profiles.map((item) => ({ name: item.name, text: profileText(item) }))}
+        disabled={disabled}
+        onRemove={(target) => {
+          setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallProfile(doc, { deviceId, name: target, value: null }))));
+        }}
+      />
+      <form onSubmit={submit} noValidate aria-label={t.profilesTitle} className="flex flex-col gap-2">
+        <TextField label={t.objectName} value={name} spellCheck={false} className="w-36" disabled={disabled} onChange={(event) => { setName(event.target.value); }} />
+        <fieldset className="flex flex-col gap-1">
+          <legend className="text-xs font-medium text-text">{t.profileCategories}</legend>
+          <div className="flex flex-wrap gap-3">
+            {WEB_CATEGORIES.map((category) =>
+              check(t.categories[category], categories.includes(category), (value) => {
+                setCategories(value ? WEB_CATEGORIES.filter((item) => item === category || categories.includes(item)) : categories.filter((item) => item !== category));
+              }),
+            )}
+          </div>
+        </fieldset>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="text-xs font-medium text-text">{t.profileApplications}</legend>
+          <div className="flex flex-wrap gap-3">
+            {APPLICATIONS.map((application) =>
+              check(t.applications[application], applications.includes(application), (value) => {
+                setApplications(value ? APPLICATIONS.filter((item) => item === application || applications.includes(item)) : applications.filter((item) => item !== application));
+              }),
+            )}
+          </div>
+        </fieldset>
+        <div className="flex flex-wrap gap-3">
+          {check(t.profileIps, ips, setIps)}
+          {check(t.profileAntivirus, antivirus, setAntivirus)}
+          {check(t.profileTls, tlsInspection, setTlsInspection)}
+        </div>
+        <Button type="submit" size="sm" variant="secondary" disabled={disabled} className="self-start">
           {t.saveObject}
         </Button>
       </form>

@@ -24,6 +24,7 @@ export const DEFAULT_FIREWALL_CLOCK = { day: "mon", minutes: 9 * 60 } as const;
 export const NAT_INTERFACE = "interface";
 
 export const FIREWALL_LIMITS = {
+  profiles: 16,
   pools: 16,
   virtualIps: 32,
   schedules: 16,
@@ -51,9 +52,10 @@ export type FirewallPolicy = FirewallConfig["policies"][number];
 export type FirewallPool = FirewallConfig["pools"][number];
 export type FirewallVirtualIp = FirewallConfig["virtualIps"][number];
 export type FirewallSchedule = FirewallConfig["schedules"][number];
+export type FirewallProfile = FirewallConfig["profiles"][number];
 
 export function emptyFirewall(): FirewallConfig {
-  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK } };
+  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK }, profiles: [] };
 }
 
 export function isWeekDay(value: string): value is WeekDay {

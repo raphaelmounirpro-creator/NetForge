@@ -33,6 +33,7 @@ const policy = (id: number, overrides: Partial<FirewallPolicy> = {}): FirewallPo
   log: false,
   sourceNat: null,
   schedule: null,
+  profile: null,
   ...overrides,
 });
 

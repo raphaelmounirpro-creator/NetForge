@@ -27,6 +27,8 @@ export function ConnectionTest({ session, disabled }: { session: SimulationSessi
   const [port, setPort] = useState("80");
   const [protocol, setProtocol] = useState<"tcp" | "udp">("tcp");
   const [error, setError] = useState<string | null>(null);
+  const [url, setUrl] = useState("http://");
+  const [webError, setWebError] = useState<string | null>(null);
   const [queuedId, setQueuedId] = useState<string | null>(null);
   const selected = pcs.some((pc) => pc.deviceId === source) ? source : (pcs[0]?.deviceId ?? "");
   const waiting = queuedId !== null && session.connections[queuedId]?.done === false;
@@ -46,6 +48,17 @@ export function ConnectionTest({ session, disabled }: { session: SimulationSessi
       setQueuedId(reply.sessionId);
     } else {
       setError(formatCommandError(reply.code, reply.params));
+    }
+  };
+
+  const submitWeb = async (event: SubmitEvent) => {
+    event.preventDefault();
+    const reply = await simulation.web(selected, url);
+    if (reply.ok) {
+      setWebError(null);
+      setQueuedId(reply.sessionId);
+    } else {
+      setWebError(formatCommandError(reply.code, reply.params));
     }
   };
 
@@ -121,12 +134,36 @@ export function ConnectionTest({ session, disabled }: { session: SimulationSessi
           {waiting && session.mode === "paused" ? t.connectQueued : ""}
         </p>
       </form>
+      <form onSubmit={(event) => void submitWeb(event)} noValidate aria-label={t.webTitle} className="flex flex-col gap-2 border-t border-border pt-3">
+        <h3 className="text-sm font-semibold text-text">{t.webTitle}</h3>
+        <p className="text-xs text-text-muted">{t.webHint}</p>
+        <TextField
+          label={t.webUrl}
+          value={url}
+          autoComplete="off"
+          spellCheck={false}
+          disabled={disabled}
+          error={webError}
+          onChange={(event) => {
+            setUrl(event.target.value);
+          }}
+        />
+        <Button type="submit" variant="secondary" size="sm" disabled={disabled} className="self-start">
+          {t.webSend}
+        </Button>
+      </form>
       {recent.length > 0 && (
         <ul aria-label={t.connectionsLabel} className="flex flex-col gap-1">
           {recent.map((view) => {
             const sourceName = session.devices[view.deviceId]?.name ?? view.deviceId;
             const values = { source: sourceName, destination: view.destination, address: view.address ?? "", protocol: view.protocol.toUpperCase(), port: view.port };
-            const heading = view.resolution !== null && view.address !== null ? fill(t.connectionHeadingResolved, values) : fill(t.connectionHeading, values);
+            const request = view.request;
+            const scheme = request?.encrypted ? "https" : "http";
+            const heading = request
+              ? fill(t.webHeading, { source: sourceName, url: `${scheme}://${request.host}${view.port === (request.encrypted ? 443 : 80) ? "" : `:${String(view.port)}`}${request.path}` })
+              : view.resolution !== null && view.address !== null
+                ? fill(t.connectionHeadingResolved, values)
+                : fill(t.connectionHeading, values);
             const outcome = connectionOutcome(view);
             const pending = view.resolution === "pending" ? fill(t.connectionResolving, { name: view.destination }) : fill(t.connectionPending, { attempts: view.attempts });
             return (

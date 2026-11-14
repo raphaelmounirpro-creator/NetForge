@@ -1,6 +1,6 @@
 # Pare-feu NG-100 : zones, politiques et suivi de connexions
 
-Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3).
+Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4).
 
 Le NG-100 est un équipement générique : il ne reproduit l'interface ni le comportement d'aucun produit commercial. Ses six ports RJ45 (ge0 à ge5) sont des interfaces routées. On peut leur donner une adresse IPv4 et des routes statiques, comme à un routeur. Il ne fait pas de routage dynamique et n'a pas de sous-interface.
 
@@ -15,6 +15,8 @@ Références consultées le 2026-11-14 :
 - **RFC 1812**, *Requirements for IP Version 4 Routers*, §5.2.7.1 — https://www.rfc-editor.org/rfc/rfc1812. Code 13 « Communication Administratively Prohibited » : un routeur qui filtre administrativement un paquet *devrait* l'utiliser, et *peut* offrir l'option de ne rien envoyer.
 - **RFC 9293** (TCP) §3.5 : ouverture par un SYN, fermeture par des FIN ; RST.
 - **RFC 792** et **RFC 1122** §3.2.2 : erreurs ICMP et datagramme cité (8 premiers octets).
+- **RFC 2606**, *Reserved Top Level DNS Names*, §2 — https://www.rfc-editor.org/rfc/rfc2606 : « .example » est réservé aux exemples ; tous les sites de la table des catégories l'utilisent.
+- **EICAR**, fichier de test antivirus — https://www.eicar.org/download-anti-malware-testfile/ : noms publiés (eicar.com, eicar.com.txt, eicar.com.zip, eicar.com-2.zip) et tailles (68, 68, 184 et 308 octets). Seuls le nom et la taille sont simulés, jamais le contenu.
 - Ordre « NAT de destination avant le choix de la route, filtrage sur la destination traduite, NAT source après » : celui de netfilter (chaînes PREROUTING, FORWARD, POSTROUTING), repris comme modèle pédagogique ; la documentation de netfilter n'a pas été citée ligne à ligne.
 
 ## Ordre de traitement
@@ -69,6 +71,26 @@ Le trafic émis par le pare-feu lui-même n'est soumis à aucune politique : ré
   - Le routeur voisin peut ainsi lui remettre les paquets destinés à ces adresses.
 - **Sessions traduites** : l'état d'exécution montre, pour chaque session, le flux d'origine et le flux traduit. Les réponses sont détraduites dans les deux sens.
 
+## Profils de sécurité (simulés)
+
+Un profil est rattaché à une politique. Il s'applique aux flux qu'elle accepte, sur les **requêtes web simulées** d'un PC (`web <url>`, formulaire « Requête web »).
+
+Une requête web suit ces étapes : résolution du nom, connexion TCP, requête GET (hôte et chemin), réponse du serveur, puis fermeture. Le serveur de test répond 200 à tout chemin ; le fichier est le dernier segment du chemin. Aucun contenu n'est simulé, et HTTPS ne chiffre rien : la requête est seulement marquée chiffrée.
+
+| Contrôle | Ce que lit le pare-feu | Source des métadonnées |
+|---|---|---|
+| Catégorie web | Nom d'hôte de la requête, lisible même en HTTPS (comme l'indication de nom de serveur) | Table de sites fictifs « .example » : actu (Actualités), banque (Finance), jeu (Jeux), video (Divertissement), social (Réseaux sociaux), stockage (Non classé), danger (Sites malveillants) ; un sous-domaine hérite du domaine ; tout autre nom : Non classé |
+| Contrôle applicatif | Nom d'hôte | Même table : jeu (Jeux en ligne), video (Vidéo en ligne), social (Messagerie), stockage (Stockage en ligne), autres (Navigation web) |
+| IPS | Chemin de la requête, en clair ou avec inspection TLS | Signatures fictives : NF-1001 « ../ », NF-1002 « <script », NF-1003 « union select » (casse ignorée, chemin décodé) |
+| Antivirus | Nom du fichier de la réponse, en clair ou avec inspection TLS | Noms du fichier de test de l'EICAR |
+| Inspection TLS | Rend le chemin et le fichier d'une requête HTTPS lisibles | Pédagogique : aucun déchiffrement réel |
+
+**Blocage** :
+- le message n'est pas relayé et le serveur reçoit un RST ;
+- si le contenu est lisible, le client reçoit à la place du serveur une **page de blocage** (réponse 403 qui nomme le pare-feu, la cause et le détail) ;
+- sinon (HTTPS sans inspection), le client reçoit un RST ;
+- chaque blocage est journalisé (type d'événement et détail) et expliqué dans la trace.
+
 ## Horaires
 
 - **Horloge simulée** : chaque pare-feu a un jour et une heure au démarrage de la simulation (lundi 9 h 00 par défaut). Le temps simulé les fait avancer ; dimanche minuit passe au lundi.
@@ -117,6 +139,12 @@ Le trafic émis par le pare-feu lui-même n'est soumis à aucune politique : ré
   - plages limitées aux 256 premières adresses ;
   - pas de durée de vie propre aux traductions : elles suivent la session.
 - **Pas de routage dynamique sur le pare-feu.**
+- **Profils** :
+  - métadonnées fictives et figées (pas de base de catégories ni de signatures réelles) ;
+  - IPS limité au chemin de la requête ;
+  - antivirus limité au nom du fichier de test ;
+  - pas de page de blocage pour un flux chiffré non inspecté ;
+  - numéros de séquence non vérifiés par le client à la réception de la page de blocage.
 - **Accès d'administration** limité au ping : pas de HTTPS ni de SSH d'administration.
 - **Pas d'objet plage d'adresses** (réseaux et hôtes seulement).
 - **Compteurs** : ils comptent les décisions (premiers paquets), sans octets ni débit.
@@ -136,6 +164,26 @@ Le trafic émis par le pare-feu lui-même n'est soumis à aucune politique : ré
   - interface sans zone ;
   - règle masquée jamais appliquée ;
   - expirations.
+- `packages/engine/src/firewall-security.test.ts` (scénario `securityScenario`) :
+  - requête web livrée ;
+  - catégorie bloquée en HTTP (page) et en HTTPS (réinitialisation) ;
+  - application bloquée ;
+  - site inconnu autorisé ;
+  - IPS en clair, puis en HTTPS sans et avec inspection TLS ;
+  - antivirus en clair, puis en HTTPS sans et avec inspection.
+- `packages/project/src/security.test.ts` :
+  - table des sites ;
+  - signatures ;
+  - fichiers de test ;
+  - URL ;
+  - profils (refus, profil utilisé) ;
+  - console équivalente et rejouable ;
+  - migration v19 → v20.
+- `apps/web/e2e/security.spec.ts` :
+  - profil affiché ;
+  - site autorisé, catégorie bloquée ;
+  - journal ;
+  - antivirus à la console.
 - `packages/engine/src/firewall-nat.test.ts` (scénario `natScenario`) :
   - NAT source par l'interface (port conservé, réponse détraduite) et par plage (ARP mandataire) ;
   - absence de retour sans NAT ;

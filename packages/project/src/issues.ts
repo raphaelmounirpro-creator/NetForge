@@ -189,6 +189,8 @@ export const ISSUE_CODES = [
   "firewall.invalid-clock",
   "firewall.unknown-pool",
   "firewall.unknown-schedule",
+  "firewall.unknown-profile",
+  "firewall.invalid-profile",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];

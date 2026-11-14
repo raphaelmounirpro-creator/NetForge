@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { APP_PORT_MAX, APP_PORT_MIN, APP_PROTOCOLS, compareListening, MAX_LISTENING_PORTS } from "./apps.js";
 import { FIREWALL_ACTIONS, FIREWALL_LIMITS, FIREWALL_NAME_PATTERN, FIREWALL_ZONES, MINUTES_PER_DAY, WEEK_DAYS } from "./firewall.js";
+import { APPLICATIONS, WEB_CATEGORIES } from "./security.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS } from "./catalog.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
 import { DNS_MAX_RECORDS, normalizeDnsName } from "./dns.js";
@@ -27,7 +28,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 19;
+export const CURRENT_SCHEMA_VERSION = 20;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -153,6 +154,8 @@ const firewallSchema = z.strictObject({
         sourceNat: firewallName.nullable(),
         /** Horaire (v19) : la politique ne s'applique que pendant cette plage ; null : toujours. */
         schedule: firewallName.nullable(),
+        /** Profil de sécurité (v20) appliqué aux flux acceptés ; null : aucune inspection. */
+        profile: firewallName.nullable(),
       }),
     )
     .max(FIREWALL_LIMITS.policies),
@@ -181,6 +184,22 @@ const firewallSchema = z.strictObject({
     .max(FIREWALL_LIMITS.schedules),
   /** Horloge simulée (v19) : jour et heure du pare-feu au démarrage de la simulation. */
   clock: z.strictObject({ day: z.enum(WEEK_DAYS), minutes: z.int().min(0).max(MINUTES_PER_DAY - 1) }),
+  /**
+   * Profils de sécurité simulés (v20) : catégories web et applications bloquées,
+   * IPS à signatures fictives, antivirus (fichier de test), inspection TLS pédagogique.
+   */
+  profiles: z
+    .array(
+      z.strictObject({
+        name: firewallName,
+        categories: z.array(z.enum(WEB_CATEGORIES)).max(WEB_CATEGORIES.length),
+        applications: z.array(z.enum(APPLICATIONS)).max(APPLICATIONS.length),
+        ips: z.boolean(),
+        antivirus: z.boolean(),
+        tlsInspection: z.boolean(),
+      }),
+    )
+    .max(FIREWALL_LIMITS.profiles),
 });
 
 const deviceConfigSchema = z.strictObject({

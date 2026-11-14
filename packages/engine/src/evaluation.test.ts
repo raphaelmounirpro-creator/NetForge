@@ -277,7 +277,7 @@ describe("fonctions autorisées", () => {
     // L'ONT GPON raccordé à l'OLT XGS-PON ne fonctionne jamais.
     const mismatch = exerciseOn(initial, { version: 3, allowed: ["pon"], steps: [{ ...steps[0], criteria: [{ kind: "ont-operational" as const, ont: "ont3" }] }], hints: [] });
     expect(gradeSubmission(mismatch, ok(setPonAuthorization(initial, { deviceId: "olt1", portId: "pon1", serial: "NFGE00000003", present: true })), [], 0)).toMatchObject({ ok: true, score: 0 });
-    expect(EVALUATOR_VERSION).toBe(14);
+    expect(EVALUATOR_VERSION).toBe(15);
   });
 
   it("notent une correction de pare-feu : politique NTP placée avant le rejet, protégée par « firewall »", () => {
@@ -289,7 +289,7 @@ describe("fonctions autorisées", () => {
     const steps = [{ kind: "fix" as const, title: "Ouvrir NTP", instruction: "Autorisez NTP du LAN vers SRV, sans rien ouvrir depuis le WAN.", criteria, points: 10 }];
     const exercise = exerciseOn(initial, { version: 5, allowed: ["firewall"], steps, hints: [] });
     expect(gradeSubmission(exercise, initial, [], 0)).toMatchObject({ ok: true, score: 0 });
-    const policy = { id: 25, name: "", enabled: true, from: ["lan" as const], to: ["dmz" as const], sources: ["LAN_NET"], destinations: ["SRV"], services: ["NTP"], action: "accept" as const, log: false, sourceNat: null, schedule: null };
+    const policy = { id: 25, name: "", enabled: true, from: ["lan" as const], to: ["dmz" as const], sources: ["LAN_NET"], destinations: ["SRV"], services: ["NTP"], action: "accept" as const, log: false, sourceNat: null, schedule: null, profile: null };
     // Ajoutée en dernier, après le rejet 40 : jamais appliquée.
     const last = ok(setFirewallPolicy(initial, { deviceId: "fw1", policy }));
     expect(gradeSubmission(exercise, last, [], 0)).toMatchObject({ ok: true, score: 0 });

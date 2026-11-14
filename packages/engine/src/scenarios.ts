@@ -23,6 +23,9 @@ import {
   setFirewallVirtualIp,
   setFirewallSchedule,
   setFirewallClock,
+  setFirewallProfile,
+  type Application,
+  type WebCategory,
   type WeekDay,
   type FirewallPolicy,
   type FirewallZone,
@@ -176,6 +179,34 @@ export function natScenario(options: { sourceNat?: boolean; clock?: readonly [We
     .policy("fw1", 30, { from: ["wan"], to: ["dmz"], destinations: ["SRV"], services: ["HTTPS"], schedule: "BUREAU", log: true })
     .policy("fw1", 40, { from: ["dmz"], to: ["wan"], sources: ["SRV"], sourceNat: "PUBLIC" })
     .build();
+}
+
+/**
+ * Profils de sécurité simulés (v20) : PC1 (LAN, 192.168.1.10) navigue vers
+ * WEB (198.51.100.10 : TCP 80 et 443) à travers FW1 (NAT sur l'interface
+ * WAN) et R1, dont le service DNS publie les sites fictifs actu.example,
+ * www.jeu.example, video.example, stockage.example et danger.example (tous
+ * sur WEB). Politiques : 10 LAN → WAN, DNS ; 20 LAN → WAN, HTTP et HTTPS,
+ * profil STRICT (jeux et sites malveillants, vidéo, IPS, antivirus),
+ * journalisée. Option : inspection TLS du profil.
+ */
+export function securityScenario(options: { tlsInspection?: boolean } = {}): NfgDocument {
+  const sites = ["actu.example", "www.jeu.example", "video.example", "stockage.example", "danger.example"];
+  const builder = new ScenarioBuilder("security", "Pare-feu : profils de sécurité")
+    .device("pc1", "PC", 80, 180).device("fw1", "NG-100", 320, 180)
+    .device("r1", "R-200", 560, 180).device("web", "PC", 800, 180)
+    .link("pc1", "eth0", "fw1", "ge0").link("fw1", "ge2", "r1", "ge0").link("r1", "ge1", "web", "eth0")
+    .ip("pc1", "eth0", "192.168.1.10/24").gateway("pc1", "192.168.1.1").dnsServer("pc1", "198.51.100.1")
+    .ip("fw1", "ge0", "192.168.1.1/24").ip("fw1", "ge2", "203.0.113.2/29").route("fw1", "0.0.0.0/0", "203.0.113.1")
+    .ip("r1", "ge0", "203.0.113.1/29").ip("r1", "ge1", "198.51.100.1/24")
+    .ip("web", "eth0", "198.51.100.10/24").gateway("web", "198.51.100.1").listen("web", "tcp", 80).listen("web", "tcp", 443)
+    .zone("fw1", "ge0", "lan").zone("fw1", "ge2", "wan")
+    .fwAddress("fw1", "LAN_NET", "192.168.1.0/24")
+    .fwProfile("fw1", "STRICT", ["games", "malicious"], ["video"], { ips: true, antivirus: true, tlsInspection: options.tlsInspection === true })
+    .policy("fw1", 10, { from: ["lan"], to: ["wan"], sources: ["LAN_NET"], services: ["DNS"], sourceNat: "interface" })
+    .policy("fw1", 20, { from: ["lan"], to: ["wan"], sources: ["LAN_NET"], services: ["HTTP", "HTTPS"], sourceNat: "interface", profile: "STRICT", log: true });
+  for (const site of sites) builder.dnsRecord("r1", site, "198.51.100.10");
+  return builder.build();
 }
 
 /**
@@ -570,6 +601,13 @@ export class ScenarioBuilder {
     return this;
   }
 
+  /** Profil de sécurité : catégories et applications bloquées, puis options (IPS, antivirus, inspection TLS). */
+  fwProfile(deviceId: string, name: string, categories: readonly WebCategory[], applications: readonly Application[], options: { ips?: boolean; antivirus?: boolean; tlsInspection?: boolean } = {}): this {
+    const value = { categories: [...categories], applications: [...applications], ips: options.ips ?? false, antivirus: options.antivirus ?? false, tlsInspection: options.tlsInspection ?? false };
+    this.doc = ok(setFirewallProfile(this.doc, { deviceId, name, value }));
+    return this;
+  }
+
   fwClock(deviceId: string, day: WeekDay, minutes: number): this {
     this.doc = ok(setFirewallClock(this.doc, { deviceId, day, minutes }));
     return this;
@@ -577,7 +615,7 @@ export class ScenarioBuilder {
 
   /** Politique ajoutée en dernière position (valeurs par défaut : active, tout, accepter, sans journal). */
   policy(deviceId: string, id: number, rule: Partial<Omit<FirewallPolicy, "id">> & Pick<FirewallPolicy, "from" | "to">): this {
-    const policy: FirewallPolicy = { id, name: "", enabled: true, sources: ["all"], destinations: ["all"], services: ["ALL"], action: "accept", log: false, sourceNat: null, schedule: null, ...rule };
+    const policy: FirewallPolicy = { id, name: "", enabled: true, sources: ["all"], destinations: ["all"], services: ["ALL"], action: "accept", log: false, sourceNat: null, schedule: null, profile: null, ...rule };
     this.doc = ok(setFirewallPolicy(this.doc, { deviceId, policy }));
     return this;
   }

@@ -1,6 +1,12 @@
 import {
   addressInSet,
   carriesVlan,
+  ipsMatch,
+  isAntivirusTestFile,
+  siteOf,
+  type FirewallProfile,
+  parseWebUrl,
+  requestedFile,
   NAT_INTERFACE,
   scheduleActive,
   WEEK_DAYS,
@@ -78,6 +84,11 @@ import {
   type BgpPathAttributes,
   type BgpPrefix,
   type TcpSegment,
+  type BlockReason,
+  type HttpMessage,
+  httpBytes,
+  type HttpRequest,
+  type HttpResponse,
 } from "./pdu.js";
 import { compareLsa, compareLsaKeys, compareRouterIds, electDesignatedRouter, lsaHeader, lsaKey, sameLsaContent, shortestPaths, type SpfRoute } from "./ospf.js";
 import { Prng } from "./prng.js";
@@ -144,6 +155,7 @@ type EventValue =
   | { readonly type: "dns-retry"; readonly queryId: string; readonly attempt: number }
   | { readonly type: "app-retry"; readonly connectionId: string; readonly attempt: number }
   | { readonly type: "app-expiry"; readonly side: "client" | "server"; readonly key: string }
+  | { readonly type: "app-wait"; readonly connectionId: string }
   | { readonly type: "fw-expiry"; readonly deviceId: string; readonly key: string; readonly generation: number }
   | { readonly type: "rip-start"; readonly deviceId: string }
   | { readonly type: "rip-periodic"; readonly deviceId: string }
@@ -294,8 +306,13 @@ interface AppConnection {
   localPort: number;
   resolution: DnsLookupStatus | null;
   status: ConnectionStatus;
-  /** Côté TCP : ouverture en cours, fermeture en cours (FIN envoyé) ou rien. */
-  tcp: "none" | "syn-sent" | "fin-wait";
+  /** Côté TCP : ouverture en cours, connexion établie en attente de réponse (requête web), fermeture en cours (FIN envoyé) ou rien. */
+  tcp: "none" | "syn-sent" | "established" | "fin-wait";
+  /** Requête web (v20), sinon null ; réponse reçue. */
+  readonly request: { readonly host: string; readonly path: string; readonly encrypted: boolean } | null;
+  response: Omit<HttpResponse, "kind" | "type"> | null;
+  /** Prochain numéro de séquence à émettre (TCP). */
+  sendNext: number;
   attempts: number;
   sentAt: SimTime;
   retrySeq: number;
@@ -322,6 +339,7 @@ interface ServerConnection {
   state: "syn-received" | "established" | "last-ack";
   readonly iss: number;
   receiveNext: number;
+  sendNext: number;
   /** Abandon d'une connexion à moitié ouverte ou fermée (temporisation d'expiration). */
   expirySeq: number;
 }
@@ -345,6 +363,8 @@ interface FirewallSession {
   readonly fromZone: FirewallZone;
   readonly toZone: FirewallZone;
   readonly policyId: number;
+  /** Profil de sécurité de la politique qui a accepté le flux (null : aucune inspection). */
+  readonly profile: FirewallProfile | null;
   state: FirewallSessionState;
   /** Sens qui a envoyé le premier FIN (TCP). */
   firstFin: "original" | "reply" | null;
@@ -363,6 +383,8 @@ interface FirewallState {
   nextSession: number;
 }
 
+/** Taille annoncée de la page de blocage simulée (octets). */
+const BLOCK_PAGE_BYTES = 512;
 /** Journal du trafic conservé par pare-feu. */
 const FIREWALL_LOG_LIMIT = 100;
 /** Code ICMP « communication administrativement interdite » d'une destination inaccessible (RFC 1812 §5.2.7.1). */
@@ -949,7 +971,12 @@ export class Simulation {
       this.log.push({ time: this.clock, command: normalized });
       return { ok: true, sessionId: query.id };
     }
-    if (command.type === "connect") return this.enqueueConnect(device, command);
+    if (command.type === "connect") return this.enqueueConnect(device, command, null);
+    if (command.type === "web") {
+      const url = parseWebUrl(command.url);
+      if (!url) return reject("command.invalid-url", { url: command.url.trim() });
+      return this.enqueueConnect(device, { destination: url.host, protocol: "tcp", port: url.port }, { url: command.url.trim(), request: { host: url.host, path: url.path, encrypted: url.scheme === "https" } });
+    }
     const typed = command.destination.trim();
     // Une destination qui n'est pas une adresse IPv4 est un nom d'hôte, résolu par DNS avant le premier écho.
     const name = parseIpv4(typed) === null ? normalizeDnsName(typed) : null;
@@ -986,7 +1013,11 @@ export class Simulation {
   }
 
   /** Test de connexion : destination comme pour un ping (adresse ou nom), port de 1 à 65535. */
-  private enqueueConnect(device: RuntimeDevice, command: Extract<SimCommand, { type: "connect" }>): CommandOutcome {
+  private enqueueConnect(
+    device: RuntimeDevice,
+    command: { readonly destination: string; readonly protocol: "tcp" | "udp"; readonly port: number },
+    web: { readonly url: string; readonly request: { readonly host: string; readonly path: string; readonly encrypted: boolean } } | null,
+  ): CommandOutcome {
     const typed = command.destination.trim();
     const name = parseIpv4(typed) === null ? normalizeDnsName(typed) : null;
     const invalid = name === null ? this.invalidDestination(device, typed) : null;
@@ -1020,9 +1051,12 @@ export class Simulation {
       errorCode: null,
       failure: null,
       closed: false,
+      request: web?.request ?? null,
+      response: null,
+      sendNext: 0,
     });
     this.dirtyConnections.add(id);
-    const normalized: SimCommand = { type: "connect", deviceId: device.id, destination, protocol: command.protocol, port: command.port };
+    const normalized: SimCommand = web ? { type: "web", deviceId: device.id, url: web.url } : { type: "connect", deviceId: device.id, destination, protocol: command.protocol, port: command.port };
     this.schedule(this.clock, { type: "command", command: normalized, sessionId: id });
     this.log.push({ time: this.clock, command: normalized });
     return { ok: true, sessionId: id };
@@ -1266,6 +1300,9 @@ export class Simulation {
       case "app-expiry":
         this.onAppExpiry(value.side, value.key);
         return;
+      case "app-wait":
+        this.onAppWait(value.connectionId);
+        return;
       case "fw-expiry":
         this.onFirewallExpiry(value.deviceId, value.key, value.generation);
         return;
@@ -1425,11 +1462,12 @@ export class Simulation {
       this.startQuery(query);
       return;
     }
-    if (command.type === "connect") {
+    if (command.type === "connect" || command.type === "web") {
       const connection = sessionId ? this.connections.get(sessionId) : undefined;
       if (!connection) return;
       const device = this.device(connection.deviceId);
-      this.emit("command.connect", { destination: connection.destination, protocol: connection.protocol, port: connection.port }, { device, exchange: connection.id });
+      if (command.type === "web") this.emit("command.web", { url: command.url, host: connection.destination, port: connection.port, encrypted: connection.request?.encrypted ?? false }, { device, exchange: connection.id });
+      else this.emit("command.connect", { destination: connection.destination, protocol: connection.protocol, port: connection.port }, { device, exchange: connection.id });
       if (connection.address === null) {
         // Test par nom : la résolution précède la première émission.
         this.startQuery(this.newQuery(device, connection.destination, null, connection.id));
@@ -2200,6 +2238,8 @@ export class Simulation {
       const existing = state.sessions.get(key) ?? (replyOf === undefined ? undefined : state.sessions.get(replyOf));
       if (existing) {
         const direction = state.sessions.has(key) ? "original" : "reply";
+        // Profil de sécurité : inspection des requêtes et réponses web de la session (blocage éventuel).
+        if (existing.profile && payload.kind === "tcp" && payload.payload?.kind === "http" && this.inspectWeb(device, state, key, existing, direction, payload.payload, exchange, where)) return;
         const translated =
           direction === "original"
             ? rewritePacket(packet, existing.natSource, existing.natSourcePort, existing.natDestination, existing.natDestinationPort)
@@ -2278,12 +2318,12 @@ export class Simulation {
     this.dirtyDevices.add(device.id);
     if (!policy) {
       state.implicitHits += 1;
-      this.logTraffic(state, { policyId: 0, action: "deny", protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone });
+      this.logTraffic(state, { event: "traffic", detail: null, policyId: 0, action: "deny", protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone });
       this.emit("fw.deny", { ...flowParams, policyId: 0, reason: fromZone === null || toZone === null ? "no-zone" : "implicit", interface: fromZone === null ? port.portId : (route.port.parent ?? route.port.portId) }, where);
       return;
     }
     state.hits.set(policy.id, (state.hits.get(policy.id) ?? 0) + 1);
-    if (policy.log) this.logTraffic(state, { policyId: policy.id, action: policy.action, protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone });
+    if (policy.log) this.logTraffic(state, { event: "traffic", detail: null, policyId: policy.id, action: policy.action, protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone });
     if (policy.action !== "accept") {
       this.emit(policy.action === "deny" ? "fw.deny" : "fw.reject", { ...flowParams, policyId: policy.id, name: policy.name, reason: "policy" }, where);
       if (policy.action === "reject") this.sendIcmpError(device, packet, "destination-unreachable", ICMP_ADMIN_PROHIBITED, exchange);
@@ -2326,6 +2366,7 @@ export class Simulation {
       fromZone: fromZone ?? "lan",
       toZone: toZone ?? "lan",
       policyId: policy.id,
+      profile: policy.profile,
       state: flow.protocol === "tcp" ? "syn-sent" : flow.protocol === "udp" ? "unreplied" : "active",
       firstFin: null,
       packets: 1,
@@ -2340,6 +2381,48 @@ export class Simulation {
     this.emit("fw.accept", { ...flowParams, policyId: policy.id, name: policy.name, sessionId: session.id }, where);
     const translated = rewritePacket(packet, natSource, natSourcePort, natDestination, finalDestinationPort);
     this.forward(device, translated, exchange, { ...where, pdu: translated });
+  }
+
+  /**
+   * Profil de sécurité simulé sur un message web d'une session :
+   * - requête : catégorie et application d'après le nom d'hôte (lisible même
+   *   en HTTPS, comme l'indication de nom de serveur) ; IPS sur le chemin,
+   *   lisible seulement en clair ou avec l'inspection TLS ;
+   * - réponse : antivirus sur le nom du fichier, aux mêmes conditions.
+   * Blocage : RST vers le serveur ; vers le client, page de blocage 403 si le
+   * contenu est lisible, sinon RST. Vrai si le message est bloqué.
+   */
+  private inspectWeb(device: RuntimeDevice, state: FirewallState, key: string, session: FirewallSession, direction: "original" | "reply", message: HttpMessage, exchange: string | null, where: Where): boolean {
+    const profile = session.profile;
+    if (!profile) return false;
+    const readable = !message.encrypted || profile.tlsInspection;
+    let block: { readonly reason: BlockReason; readonly detail: string } | null = null;
+    if (message.type === "request" && direction === "original") {
+      const site = siteOf(message.host);
+      this.emit("fw.inspected", { host: message.host, category: site.category, application: site.application, path: readable ? message.path : null, encrypted: message.encrypted, decrypted: message.encrypted && profile.tlsInspection }, where);
+      const signature = profile.ips && readable ? ipsMatch(message.path) : null;
+      if (profile.categories.includes(site.category)) block = { reason: "category", detail: site.category };
+      else if (profile.applications.includes(site.application)) block = { reason: "application", detail: site.application };
+      else if (signature) block = { reason: "ips", detail: signature.id };
+    } else if (message.type === "response" && direction === "reply" && profile.antivirus && readable && isAntivirusTestFile(message.file)) {
+      block = { reason: "antivirus", detail: message.file ?? "" };
+    }
+    if (!block) return false;
+    this.logTraffic(state, { event: block.reason, detail: block.detail, policyId: session.policyId, action: "deny", protocol: "tcp", source: session.source, destination: session.natDestination, port: session.natDestinationPort, fromZone: session.fromZone, toZone: session.toZone });
+    this.dirtyDevices.add(device.id);
+    session.state = "close";
+    this.armFirewallExpiry(device, key, session);
+    const flags = (rst: boolean) => ({ syn: false, ack: true, rst, fin: false });
+    const forge = (source: string, sourcePort: number, destination: string, destinationPort: number, rst: boolean, payload: HttpResponse | null) => {
+      const segment: TcpSegment = { kind: "tcp", sourcePort, destinationPort, sequence: 0, acknowledgment: 0, flags: flags(rst), payload };
+      this.sendLocal(device, { source, destination, ttl: this.initialTtl(device), payload: segment }, { kind: "local" }, exchange);
+    };
+    const page: HttpResponse = { kind: "http", type: "response", status: 403, file: null, bytes: BLOCK_PAGE_BYTES, encrypted: message.encrypted, block: { device: device.name, reason: block.reason, detail: block.detail } };
+    this.emit("fw.blocked", { reason: block.reason, detail: block.detail, policyId: session.policyId, action: readable ? "page" : "reset", encrypted: message.encrypted }, where);
+    // Vers le serveur (côté traduit) : RST ; vers le client : page de blocage, ou RST si le contenu est illisible.
+    forge(session.natSource, session.natSourcePort, session.natDestination, session.natDestinationPort, true, null);
+    forge(session.destination, session.destinationPort, session.source, session.sourcePort, !readable, readable ? page : null);
+    return true;
   }
 
   /** États d'une session au fil des paquets (TCP simplifié d'après netfilter ; UDP répondu ; écho ICMP). */
@@ -3754,7 +3837,7 @@ export class Simulation {
       if (segment.acknowledgment === peer.sendNext) this.bgpConnected(device, state, peer);
       return;
     }
-    if (peer.tcp !== "established" || !segment.payload) return;
+    if (peer.tcp !== "established" || segment.payload?.kind !== "bgp") return;
     peer.receiveNext = (peer.receiveNext + bgpBytes(segment.payload)) >>> 0;
     this.onBgpMessage(device, state, peer, segment.payload, exchange);
   }
@@ -3817,7 +3900,10 @@ export class Simulation {
             payload: null,
           }
         : { kind: "udp", sourcePort: connection.localPort, destinationPort: connection.port, payload: { kind: "app", type: "request", dataLength: APP_DATA_LENGTH } };
-    if (connection.protocol === "tcp") connection.tcp = "syn-sent";
+    if (connection.protocol === "tcp") {
+      connection.tcp = "syn-sent";
+      connection.sendNext = (connection.iss + 1) >>> 0;
+    }
     this.emit(
       "app.sent",
       { protocol: connection.protocol, address, port: connection.port, localPort: connection.localPort, attempt: connection.attempts, sequence: connection.protocol === "tcp" ? connection.iss : null },
@@ -3900,13 +3986,15 @@ export class Simulation {
         state: "syn-received",
         iss: this.prng.nextInt(0x100000000),
         receiveNext: (segment.sequence + 1) >>> 0,
+        sendNext: 0,
         expirySeq: -1,
       };
+      connection.sendNext = (connection.iss + 1) >>> 0;
       this.serverConnections.set(key, connection);
       this.armAppExpiry("server", key, connection);
       this.dirtyDevices.add(device.id);
       this.emit("app.syn-received", { source: packet.source, port: segment.destinationPort, sequence: connection.iss }, { device, exchange, pdu: segment });
-      this.sendServerSegment(device, connection, connection.iss, { syn: true, ack: true, rst: false, fin: false }, exchange);
+      this.sendServerSegment(device, connection, connection.iss, { syn: true, ack: true, rst: false, fin: false }, null, exchange);
       return;
     }
     // Aucune connexion, ou segment autre qu'un SYN sur un port en écoute : RST (RFC 9293 §3.5.2).
@@ -3914,7 +4002,7 @@ export class Simulation {
     this.sendReset(device, packet, segment, exchange);
   }
 
-  private sendServerSegment(device: RuntimeDevice, connection: ServerConnection, sequence: number, flags: TcpSegment["flags"], exchange: string | null): void {
+  private sendServerSegment(device: RuntimeDevice, connection: ServerConnection, sequence: number, flags: TcpSegment["flags"], payload: HttpResponse | null, exchange: string | null): void {
     const segment: TcpSegment = {
       kind: "tcp",
       sourcePort: connection.localPort,
@@ -3922,12 +4010,12 @@ export class Simulation {
       sequence,
       acknowledgment: connection.receiveNext,
       flags,
-      payload: null,
+      payload,
     };
     this.sendLocal(device, { source: connection.localAddress, destination: connection.remoteAddress, ttl: this.initialTtl(device), payload: segment }, { kind: "local" }, exchange);
   }
 
-  /** Côté serveur : SYN répété, ACK de la poignée de main, FIN du client, dernier ACK. */
+  /** Côté serveur : SYN répété, ACK de la poignée de main, requête web (réponse), FIN du client, dernier ACK. */
   private onServerTcp(device: RuntimeDevice, connection: ServerConnection, key: string, packet: Ipv4Packet, segment: TcpSegment, exchange: string | null): void {
     if (segment.flags.rst) {
       this.cancel(connection.expirySeq);
@@ -3937,14 +4025,25 @@ export class Simulation {
     }
     if (connection.state === "syn-received" && segment.flags.syn && !segment.flags.ack) {
       // SYN retransmis (SYN,ACK perdu) : même réponse.
-      this.sendServerSegment(device, connection, connection.iss, { syn: true, ack: true, rst: false, fin: false }, exchange);
+      this.sendServerSegment(device, connection, connection.iss, { syn: true, ack: true, rst: false, fin: false }, null, exchange);
       return;
     }
-    if (connection.state === "syn-received" && segment.flags.ack && segment.acknowledgment === ((connection.iss + 1) >>> 0)) {
+    if (connection.state === "syn-received" && segment.flags.ack && segment.acknowledgment === connection.sendNext) {
       connection.state = "established";
       this.cancel(connection.expirySeq);
       this.dirtyDevices.add(device.id);
       this.emit("app.accepted", { source: packet.source, port: connection.localPort }, { device, exchange, pdu: segment });
+    }
+    const payload = segment.payload;
+    if (connection.state === "established" && payload?.kind === "http" && payload.type === "request") {
+      // Contenu simulé : tout chemin existe ; le fichier est le dernier segment du chemin (tailles du fichier de test : eicar.org).
+      connection.receiveNext = (segment.sequence + httpBytes(payload)) >>> 0;
+      const file = requestedFile(payload.path);
+      const response: HttpResponse = { kind: "http", type: "response", status: 200, file, bytes: simulatedFileBytes(file), encrypted: payload.encrypted, block: null };
+      this.emit("web.request-received", { source: packet.source, host: payload.host, path: payload.path, file, encrypted: payload.encrypted }, { device, exchange, pdu: payload });
+      this.sendServerSegment(device, connection, connection.sendNext, { syn: false, ack: true, rst: false, fin: false }, response, exchange);
+      connection.sendNext = (connection.sendNext + httpBytes(response)) >>> 0;
+      return;
     }
     if (connection.state === "established" && segment.flags.fin) {
       connection.receiveNext = (segment.sequence + 1) >>> 0;
@@ -3952,17 +4051,18 @@ export class Simulation {
       this.armAppExpiry("server", key, connection);
       this.dirtyDevices.add(device.id);
       this.emit("app.closing", { source: packet.source, port: connection.localPort }, { device, exchange, pdu: segment });
-      this.sendServerSegment(device, connection, (connection.iss + 1) >>> 0, { syn: false, ack: true, rst: false, fin: true }, exchange);
+      this.sendServerSegment(device, connection, connection.sendNext, { syn: false, ack: true, rst: false, fin: true }, null, exchange);
+      connection.sendNext = (connection.sendNext + 1) >>> 0;
       return;
     }
-    if (connection.state === "last-ack" && segment.flags.ack && segment.acknowledgment === ((connection.iss + 2) >>> 0)) {
+    if (connection.state === "last-ack" && segment.flags.ack && segment.acknowledgment === connection.sendNext) {
       this.cancel(connection.expirySeq);
       this.serverConnections.delete(key);
       this.dirtyDevices.add(device.id);
     }
   }
 
-  private sendClientSegment(device: RuntimeDevice, connection: AppConnection, sequence: number, flags: TcpSegment["flags"], exchange: string | null): void {
+  private sendClientSegment(device: RuntimeDevice, connection: AppConnection, sequence: number, flags: TcpSegment["flags"], payload: HttpRequest | null, exchange: string | null): void {
     const segment: TcpSegment = {
       kind: "tcp",
       sourcePort: connection.localPort,
@@ -3970,12 +4070,16 @@ export class Simulation {
       sequence,
       acknowledgment: connection.receiveNext,
       flags,
-      payload: null,
+      payload,
     };
     this.sendLocal(device, { source: null, destination: connection.address ?? connection.destination, ttl: this.initialTtl(device), payload: segment }, { kind: "app", connectionId: connection.id }, exchange);
   }
 
-  /** Côté client : SYN,ACK (connexion établie puis fermeture active), RST (refus), FIN,ACK du serveur (fermeture achevée). */
+  /**
+   * Côté client : SYN,ACK (connexion établie ; requête web envoyée, sinon
+   * fermeture active immédiate), réponse web, RST (refus à l'ouverture,
+   * réinitialisation ensuite), FIN,ACK du serveur (fermeture achevée).
+   */
   private onClientTcp(device: RuntimeDevice, connection: AppConnection, packet: Ipv4Packet, segment: TcpSegment, exchange: string | null): void {
     const where = { device, exchange, pdu: segment };
     const address = connection.address ?? connection.destination;
@@ -3984,6 +4088,10 @@ export class Simulation {
         connection.from = packet.source;
         this.finishConnection(connection, "refused");
         this.emit("app.refused", { protocol: "tcp", address, port: connection.port, by: "rst" }, where);
+      } else if (connection.tcp === "established") {
+        connection.from = packet.source;
+        this.finishConnection(connection, "reset");
+        this.emit("app.reset", { address, port: connection.port }, where);
       } else if (connection.tcp === "fin-wait") {
         connection.tcp = "none";
         this.dirtyDevices.add(device.id);
@@ -3991,22 +4099,40 @@ export class Simulation {
       return;
     }
     if (connection.tcp === "syn-sent" && segment.flags.syn && segment.flags.ack) {
-      if (segment.acknowledgment !== ((connection.iss + 1) >>> 0)) return;
+      if (segment.acknowledgment !== connection.sendNext) return;
       connection.receiveNext = (segment.sequence + 1) >>> 0;
       connection.rtt = this.clock - connection.sentAt;
       connection.from = packet.source;
+      this.cancel(connection.retrySeq);
+      this.sendClientSegment(device, connection, connection.sendNext, { syn: false, ack: true, rst: false, fin: false }, null, exchange);
+      if (connection.request) {
+        // Requête web : connexion établie, requête envoyée, réponse attendue (délai : celui d'un test complet).
+        const request: HttpRequest = { kind: "http", type: "request", method: "GET", host: connection.request.host, path: connection.request.path, encrypted: connection.request.encrypted };
+        connection.tcp = "established";
+        this.dirtyDevices.add(device.id);
+        this.emit("web.request-sent", { host: request.host, path: request.encrypted ? null : request.path, encrypted: request.encrypted, address, port: connection.port }, where);
+        this.sendClientSegment(device, connection, connection.sendNext, { syn: false, ack: true, rst: false, fin: false }, request, exchange);
+        connection.sendNext = (connection.sendNext + httpBytes(request)) >>> 0;
+        connection.retrySeq = this.schedule(this.clock + this.parameters.appRetryTimeout * (2 ** this.parameters.appMaxAttempts - 1), { type: "app-wait", connectionId: connection.id });
+        return;
+      }
       this.finishConnection(connection, "connected");
       this.emit("app.connected", { protocol: "tcp", address, port: connection.port, localPort: connection.localPort, rtt: connection.rtt }, where);
-      // ACK de la poignée de main, puis fermeture active immédiate : le test ne transmet aucune donnée.
-      this.sendClientSegment(device, connection, (connection.iss + 1) >>> 0, { syn: false, ack: true, rst: false, fin: false }, exchange);
-      connection.tcp = "fin-wait";
-      this.armAppExpiry("client", connection.id, connection);
-      this.sendClientSegment(device, connection, (connection.iss + 1) >>> 0, { syn: false, ack: true, rst: false, fin: true }, exchange);
+      this.closeClient(device, connection, exchange);
       return;
     }
-    if (connection.tcp === "fin-wait" && segment.flags.fin && segment.flags.ack && segment.acknowledgment === ((connection.iss + 2) >>> 0)) {
+    if (connection.tcp === "established" && segment.payload?.kind === "http" && segment.payload.type === "response") {
+      const response = segment.payload;
+      connection.receiveNext = (segment.sequence + httpBytes(response)) >>> 0;
+      connection.response = { status: response.status, file: response.file, bytes: response.bytes, encrypted: response.encrypted, block: response.block };
+      this.finishConnection(connection, response.block ? "blocked" : "connected");
+      this.emit("web.response-received", { status: response.status, file: response.file, bytes: response.bytes, blockedBy: response.block?.device ?? null, reason: response.block?.reason ?? null, detail: response.block?.detail ?? null }, where);
+      this.closeClient(device, connection, exchange);
+      return;
+    }
+    if (connection.tcp === "fin-wait" && segment.flags.fin && segment.flags.ack && segment.acknowledgment === connection.sendNext) {
       connection.receiveNext = (segment.sequence + 1) >>> 0;
-      this.sendClientSegment(device, connection, (connection.iss + 2) >>> 0, { syn: false, ack: true, rst: false, fin: false }, exchange);
+      this.sendClientSegment(device, connection, connection.sendNext, { syn: false, ack: true, rst: false, fin: false }, null, exchange);
       this.cancel(connection.expirySeq);
       connection.tcp = "none";
       connection.closed = true;
@@ -4014,6 +4140,22 @@ export class Simulation {
       this.dirtyDevices.add(device.id);
       this.emit("app.closed", { address, port: connection.port }, where);
     }
+  }
+
+  /** Fermeture active : FIN,ACK, puis attente du FIN,ACK du serveur (abandon après 7 s). */
+  private closeClient(device: RuntimeDevice, connection: AppConnection, exchange: string | null): void {
+    connection.tcp = "fin-wait";
+    this.armAppExpiry("client", connection.id, connection);
+    this.sendClientSegment(device, connection, connection.sendNext, { syn: false, ack: true, rst: false, fin: true }, null, exchange);
+    connection.sendNext = (connection.sendNext + 1) >>> 0;
+  }
+
+  /** Requête web sans réponse dans le délai : test abandonné, connexion laissée à l'expiration. */
+  private onAppWait(connectionId: string): void {
+    const connection = this.connections.get(connectionId);
+    if (connection?.status !== "pending" || connection.tcp !== "established") return;
+    this.finishConnection(connection, "timeout");
+    this.emit("app.timeout", { protocol: "tcp", address: connection.address ?? connection.destination, port: connection.port, attempts: connection.attempts }, { device: this.device(connection.deviceId), exchange: connection.id });
   }
 
   /**
@@ -4091,7 +4233,7 @@ export class Simulation {
     const open: SocketView[] = [];
     for (const connection of this.connections.values()) {
       if (connection.deviceId !== device.id || connection.protocol !== "tcp" || connection.tcp === "none") continue;
-      open.push({ protocol: "tcp", localPort: connection.localPort, remoteAddress: connection.address, remotePort: connection.port, state: connection.tcp });
+      open.push({ protocol: "tcp", localPort: connection.localPort, remoteAddress: connection.address, remotePort: connection.port, state: connection.tcp === "syn-sent" ? "syn-sent" : connection.tcp === "established" ? "established" : "fin-wait" });
     }
     for (const connection of this.serverConnections.values()) {
       if (connection.deviceId !== device.id) continue;
@@ -5754,7 +5896,15 @@ function connectionView(connection: AppConnection): ConnectionView {
     errorCode: connection.errorCode,
     failure: connection.failure,
     closed: connection.closed,
+    request: connection.request,
+    response: connection.response,
   };
+}
+
+/** Taille annoncée d'un fichier simulé : celle publiée pour le fichier de test de l'EICAR, sinon une valeur déterministe. */
+function simulatedFileBytes(file: string): number {
+  const eicar: Readonly<Record<string, number>> = { "eicar.com": 68, "eicar.com.txt": 68, "eicar.com.zip": 184, "eicar.com-2.zip": 308 };
+  return eicar[file.toLowerCase()] ?? 1024 + 64 * file.length;
 }
 
 /** Adresse d'hôte unicast : ni 0.0.0.0, ni diffusion limitée, ni groupe (224.0.0.0/4). */

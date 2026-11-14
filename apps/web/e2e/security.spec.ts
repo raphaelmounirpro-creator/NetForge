@@ -1,0 +1,57 @@
+import { expect, test, type Page } from "@playwright/test";
+import { propertiesPanel, selectDevice } from "./helpers";
+
+/*
+ * Profils de sécurité simulés (phase 10, tranche 4) : PC1 navigue vers des
+ * sites fictifs « .example » à travers FW1 (profil STRICT : jeux et sites
+ * malveillants, vidéo, IPS, antivirus ; sans inspection TLS).
+ */
+const fixture = new URL("./fixtures/security.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
+const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
+const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });
+const dock = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });
+
+async function finish(page: Page): Promise<void> {
+  await bar(page).getByRole("button", { name: "Terminer les échanges", exact: true }).click();
+  await expect(bar(page)).toContainText("Tous les échanges en cours sont calculés");
+}
+
+async function request(page: Page, url: string): Promise<void> {
+  const form = actions(page).getByRole("form", { name: "Requête web" });
+  await form.getByLabel("Adresse (http:// ou https://)", { exact: true }).fill(url);
+  await form.getByRole("button", { name: "Envoyer la requête", exact: true }).click();
+  await finish(page);
+}
+
+test("profils de sécurité : site autorisé, catégorie bloquée, fichier de test arrêté ; profil au formulaire, journal et console", async ({ page }) => {
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  await selectDevice(page, "FW1");
+  const panel = propertiesPanel(page);
+  await panel.getByRole("tab", { name: "Pare-feu", exact: true }).click();
+  await expect(panel.getByRole("list", { name: "Profils de sécurité" })).toContainText("STRICT · Jeux, Sites malveillants · Vidéo en ligne · IPS (signatures fictives) · Antivirus (fichier de test)");
+  await expect(panel.getByRole("list", { name: "Politiques (dans l'ordre d'évaluation)" })).toContainText("profil STRICT");
+
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await expect(actions(page).getByRole("button", { name: "Envoyer la requête", exact: true })).toBeEnabled();
+  const results = actions(page).getByRole("list", { name: "Résultats des tests de connexion" });
+  await request(page, "http://actu.example/");
+  await expect(results).toContainText("PC1 → http://actu.example/");
+  await expect(results).toContainText("✓ Réponse 200 de 198.51.100.10 : index.html");
+  await request(page, "http://www.jeu.example/");
+  await expect(results).toContainText("✕ Bloquée par FW1 (catégorie : Jeux) : page de blocage reçue.");
+  await page.screenshot({ path: "test-results/security-1440.png" });
+
+  await runtime(page).getByLabel("Équipement inspecté").selectOption({ label: "FW1" });
+  await expect(runtime(page).getByRole("region", { name: "Journal du trafic", exact: true })).toContainText("catégorie web : Jeux");
+
+  // Console du poste : le fichier de test de l'EICAR est arrêté dans la réponse.
+  await page.getByRole("tablist", { name: "Résultats de la simulation" }).getByRole("tab", { name: "Console", exact: true }).click();
+  await dock(page).getByLabel("Équipement", { exact: true }).selectOption({ label: "PC1" });
+  await dock(page).getByRole("textbox").fill("web http://stockage.example/eicar.com");
+  await dock(page).getByRole("textbox").press("Enter");
+  await finish(page);
+  await expect(dock(page).getByRole("log")).toContainText("Bloquée par FW1 (antivirus : eicar.com) : page de blocage reçue.");
+});

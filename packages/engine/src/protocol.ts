@@ -34,6 +34,7 @@ export const simCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("clear-table"), deviceId: identifier, table: z.enum(["arp", "mac"]) }),
   z.strictObject({ type: z.literal("dhcp"), deviceId: identifier, action: z.enum(["renew", "release"]) }),
   z.strictObject({ type: z.literal("nslookup"), deviceId: identifier, name: z.string().max(256) }),
+  z.strictObject({ type: z.literal("web"), deviceId: identifier, url: z.string().max(300) }),
   z.strictObject({ type: z.literal("connect"), deviceId: identifier, destination: z.string().max(256), protocol: z.enum(["tcp", "udp"]), port: z.int().min(1).max(65535) }),
 ]);
 

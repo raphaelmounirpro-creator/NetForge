@@ -1,4 +1,5 @@
 import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
+import type { Application, WebCategory } from "./security.js";
 import { DEFAULT_FIREWALL_CLOCK, FIREWALL_LIMITS, formatClockTime, isFirewallZone, isWeekDay, parseClockTime, parsePortRange } from "./firewall.js";
 import { getModel, type DeviceKind } from "./catalog.js";
 import {
@@ -24,6 +25,7 @@ import {
   setFirewallVirtualIp,
   setFirewallSchedule,
   setFirewallClock,
+  setFirewallProfile,
   deleteFirewallPolicy,
   moveFirewallPolicy,
   setInterfaceDhcp,
@@ -108,6 +110,8 @@ export type CliRequest =
   | { readonly kind: "nslookup"; readonly name: string }
   /** Test de connexion TCP ou UDP d'un PC vers une adresse ou un nom, et un port (demande d'exécution). */
   | { readonly kind: "connect"; readonly destination: string; readonly port: number; readonly protocol: AppProtocol }
+  /** Requête web simulée d'un PC (demande d'exécution) : URL http:// ou https://. */
+  | { readonly kind: "web"; readonly url: string }
   /** Ports en écoute et connexions de test d'un PC. */
   | { readonly kind: "netstat" }
   /** Pare-feu : politiques et compteurs, sessions, journal (état d'exécution) ; objets (projet). */
@@ -291,15 +295,17 @@ function policyCommand(device: Device, mode: CliMode, args: readonly string[]): 
   let name = "";
   let sourceNat: string | null = null;
   let schedule: string | null = null;
+  let profile: string | null = null;
   for (let index = 0; index < words.length; index += 1) {
     const word = (words[index] ?? "").toLowerCase();
     if (word === "log") log = true;
     else if (word === "disabled") enabled = false;
-    else if (word === "nat" || word === "schedule") {
+    else if (word === "nat" || word === "schedule" || word === "profile") {
       const value = words[index + 1];
       if (value === undefined) return fail(mode, "cli.missing-argument", { argument: word });
       if (word === "nat") sourceNat = value;
-      else schedule = value;
+      else if (word === "schedule") schedule = value;
+      else profile = value;
       index += 1;
     }
     else if (word === "name") {
@@ -335,6 +341,7 @@ function policyCommand(device: Device, mode: CliMode, args: readonly string[]): 
     log,
     sourceNat,
     schedule,
+    profile,
   } as const;
   return ok(mode, { edit: (doc) => setFirewallPolicy(doc, { deviceId: device.id, policy }) });
 }
@@ -526,6 +533,16 @@ const COMMANDS: readonly CommandSpec[] = [
       if (protocol !== undefined && protocol.toLowerCase() !== "udp" && protocol.toLowerCase() !== "tcp") return fail(mode, "cli.unexpected-argument", { word: protocol });
       return ok(mode, { request: { kind: "connect", destination, port, protocol: protocol?.toLowerCase() === "udp" ? "udp" : "tcp" } });
     },
+  },
+  {
+    id: "web",
+    words: ["web"],
+    syntax: "<http|https>://<hôte>[:<port>]/<chemin>",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: ["url"],
+    maxArgs: 1,
+    run: ({ mode, args }) => ok(mode, { request: { kind: "web", url: args[0] ?? "" } }),
   },
   {
     id: "netstat",
@@ -1505,6 +1522,39 @@ const COMMANDS: readonly CommandSpec[] = [
     },
   },
   {
+    id: "security-profile",
+    words: ["security-profile"],
+    syntax: "<nom> [block-categories <c>,…] [block-apps <a>,…] [ips] [antivirus] [tls-inspection] | <nom> delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["nom"],
+    maxArgs: 9,
+    run: ({ device, mode, args }) => {
+      const [name = "", ...rest] = args;
+      if (rest.length === 1 && rest[0]?.toLowerCase() === "delete") return ok(mode, { edit: (doc) => setFirewallProfile(doc, { deviceId: device.id, name, value: null }) });
+      let categories: string[] = [];
+      let applications: string[] = [];
+      let ips = false;
+      let antivirus = false;
+      let tlsInspection = false;
+      for (let index = 0; index < rest.length; index += 1) {
+        const word = (rest[index] ?? "").toLowerCase();
+        if (word === "ips") ips = true;
+        else if (word === "antivirus") antivirus = true;
+        else if (word === "tls-inspection") tlsInspection = true;
+        else if (word === "block-categories" || word === "block-apps") {
+          const list = rest[index + 1];
+          if (list === undefined) return fail(mode, "cli.missing-argument", { argument: word });
+          if (word === "block-categories") categories = splitList(list.toLowerCase());
+          else applications = splitList(list.toLowerCase());
+          index += 1;
+        } else return fail(mode, "cli.unexpected-argument", { word: rest[index] ?? "" });
+      }
+      const value = { categories: categories as WebCategory[], applications: applications as Application[], ips, antivirus, tlsInspection };
+      return ok(mode, { edit: (doc) => setFirewallProfile(doc, { deviceId: device.id, name, value }) });
+    },
+  },
+  {
     id: "clock",
     words: ["clock"],
     syntax: "<jour> <hh:mm>",
@@ -1832,6 +1882,20 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
       lines.push([`vip ${item.name} ${item.interface} ${item.external} ${item.mapped}`, item.protocol === null ? "" : `${item.protocol} ${String(item.externalPort)} ${String(item.mappedPort)}`].join(" ").trim());
     }
     for (const item of firewall.schedules) lines.push(`schedule ${item.name} ${item.days.join(",")} ${formatClockTime(item.start)}-${formatClockTime(item.end)}`);
+    for (const item of firewall.profiles) {
+      lines.push(
+        [
+          `security-profile ${item.name}`,
+          item.categories.length > 0 ? `block-categories ${item.categories.join(",")}` : "",
+          item.applications.length > 0 ? `block-apps ${item.applications.join(",")}` : "",
+          item.ips ? "ips" : "",
+          item.antivirus ? "antivirus" : "",
+          item.tlsInspection ? "tls-inspection" : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    }
     if (firewall.clock.day !== DEFAULT_FIREWALL_CLOCK.day || firewall.clock.minutes !== DEFAULT_FIREWALL_CLOCK.minutes) lines.push(`clock ${firewall.clock.day} ${formatClockTime(firewall.clock.minutes)}`);
     for (const policy of firewall.policies) {
       lines.push(
@@ -1839,6 +1903,7 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
           `policy ${String(policy.id)} from ${policy.from.join(",")} to ${policy.to.join(",")} src ${policy.sources.join(",")} dst ${policy.destinations.join(",")} service ${policy.services.join(",")} action ${policy.action}`,
           policy.sourceNat === null ? "" : `nat ${policy.sourceNat}`,
           policy.schedule === null ? "" : `schedule ${policy.schedule}`,
+          policy.profile === null ? "" : `profile ${policy.profile}`,
           policy.log ? "log" : "",
           policy.enabled ? "" : "disabled",
           policy.name === "" ? "" : `name ${policy.name}`,

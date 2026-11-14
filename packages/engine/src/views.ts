@@ -1,6 +1,6 @@
 import type { DeviceKind, FirewallAction, FirewallZone, WeekDay } from "@netforge/project";
 import type { MacAddress } from "./mac.js";
-import type { IcmpError } from "./pdu.js";
+import type { BlockReason, HttpResponse, IcmpError } from "./pdu.js";
 import type { InactiveReason, RouteKind } from "./routing.js";
 import type { Diagnostic } from "./trace.js";
 import type { SimTime } from "./time.js";
@@ -166,9 +166,11 @@ export interface DnsLookupView {
  * poignée de main TCP achevée ou réponse UDP reçue ; « refused » RST ou port
  * UDP inaccessible ; « unreachable » autre erreur ICMP ; « timeout » aucune
  * réponse après les retransmissions ; « failed » émission impossible
- * (adresse, route, ARP) ; « unresolved » nom non résolu.
+ * (adresse, route, ARP) ; « unresolved » nom non résolu. Requête web (v20) :
+ * « connected » réponse reçue, « blocked » page de blocage d'un pare-feu,
+ * « reset » connexion réinitialisée après son ouverture.
  */
-export type ConnectionStatus = "pending" | "connected" | "refused" | "unreachable" | "timeout" | "failed" | "unresolved";
+export type ConnectionStatus = "pending" | "connected" | "refused" | "unreachable" | "timeout" | "failed" | "unresolved" | "blocked" | "reset";
 
 export interface ConnectionView {
   readonly id: string;
@@ -196,6 +198,10 @@ export interface ConnectionView {
   readonly failure: PingFailure | null;
   /** TCP : fermeture (FIN, FIN,ACK, ACK) achevée après la connexion. */
   readonly closed: boolean;
+  /** Requête web (v20) : hôte, chemin, HTTPS ; null pour un simple test de connexion. */
+  readonly request: { readonly host: string; readonly path: string; readonly encrypted: boolean } | null;
+  /** Réponse reçue (statut, fichier, taille, blocage) ; null tant qu'aucune réponse n'est arrivée. */
+  readonly response: Omit<HttpResponse, "kind" | "type"> | null;
 }
 
 /** État d'une socket d'un PC (netstat) : écoute, ouverture, connexion établie ou fermeture. */
@@ -239,6 +245,9 @@ export interface FirewallSessionView {
 
 export interface FirewallLogView {
   readonly time: SimTime;
+  /** Trafic (décision de politique) ou blocage par un profil de sécurité, avec son détail (catégorie, application, signature, fichier). */
+  readonly event: "traffic" | BlockReason;
+  readonly detail: string | null;
   /** 0 : refus implicite (aucune politique ne correspond). */
   readonly policyId: number;
   readonly action: FirewallAction;

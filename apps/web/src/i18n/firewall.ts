@@ -1,5 +1,5 @@
 import type { FirewallLogView, FirewallSessionView, FirewallView } from "@netforge/engine";
-import { formatClockTime, type FirewallConfig, type FirewallSchedule, type FirewallVirtualIp } from "@netforge/project";
+import { formatClockTime, type FirewallConfig, type FirewallProfile, type FirewallSchedule, type FirewallVirtualIp } from "@netforge/project";
 import { fill, messages } from "./index";
 import { formatSimTime } from "./simulation";
 
@@ -43,6 +43,19 @@ export function firewallLogText(entry: FirewallLogView): string {
     port: entry.port === null ? "" : fill(r.port, { port: entry.port }),
     fromZone: entry.fromZone ? t.zones[entry.fromZone] : t.zoneNone,
     toZone: entry.toZone ? t.zones[entry.toZone] : t.zoneNone,
+    event:
+      entry.event === "traffic" || entry.detail === null
+        ? ""
+        : fill(r.logEvent, { event: t.events[entry.event], detail: entry.detail in t.categories ? t.categories[entry.detail as keyof typeof t.categories] : entry.detail in t.applications ? t.applications[entry.detail as keyof typeof t.applications] : entry.detail }),
+  });
+}
+
+export function profileText(item: FirewallProfile): string {
+  const options = [item.ips ? t.profileIps : "", item.antivirus ? t.profileAntivirus : "", item.tlsInspection ? t.profileTls : ""].filter(Boolean);
+  return fill(t.profileText, {
+    categories: item.categories.length === 0 ? t.profileNoBlock : item.categories.map((category) => t.categories[category]).join(", "),
+    applications: item.applications.length === 0 ? t.profileNoBlock : item.applications.map((application) => t.applications[application]).join(", "),
+    options: options.length === 0 ? "" : ` · ${options.join(" · ")}`,
   });
 }
 
@@ -86,6 +99,7 @@ export function firewallObjectLines(firewall: FirewallConfig): string[] {
     ...firewall.pools.map((item) => `${item.name}  ${item.start}-${item.end}`),
     ...firewall.virtualIps.map((item) => `${item.name}  ${vipText(item)}`),
     ...firewall.schedules.map((item) => `${item.name}  ${scheduleText(item)}`),
+    ...firewall.profiles.map((item) => `${item.name}  ${profileText(item)}`),
   ];
   return lines.length > 0 ? lines : [t.noObjects];
 }

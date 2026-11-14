@@ -39,6 +39,12 @@ export type SimCommand =
       readonly name: string;
     }
   | {
+      /** Requête web simulée d'un PC (v20) : « http:// » ou « https:// », hôte (nom ou adresse), port facultatif, chemin. */
+      readonly type: "web";
+      readonly deviceId: string;
+      readonly url: string;
+    }
+  | {
       /** Test de connexion TCP ou UDP d'un PC (v17) vers une adresse IPv4 ou un nom, et un port. */
       readonly type: "connect";
       readonly deviceId: string;
@@ -59,6 +65,7 @@ export const COMMAND_ERROR_CODES = [
   "command.too-many-pings",
   "command.too-many-lookups",
   "command.invalid-port",
+  "command.invalid-url",
   "command.too-many-connections",
   "command.interrupted",
 ] as const;

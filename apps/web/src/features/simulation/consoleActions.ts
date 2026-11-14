@@ -153,6 +153,16 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
     case "show-firewall-log":
       runtime(() => (view?.firewall ? (view.firewall.log.length === 0 ? [messages.firewall.runtime.logNone] : view.firewall.log.map(firewallLogText)) : []));
       return;
+    case "web": {
+      const reply = await simulation.web(deviceId, request.url);
+      if (!reply.ok) {
+        consoles.append(key, "error", [formatCommandError(reply.code, reply.params)]);
+        return;
+      }
+      consoles.append(key, "output", [fill(t.webStart, { url: request.url })]);
+      watchSession(key, reply.sessionId);
+      return;
+    }
     case "connect": {
       const reply = await simulation.connect(deviceId, request.destination, request.port, request.protocol);
       if (!reply.ok) {

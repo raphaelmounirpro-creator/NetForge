@@ -1,10 +1,12 @@
 import { compareListening, isAppPort, isAppProtocol, MAX_LISTENING_PORTS } from "./apps.js";
+import { APPLICATIONS, WEB_CATEGORIES } from "./security.js";
 import {
   emptyFirewall,
   FIREWALL_LIMITS,
   MINUTES_PER_DAY,
   NAT_INTERFACE,
   isWeekDay,
+  type FirewallProfile,
   type FirewallSchedule,
   type FirewallVirtualIp,
   isFirewallName,
@@ -876,6 +878,7 @@ export function setFirewallPolicy(doc: NfgDocument, params: { deviceId: string; 
   if (unknownService !== undefined) return fail(error("firewall.unknown-object", { name: unknownService }));
   if (policy.sourceNat !== null && policy.sourceNat !== NAT_INTERFACE && !firewall.pools.some((item) => item.name === policy.sourceNat)) return fail(error("firewall.unknown-pool", { name: policy.sourceNat }));
   if (policy.schedule !== null && !firewall.schedules.some((item) => item.name === policy.schedule)) return fail(error("firewall.unknown-schedule", { name: policy.schedule }));
+  if (policy.profile !== null && !firewall.profiles.some((item) => item.name === policy.profile)) return fail(error("firewall.unknown-profile", { name: policy.profile }));
   const exists = firewall.policies.some((item) => item.id === policy.id);
   if (!exists && firewall.policies.length >= FIREWALL_LIMITS.policies) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.policies }));
   const policies = exists ? firewall.policies.map((item) => (item.id === policy.id ? policy : item)) : [...firewall.policies, policy];
@@ -989,6 +992,36 @@ export function setFirewallSchedule(doc: NfgDocument, params: { deviceId: string
   if (!exists && firewall.schedules.length >= FIREWALL_LIMITS.schedules) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.schedules }));
   const ordered = (["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const).filter((day) => days.includes(day));
   return withFirewall(doc, context, { ...firewall, schedules: upsertNamed(firewall.schedules, { name: params.name, days: ordered, start, end }) });
+}
+
+/** Profil de sécurité (v20) : ajouté, remplacé ou retiré (refusé s'il est utilisé par une politique). */
+export function setFirewallProfile(doc: NfgDocument, params: { deviceId: string; name: string; value: Omit<FirewallProfile, "name"> | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { firewall } = context;
+  const exists = firewall.profiles.some((item) => item.name === params.name);
+  if (params.value === null) {
+    if (!exists) return fail(error("firewall.object-not-found", { name: params.name }));
+    const user = firewall.policies.find((item) => item.profile === params.name);
+    if (user) return fail(error("firewall.object-in-use", { name: params.name, by: String(user.id) }));
+    return withFirewall(doc, context, { ...firewall, profiles: firewall.profiles.filter((item) => item.name !== params.name) });
+  }
+  const problem = namedCheck(params.name, exists ? [] : firewall.profiles.map((item) => item.name));
+  if (problem) return fail(problem);
+  const value = params.value;
+  const badCategory = value.categories.find((item) => !(WEB_CATEGORIES as readonly string[]).includes(item));
+  const badApplication = value.applications.find((item) => !(APPLICATIONS as readonly string[]).includes(item));
+  if (badCategory !== undefined || badApplication !== undefined) return fail(error("firewall.invalid-profile", { name: params.name, value: badCategory ?? badApplication ?? "" }));
+  if (!exists && firewall.profiles.length >= FIREWALL_LIMITS.profiles) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.profiles }));
+  const profile: FirewallProfile = {
+    name: params.name,
+    categories: WEB_CATEGORIES.filter((item) => value.categories.includes(item)),
+    applications: APPLICATIONS.filter((item) => value.applications.includes(item)),
+    ips: value.ips,
+    antivirus: value.antivirus,
+    tlsInspection: value.tlsInspection,
+  };
+  return withFirewall(doc, context, { ...firewall, profiles: upsertNamed(firewall.profiles, profile) });
 }
 
 /** Horloge simulée (v19) : jour et heure du pare-feu au démarrage de la simulation. */

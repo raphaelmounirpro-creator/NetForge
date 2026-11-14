@@ -25,6 +25,7 @@ export interface SimulationController {
   dhcp: (deviceId: string, action: "renew" | "release") => Promise<Reply>;
   nslookup: (deviceId: string, name: string) => Promise<Reply>;
   connect: (deviceId: string, destination: string, port: number, protocol: "tcp" | "udp") => Promise<Reply>;
+  web: (deviceId: string, url: string) => Promise<Reply>;
   /** Arrête la simulation (projet fermé). */
   stop: () => void;
   /** Changement de projet actif : la simulation d'un autre projet est mise en pause. */
@@ -87,6 +88,7 @@ export function createSimulationController(createWorker: () => WorkerPort): Simu
     dhcp: (deviceId, action) => whenLoaded(() => client.request({ type: "command", command: { type: "dhcp", deviceId, action } })),
     nslookup: (deviceId, name) => whenLoaded(() => client.request({ type: "command", command: { type: "nslookup", deviceId, name } })),
     connect: (deviceId, destination, port, protocol) => whenLoaded(() => client.request({ type: "command", command: { type: "connect", deviceId, destination, port, protocol } })),
+    web: (deviceId, url) => whenLoaded(() => client.request({ type: "command", command: { type: "web", deviceId, url } })),
     stop: () => {
       client.terminate();
       store().clear();

@@ -4,6 +4,7 @@ import {
   DEFAULT_PARAMETERS,
   firewallScenario,
   natScenario,
+  securityScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -716,7 +717,7 @@ describe("formats", () => {
 
   it("explique chaque refus de commande", () => {
     for (const code of COMMAND_ERROR_CODES) {
-      expect(formatCommandError(code, { max: 20, deviceName: "SW1", destination: "x", name: "x", reason: "format", table: "arp" })).not.toMatch(/\{\w+\}/);
+      expect(formatCommandError(code, { max: 20, deviceName: "SW1", destination: "x", name: "x", reason: "format", table: "arp", url: "x" })).not.toMatch(/\{\w+\}/);
     }
     expect(formatCommandError("command.invalid-destination", { destination: "224.0.0.1", reason: "multicast" })).toBe(
       "« 224.0.0.1 » n'est pas une destination valide : plage multicast 224.0.0.0/4.",
@@ -744,7 +745,8 @@ describe("applications de test : textes", () => {
         }
       }
     }
-    for (const code of TRACE_CODES.filter((item) => item.startsWith("app.") || item === "command.connect")) expect(seen, code).toContain(code);
+    // « app.reset » survient sur une requête web bloquée : couvert par les textes des profils de sécurité.
+    for (const code of TRACE_CODES.filter((item) => (item.startsWith("app.") && item !== "app.reset") || item === "command.connect")) expect(seen, code).toContain(code);
   });
 
   it("formule les phrases attendues et classe les tests dans « TCP et applications »", () => {
@@ -798,7 +800,7 @@ describe("applications de test : textes", () => {
 describe("pare-feu : textes", () => {
   const connect = (deviceId: string, destination: string, port: number, protocol: "tcp" | "udp" = "tcp"): SimCommand => ({ type: "connect", deviceId, destination, port, protocol });
   const base = firewallScenario();
-  const deny = ok(setFirewallPolicy(base, { deviceId: "fw1", policy: { id: 40, name: "", enabled: true, from: ["lan"], to: ["dmz"], sources: ["all"], destinations: ["all"], services: ["ALL"], action: "deny", log: true, sourceNat: null, schedule: null } })).document;
+  const deny = ok(setFirewallPolicy(base, { deviceId: "fw1", policy: { id: 40, name: "", enabled: true, from: ["lan"], to: ["dmz"], sources: ["all"], destinations: ["all"], services: ["ALL"], action: "deny", log: true, sourceNat: null, schedule: null, profile: null } })).document;
   const closedDns = ok(setListeningPort(base, { deviceId: "ext", protocol: "udp", port: 53, listening: false })).document;
   const runs = [
     run(base, [connect("pc1", "10.0.0.10", 80), connect("pc1", "10.0.0.10", 22), connect("ext", "10.0.0.10", 443), { type: "ping", deviceId: "ext", destination: "203.0.113.2", count: 1 }]),
@@ -823,7 +825,9 @@ describe("pare-feu : textes", () => {
         }
       }
     }
-    for (const code of TRACE_CODES.filter((item) => item.startsWith("fw.") && item !== "fw.deny")) expect(seen, code).toContain(code);
+    // Inspection et blocage par un profil : couverts par les textes des profils de sécurité.
+    const profileCodes = new Set(["fw.deny", "fw.inspected", "fw.blocked"]);
+    for (const code of TRACE_CODES.filter((item) => item.startsWith("fw.") && !profileCodes.has(item))) expect(seen, code).toContain(code);
     for (const variant of ["fw.deny/policy", "fw.deny/implicit", "fw.deny/no-zone"]) expect(seen, variant).toContain(variant);
   });
 
@@ -840,5 +844,47 @@ describe("pare-feu : textes", () => {
     expect(text("fw.reject")).toBe("FW1 rejette le flux TCP 192.168.1.10 → 10.0.0.10, port 22 (LAN → DMZ) par la politique 40 et prévient la source (ICMP « communication interdite »).");
     expect(text("fw.deny")).toBe("FW1 refuse le flux TCP 198.51.100.10 → 10.0.0.10, port 443 (WAN → DMZ) : aucune politique ne correspond (refus implicite).");
     expect(traceCategory("fw.accept")).toBe("firewall");
+  });
+});
+
+describe("profils de sécurité : textes", () => {
+  const web = (url: string): SimCommand => ({ type: "web", deviceId: "pc1", url });
+  const runs = [
+    run(securityScenario(), [web("http://actu.example/index.html"), web("http://www.jeu.example/"), web("https://www.jeu.example/"), web("http://stockage.example/eicar.com"), web("https://actu.example/../x")]),
+    run(securityScenario({ tlsInspection: true }), [web("https://actu.example/../x")]),
+  ];
+
+  it("explique chaque décision web et chaque blocage aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const { trace, snapshot } of runs) {
+      const names = buildNameIndex(snapshot.devices);
+      for (const entry of trace) {
+        const relevant = entry.code.startsWith("web.") || entry.code === "command.web" || entry.code === "app.reset" || entry.code === "fw.inspected" || entry.code === "fw.blocked";
+        if (!relevant) continue;
+        seen.add(entry.code === "fw.blocked" ? `fw.blocked/${String(entry.params["action"])}` : entry.code);
+        for (const level of ["beginner", "technical"] as const) {
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+        }
+      }
+    }
+    for (const code of ["command.web", "web.request-sent", "web.request-received", "web.response-received", "app.reset", "fw.inspected", "fw.blocked/page", "fw.blocked/reset"]) expect(seen, code).toContain(code);
+  });
+
+  it("formule le blocage, la page reçue et l'issue de la requête", () => {
+    const { trace, snapshot } = runs[0] ?? { trace: [], snapshot: undefined };
+    if (!snapshot) throw new Error("scénario attendu");
+    const names = buildNameIndex(snapshot.devices);
+    const blocked = trace.find((entry) => entry.code === "web.response-received" && entry.params["reason"] === "category");
+    expect(blocked && formatTrace(blocked, names)).toBe("PC1 reçoit une page de blocage de FW1 (catégorie : Jeux).");
+    const inspected = trace.find((entry) => entry.code === "fw.inspected" && entry.params["host"] === "actu.example" && entry.params["encrypted"] === true);
+    expect(inspected && formatTrace(inspected, names)).toBe("FW1 inspecte la requête vers actu.example : Actualités, Navigation web, chemin illisible (chiffré).");
+    const outcomes = snapshot.connections.map((view) => connectionOutcome(view)?.text);
+    expect(outcomes).toEqual([
+      "Réponse 200 de 198.51.100.10 : index.html (1664 octets annoncés).",
+      "Bloquée par FW1 (catégorie : Jeux) : page de blocage reçue.",
+      "Connexion réinitialisée par 198.51.100.10 après son ouverture (RST).",
+      "Bloquée par FW1 (antivirus : eicar.com) : page de blocage reçue.",
+      "Réponse 200 de 198.51.100.10 : x (1088 octets annoncés).",
+    ]);
   });
 });

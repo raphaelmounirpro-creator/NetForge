@@ -417,3 +417,14 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - Une politique hors horaire est ignorée, et l'explication le dit.
   - Une politique sous horaire ne masque pas les suivantes.
 - **Versions** : format v19 (migration : aucun NAT, aucune adresse virtuelle, aucun horaire, horloge lundi 9 h 00), moteur 0.17.0, correcteur v14. Le format d'exercice est inchangé (v5).
+
+## D-069 — Profils de sécurité simulés et requêtes web, format v20 (phase 10)
+
+- **Requête web simulée** plutôt qu'un protocole applicatif réel. Une requête GET porte l'hôte et le chemin, une réponse porte le statut, le fichier et sa taille annoncée. C'est le minimum pour que catégories, IPS et antivirus aient quelque chose à lire. Le client et le serveur de test suivent désormais leurs numéros de séquence ; les tests des tranches précédentes passent sans modification.
+- **Métadonnées fictives et documentées** (spécification §16 E : « catégories applicatives d'après des métadonnées simulées documentées ») :
+  - sites du domaine réservé « .example » (RFC 2606) ;
+  - signatures IPS au format « NF-1xxx », sans lien avec une base réelle ;
+  - noms et tailles du fichier de test de l'EICAR, vérifiés sur eicar.org.
+- **Visibilité du HTTPS** : le nom d'hôte reste lisible, comme l'indication de nom de serveur en clair, ce qui permet de filtrer par catégorie et par application. Le chemin et le fichier ne sont lisibles qu'avec l'« inspection TLS », pédagogique. Aucune cryptographie n'est revendiquée (règle de docs/protocols/README.md).
+- **Blocage visible** : page 403 qui nomme le pare-feu et la cause quand le flux est lisible, sinon RST. Le poste distingue ainsi un refus explicite d'une connexion coupée.
+- **Versions** : format v20 (migration : aucun profil), moteur 0.18.0, correcteur v15. Le format d'exercice est inchangé (v5) : pas de critère « requête web » dans cette tranche, les critères de connexion restent disponibles.

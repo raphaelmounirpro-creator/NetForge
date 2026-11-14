@@ -402,7 +402,43 @@ export interface TcpSegment {
   readonly sequence: number;
   readonly acknowledgment: number;
   readonly flags: { readonly syn: boolean; readonly ack: boolean; readonly rst: boolean; readonly fin: boolean };
-  readonly payload: BgpMessage | null;
+  readonly payload: BgpMessage | HttpMessage | null;
+}
+
+/** Cause d'un blocage par un profil de sécurité du pare-feu (v20). */
+export type BlockReason = "category" | "application" | "ips" | "antivirus";
+
+/**
+ * Requête web simulée (v20) : méthode, hôte et chemin ; « encrypted » pour
+ * HTTPS. Aucun octet de TLS n'est modélisé : un équipement qui n'inspecte pas
+ * TLS ne lit que le nom d'hôte (indication de nom de serveur).
+ */
+export interface HttpRequest {
+  readonly kind: "http";
+  readonly type: "request";
+  readonly method: "GET";
+  readonly host: string;
+  readonly path: string;
+  readonly encrypted: boolean;
+}
+
+/** Réponse simulée : statut, fichier et taille annoncés ; page de blocage d'un pare-feu (403) avec sa cause. */
+export interface HttpResponse {
+  readonly kind: "http";
+  readonly type: "response";
+  readonly status: 200 | 403;
+  readonly file: string | null;
+  readonly bytes: number;
+  readonly encrypted: boolean;
+  readonly block: { readonly device: string; readonly reason: BlockReason; readonly detail: string } | null;
+}
+
+export type HttpMessage = HttpRequest | HttpResponse;
+
+/** Taille d'un message HTTP minimal (ligne de requête et en-tête Host, ou ligne de statut et Content-Length, puis contenu annoncé). */
+export function httpBytes(message: HttpMessage): number {
+  if (message.type === "request") return `GET ${message.path} HTTP/1.1\r\nHost: ${message.host}\r\n\r\n`.length;
+  return `HTTP/1.1 ${String(message.status)} \r\nContent-Length: ${String(message.bytes)}\r\n\r\n`.length + message.bytes;
 }
 
 /** BGP écoute sur le port TCP 179 (RFC 4271 §3). */
@@ -435,7 +471,8 @@ export function bgpBytes(message: BgpMessage): number {
 }
 
 export function tcpBytes(segment: TcpSegment): number {
-  return TCP_HEADER_BYTES + (segment.payload ? bgpBytes(segment.payload) : 0);
+  const payload = segment.payload;
+  return TCP_HEADER_BYTES + (payload === null ? 0 : payload.kind === "http" ? httpBytes(payload) : bgpBytes(payload));
 }
 
 export type Ipv4Payload = IcmpMessage | UdpDatagram | OspfPacket | VrrpAdvertisement | TcpSegment;
@@ -462,7 +499,7 @@ export interface EthernetFrame {
   readonly payload: ArpPacket | Ipv4Packet;
 }
 
-export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage;
+export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage;
 
 export const ZERO_MAC: MacAddress = "00:00:00:00:00:00";
 

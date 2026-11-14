@@ -250,6 +250,10 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
     case "app.connected":
     case "app.refused":
       return params["protocol"] === "udp" ? `${entry.code}.udp` : entry.code;
+    case "fw.blocked":
+      return params["action"] === "reset" ? "fw.blocked.reset" : entry.code;
+    case "web.response-received":
+      return typeof params["blockedBy"] === "string" ? "web.response-received.blocked" : entry.code;
     case "fw.deny":
       return params["reason"] === "implicit" ? "fw.deny.implicit" : params["reason"] === "no-zone" ? "fw.deny.no-zone" : params["reason"] === "nat-exhausted" ? "fw.deny.nat-exhausted" : entry.code;
     case "bgp.update-sent":
@@ -310,7 +314,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code === "ping.failed" || entry.code === "app.failed") values["failure"] = failureText(params["reason"]);
   if (entry.code === "dns.send-failed" || entry.code === "ping.unresolved" || entry.code === "app.unresolved") values["reasonText"] = dnsStatusText(params["reason"]);
   if (typeof params["protocol"] === "string") values["protocolText"] = params["protocol"].toUpperCase();
-  if (entry.code.startsWith("fw.")) Object.assign(values, firewallValues(params));
+  if (entry.code.startsWith("fw.") || entry.code.startsWith("web.")) Object.assign(values, firewallValues(params));
   if (entry.code === "app.sent") values["retryText"] = typeof params["attempt"] === "number" && params["attempt"] > 1 ? fill(t.connectRetry, { attempt: params["attempt"] }) : "";
   if (entry.code === "dns.ignored" && typeof params["reason"] === "string" && params["reason"] in t.dnsIgnored) {
     values["reasonText"] = t.dnsIgnored[params["reason"] as keyof typeof t.dnsIgnored];
@@ -353,7 +357,6 @@ function firewallValues(params: TraceParams): Record<string, string> {
     toZoneText: zone(params["toZone"]),
     directionText: label(f.runtime.directions, params["direction"]),
     stateText: label(f.runtime.states, params["state"]),
-    reasonText: label(f.runtime.noSession, params["reason"]),
     portText: typeof params["port"] === "number" ? fill(f.runtime.port, { port: params["port"] }) : "",
     mappedPortText: typeof params["mappedPort"] === "number" ? fill(f.runtime.port, { port: params["mappedPort"] }) : "",
     sourcePortText: typeof params["sourcePort"] === "number" ? fill(f.runtime.port, { port: params["sourcePort"] }) : "",
@@ -361,6 +364,17 @@ function firewallValues(params: TraceParams): Record<string, string> {
     natText: params["pool"] === "interface" ? f.runtime.natInterface : fill(f.runtime.natPool, { name: typeof params["pool"] === "string" ? params["pool"] : "" }),
     scheduleText: typeof params["outOfSchedule"] === "number" ? fill(f.runtime.outOfSchedule, { id: params["outOfSchedule"] }) : "",
     translatedText: params["translated"] === true ? f.runtime.translated : "",
+    categoryText: label(f.categories, params["category"]),
+    applicationText: label(f.applications, params["application"]),
+    reasonText: typeof params["reason"] === "string" && params["reason"] in f.blockReasons ? label(f.blockReasons, params["reason"]) : label(f.runtime.noSession, params["reason"]),
+    detailText: typeof params["detail"] === "string" ? (label(f.categories, params["detail"]) !== params["detail"] ? label(f.categories, params["detail"]) : label(f.applications, params["detail"])) : "",
+    schemeText: params["encrypted"] === true ? "HTTPS" : "HTTP",
+    pathText:
+      typeof params["path"] === "string"
+        ? fill(params["decrypted"] === true ? f.runtime.pathDecrypted : f.runtime.path, { path: params["path"] })
+        : params["encrypted"] === true
+          ? f.runtime.pathHidden
+          : "",
   };
 }
 
@@ -424,7 +438,7 @@ export function formatExchange(exchange: string): string {
 }
 
 export interface PduLayer {
-  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app";
+  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http";
   readonly title: string;
   readonly osi: string;
   readonly fields: ReadonlyArray<readonly [label: string, value: string]>;
@@ -517,6 +531,17 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
         fields.push([f.bgpError, t.bgpErrors[pdu.error]]);
       }
       return [layer("bgp", fields)];
+    }
+    case "http": {
+      const firewall = messages.firewall;
+      const fields: Array<readonly [string, string]> =
+        pdu.type === "request"
+          ? [[f.type, pdu.encrypted ? fill(v.httpRequestEncrypted, { host: pdu.host }) : fill(v.httpRequest, { path: pdu.path, host: pdu.host })]]
+          : [
+              [f.type, fill(v.httpResponse, { status: pdu.status, file: pdu.file ?? "—", bytes: pdu.bytes })],
+              ...(pdu.block ? [[f.data, fill(v.httpBlock, { device: pdu.block.device, reason: firewall.blockReasons[pdu.block.reason], detail: pdu.block.detail })] as const] : []),
+            ];
+      return [layer("http", [...fields, [f.protocol, pdu.encrypted ? v.httpEncrypted : v.httpClear]])];
     }
     case "app":
       return [layer("app", [[f.type, pdu.type === "request" ? v.appRequest : v.appResponse], [f.data, fill(v.data, { bytes: pdu.dataLength })]])];
@@ -737,6 +762,7 @@ export function connectionOutcome(view: ConnectionView): { text: string; failed:
     case "pending":
       return null;
     case "connected":
+      if (view.response) return { text: fill(t.connectionWebDelivered, { status: view.response.status, address, file: view.response.file ?? "—", bytes: view.response.bytes }), failed: false };
       return { text: fill(tcp ? t.connectionConnectedTcp : t.connectionConnectedUdp, { address, port: view.port, rtt: formatDuration(view.rtt ?? 0), localPort: view.localPort }), failed: false };
     case "refused":
       return { text: fill(tcp ? t.connectionRefusedTcp : t.connectionRefusedUdp, { address, port: view.port }), failed: true };
@@ -748,6 +774,14 @@ export function connectionOutcome(view: ConnectionView): { text: string; failed:
       return { text: fill(t.connectionFailed, { failure: failureText(view.failure) }), failed: true };
     case "unresolved":
       return { text: fill(t.connectionUnresolved, { name: view.destination, reason: dnsStatusText(view.resolution) }), failed: true };
+    case "blocked": {
+      const block = view.response?.block;
+      const firewall = messages.firewall;
+      const detail = block ? (block.detail in firewall.categories ? firewall.categories[block.detail as keyof typeof firewall.categories] : block.detail in firewall.applications ? firewall.applications[block.detail as keyof typeof firewall.applications] : block.detail) : "";
+      return { text: fill(t.connectionWebBlocked, { device: block?.device ?? "", reason: block ? firewall.blockReasons[block.reason] : "", detail }), failed: true };
+    }
+    case "reset":
+      return { text: fill(t.connectionReset, { from: view.from ?? "" }), failed: true };
   }
 }
 

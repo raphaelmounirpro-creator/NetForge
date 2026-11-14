@@ -56,7 +56,7 @@ Références consultées le 2026-11-14 :
 
 ## Simplifications et limites
 
-- Aucun contenu applicatif : le test prouve l'ouverture d'une connexion, pas le fonctionnement d'un service (HTTP, SSH…). La requête applicative simulée arrive avec les profils de sécurité du pare-feu (tranche 4).
+- Le test de connexion prouve l'ouverture d'une connexion, pas le fonctionnement d'un service. Depuis la tranche 4, une **requête web simulée** (`web <url>`) ajoute une requête GET (hôte, chemin) et une réponse (statut, fichier, taille annoncée), sans contenu réel ; HTTPS ne chiffre rien ([pare-feu.md](pare-feu.md), profils de sécurité).
 - Fenêtre, options, somme de contrôle, segmentation et contrôle de congestion ne sont pas modélisés. Il n'y a pas d'attente TIME-WAIT ni de retransmission du FIN.
 - Le serveur ne retransmet pas son SYN,ACK : il répond à chaque SYN reçu.
 - Toute erreur ICMP pendant l'ouverture TCP arrête le test. RFC 1122 §4.2.3.9 ne l'impose que pour les erreurs « dures » ; un système réel peut continuer à réessayer jusqu'à son propre délai.

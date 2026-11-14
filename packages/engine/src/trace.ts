@@ -193,6 +193,13 @@ export const TRACE_CODES = [
   "fw.dnat",
   "fw.snat",
   "fw.proxy-arp",
+  "fw.inspected",
+  "fw.blocked",
+  "command.web",
+  "web.request-sent",
+  "web.request-received",
+  "web.response-received",
+  "app.reset",
   // Limites
   "sim.interrupted",
 ] as const;

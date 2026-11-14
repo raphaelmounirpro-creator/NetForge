@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 10 — NG Firewall
 
-**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états) et 3 (NAT, publication et horaires) terminées et vérifiées le 2026-11-14.
+**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires) et 4 (profils de sécurité simulés) terminées et vérifiées le 2026-11-14.
 
 ### Périmètre retenu
 
@@ -49,9 +49,32 @@ La ligne « phase 10 » de la feuille de route (FW-01 à FW-04 ; spécification 
 | Pare-feu | Trafic de retour accepté par la session sans politique inverse ; segment hors session refusé ; expiration selon les durées documentées | atteint : `engine/firewall.test.ts` (états TCP jusqu'à TIME_WAIT, UDP répondu, écho ICMP, erreur ICMP liée, ACK hors session refusé, expirations aux durées de netfilter vérifiées), `firewall.spec.ts` (session en TIME_WAIT visible) |
 | Pare-feu | Règle masquée signalée avec la règle qui la masque ; console et formulaires équivalents | atteint : `project/firewall.test.ts` (règles masquées calculées à la main, console et formulaires identiques, configuration rejouable), `firewall.spec.ts` (avertissement affiché, politique créée au formulaire et à la console) |
 | NAT | Source traduite et retour détraduit ; serveur de la DMZ publié joignable depuis le WAN par l'adresse publique ; ordre NAT destination → routage → politique → NAT source testé ; politique hors horaire non appliquée | atteint : `engine/firewall-nat.test.ts` (NAT par l'interface et par plage avec ARP mandataire, absence de retour sans NAT, erreur ICMP détraduite, échos traduits, redirection de port avec politique sur la destination traduite, adresse entière publiée, horaires : samedi, fin de plage, tour de la semaine), `project/firewall-nat.test.ts` (console et formulaires équivalents, migration v18 → v19), `nat.spec.ts` (sortie traduite, publication, sessions traduites, horloge réglée et refus expliqué) |
-| Profils | Catégorie, application, signature et fichier de test bloqués, chacun expliqué par des métadonnées documentées ; aucune cryptographie revendiquée | à faire |
+| Profils | Catégorie, application, signature et fichier de test bloqués, chacun expliqué par des métadonnées documentées ; aucune cryptographie revendiquée | atteint : `engine/firewall-security.test.ts` (chaque blocage en HTTP, comportement HTTPS sans et avec inspection TLS), `project/security.test.ts` (métadonnées, profils, console, migration), `i18n/simulation.test.ts` (textes sur traces réelles), `security.spec.ts` ; table et sources dans [protocols/pare-feu.md](protocols/pare-feu.md) |
 | VPN, SD-WAN | Trafic entre sites par le tunnel ; tunnel coupé observable ; sonde dégradée → bascule SD-WAN observable | à faire |
 | HA | Bascule actif/passif observable, sessions conservées ; pare-feux logiques isolés | à faire |
+
+### Vérifications de la tranche profils de sécurité (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche NAT commitée (`d9ec9c2`).
+- Sources consultées le 2026-11-14 : RFC 2606 §2 (texte téléchargé) ; page du fichier de test de l'EICAR (noms et tailles).
+- Client et serveur de test réécrits (numéros de séquence suivis, requête et réponse) : les 274 tests du moteur antérieurs passent, après une seule mise à jour d'attente (entrée de journal enrichie du type d'événement).
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **703 tests** : format 247, moteur 283, interface 118, contrats 2, API 53 sur PostgreSQL réel ;
+  - bundle principal 1 527 kB (437 kB gzip), Worker 359 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **52 parcours** réussis au premier passage, dont `security.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (« correcteur version 15 »).
+- Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : formulaire « Requête web » et résultats (réponse, page de blocage), journal du pare-feu avec la cause du blocage.
+- Défauts trouvés et corrigés en route :
+  - une fonction de remplacement de mon script avait retiré deux méthodes voisines (expiration des connexions de test), retrouvées dans le diff et restaurées ;
+  - propriété en double dans les textes des traces ;
+  - antislashs mangés par le shell dans un script de modification, contourné par l'outil d'édition.
+- Format **v20**, moteur **0.18.0**, correcteur **v15** (exercices inchangés, v5).
+- Limites connues : voir [protocols/pare-feu.md](protocols/pare-feu.md) et D-069.
+  - Métadonnées fictives figées.
+  - IPS limité au chemin, antivirus limité au nom du fichier de test.
+  - Pas de critère d'exercice « requête web ».
 
 ### Vérifications de la tranche NAT et horaires (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 
