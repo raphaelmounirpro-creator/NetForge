@@ -2,7 +2,7 @@
 // scénarios versionnés du moteur. Usage : pnpm build:packages, puis
 // node apps/web/e2e/fixtures/generate.mjs (un test unitaire vérifie la synchronisation).
 import { writeFileSync } from "node:fs";
-import { appsScenario, bgpScenario, dhcpScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario } from "@netforge/engine";
+import { appsScenario, bgpScenario, dhcpScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario } from "@netforge/engine";
 import { serializeNfg } from "@netforge/project";
 
 const fixtures = {
@@ -27,6 +27,7 @@ const fixtures = {
   "nat.nfg.json": natScenario(),
   "security.nfg.json": securityScenario(),
   "sdwan.nfg.json": sdwanScenario(),
+  "vpn.nfg.json": vpnScenario(),
 };
 
 for (const [name, doc] of Object.entries(fixtures)) {

@@ -120,6 +120,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
       return "app";
     case "fw":
     case "sdwan":
+    case "vpn":
       return "firewall";
     case "ip":
       return "ip";
@@ -216,6 +217,39 @@ const DURATION_PARAMS = new Set(["rtt", "waited", "minRtt", "maxRtt", "avgRtt"])
 
 export type ExplanationLevel = "beginner" | "technical";
 
+/** SPI en hexadécimal, comme dans les outils d'administration. */
+export function spiText(spi: number): string {
+  return `0x${spi.toString(16).padStart(8, "0")}`;
+}
+
+type IkeType = keyof typeof t.ikeTexts;
+type IkeReason = keyof typeof t.ikeReasons;
+
+/** Valeurs dérivées des traces VPN : type de message, cause d'un refus, SPI, rôle, état. */
+function vpnValues(params: TraceParams): Record<string, string> {
+  const values: Record<string, string> = {};
+  const reason = typeof params["reason"] === "string" && params["reason"] in t.ikeReasons ? (params["reason"] as IkeReason) : null;
+  if (reason) {
+    values["reasonText"] = t.ikeReasons[reason];
+    values["reasonTechnical"] = t.ikeReasonsTechnical[reason];
+    values["notifyText"] = t.ikeNotify[reason];
+  }
+  if (typeof params["type"] === "string" && params["type"] in t.ikeTexts) {
+    const type = params["type"] as IkeType;
+    values["ikeText"] = fill(t.ikeTexts[type], { reasonText: values["reasonText"] ?? "" });
+    values["ikeTechnical"] = fill(t.ikeTechnical[type], { notifyText: values["notifyText"] ?? "" });
+  }
+  values["tunnelText"] = typeof params["tunnel"] === "string" ? fill(t.vpnTunnel, { tunnel: params["tunnel"] }) : t.vpnNoTunnel;
+  for (const key of ["spi", "inboundSpi", "outboundSpi"]) {
+    const value = params[key];
+    if (typeof value === "number") values[`${key}Text`] = spiText(value);
+  }
+  if (params["role"] === "initiator" || params["role"] === "responder") values["roleText"] = t.vpnRoles[params["role"]];
+  const status = params["status"];
+  if (typeof status === "string" && status in t.vpnStatuses) values["statusText"] = t.vpnStatuses[status as keyof typeof t.vpnStatuses];
+  return values;
+}
+
 function templateKey(entry: TraceEntry): keyof typeof messages.trace {
   const params = entry.params;
   switch (entry.code) {
@@ -253,6 +287,8 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
       return params["protocol"] === "udp" ? `${entry.code}.udp` : entry.code;
     case "fw.blocked":
       return params["action"] === "reset" ? "fw.blocked.reset" : entry.code;
+    case "vpn.esp-dropped":
+      return params["reason"] === "selectors" ? "vpn.esp-dropped.selectors" : params["reason"] === "not-endpoint" ? "vpn.esp-dropped.not-endpoint" : entry.code;
     case "sdwan.switch":
       return params["to"] === null ? "sdwan.switch.none" : params["from"] === null ? "sdwan.switch.restored" : entry.code;
     case "web.response-received":
@@ -318,6 +354,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code === "dns.send-failed" || entry.code === "ping.unresolved" || entry.code === "app.unresolved") values["reasonText"] = dnsStatusText(params["reason"]);
   if (typeof params["protocol"] === "string") values["protocolText"] = params["protocol"].toUpperCase();
   if (entry.code.startsWith("fw.") || entry.code.startsWith("web.")) Object.assign(values, firewallValues(params));
+  if (entry.code.startsWith("vpn.")) Object.assign(values, vpnValues(params));
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
   }
@@ -444,7 +481,7 @@ export function formatExchange(exchange: string): string {
 }
 
 export interface PduLayer {
-  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http";
+  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp";
   readonly title: string;
   readonly osi: string;
   readonly fields: ReadonlyArray<readonly [label: string, value: string]>;
@@ -488,7 +525,7 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           [f.ipDestination, pdu.destination],
           [f.ttl, String(pdu.ttl)],
           [f.identification, String(pdu.identification)],
-          [f.protocol, { udp: v.protocolUdp, tcp: v.protocolTcp, ospf: v.protocolOspf, vrrp: v.protocolVrrp, icmp: v.protocolIcmp }[pdu.payload.kind]],
+          [f.protocol, { udp: v.protocolUdp, tcp: v.protocolTcp, ospf: v.protocolOspf, vrrp: v.protocolVrrp, icmp: v.protocolIcmp, esp: v.protocolEsp }[pdu.payload.kind]],
         ]),
         ...pduLayers(pdu.payload, names),
       ];
@@ -548,6 +585,29 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
               ...(pdu.block ? [[f.data, fill(v.httpBlock, { device: pdu.block.device, reason: firewall.blockReasons[pdu.block.reason], detail: pdu.block.detail })] as const] : []),
             ];
       return [layer("http", [...fields, [f.protocol, pdu.encrypted ? v.httpEncrypted : v.httpClear]])];
+    }
+    case "esp":
+      return [
+        layer("esp", [
+          [f.espSpi, fill(v.espSpi, { hex: spiText(pdu.spi).slice(2), decimal: pdu.spi })],
+          [f.espSequence, String(pdu.sequence)],
+          [f.espProtection, v.espProtection],
+          [f.espInner, fill(v.espInner, { source: pdu.inner.source, destination: pdu.inner.destination })],
+        ]),
+        ...pduLayers(pdu.inner, names),
+      ];
+    case "ike": {
+      const reason = pdu.reason;
+      return [
+        layer("ike", [
+          [f.ikeExchange, fill(t.ikeTechnical[pdu.type], { notifyText: reason === null ? "" : t.ikeNotify[reason] })],
+          [f.ikeMessageId, String(pdu.messageId)],
+          [f.ikeKey, pdu.keyId === null ? v.ikeNone : fill(v.ikeKey, { key: pdu.keyId })],
+          [f.ikeSelectors, pdu.localNetworks.length === 0 ? v.ikeNone : fill(v.ikeSelectors, { local: pdu.localNetworks.join(", "), remote: pdu.remoteNetworks.join(", ") })],
+          [f.ikeSpi, pdu.spi === null ? v.ikeNone : spiText(pdu.spi)],
+          ...(reason === null ? [] : [[f.ikeNotify, t.ikeNotify[reason]] as const]),
+        ]),
+      ];
     }
     case "app":
       return [layer("app", [[f.type, pdu.type === "request" ? v.appRequest : v.appResponse], [f.data, fill(v.data, { bytes: pdu.dataLength })]])];

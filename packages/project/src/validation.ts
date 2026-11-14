@@ -119,7 +119,13 @@ function checkFirewall(doc: NfgDocument): Issue[] {
       const own = ipv4 ? parseIpv4(ipv4.address) : null;
       if (!ipv4 || gateway === null || own === null || !inSameSubnet(gateway, own, ipv4.prefixLength)) issues.push(warning("sdwan.gateway-not-connected", { ...base, portId: member.interface, gateway: member.gateway }));
     }
-    for (const family of [firewall.pools, firewall.virtualIps, firewall.schedules, firewall.profiles]) {
+    // Tunnels (v22) : port connu, adressé (avertissement), un tunnel par pair.
+    for (const [index, tunnel] of firewall.tunnels.entries()) {
+      if (!findPort(device.model, tunnel.interface)) issues.push(error("firewall.unknown-port", { ...base, portId: tunnel.interface }));
+      else if (!config?.interfaces[tunnel.interface]?.ipv4) issues.push(warning("vpn.interface-no-address", { ...base, name: tunnel.name, portId: tunnel.interface }));
+      if (firewall.tunnels.findIndex((item) => item.peer === tunnel.peer) !== index) issues.push(error("vpn.duplicate-peer", { ...base, name: tunnel.name, peer: tunnel.peer }));
+    }
+    for (const family of [firewall.pools, firewall.virtualIps, firewall.schedules, firewall.profiles, firewall.tunnels]) {
       const names = family.map((item) => item.name);
       for (const name of names.filter((item, index) => names.indexOf(item) !== index)) issues.push(error("firewall.duplicate-name", { ...base, name }));
     }

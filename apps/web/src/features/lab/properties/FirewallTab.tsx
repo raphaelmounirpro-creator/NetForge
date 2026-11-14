@@ -3,6 +3,8 @@ import {
   emptyFirewall,
   FIREWALL_ACTIONS,
   FIREWALL_ZONES,
+  INTERFACE_ZONES,
+  setVpnTunnel,
   formatClockTime,
   getModel,
   moveFirewallPolicy,
@@ -78,7 +80,7 @@ export function FirewallPortForm({ projectId, deviceId, portId, zone, adminPing,
         value={zone ?? ""}
         className="w-48"
         disabled={disabled}
-        options={[{ value: "", label: t.zoneUnset }, ...FIREWALL_ZONES.map((value) => ({ value, label: t.zones[value] }))]}
+        options={[{ value: "", label: t.zoneUnset }, ...INTERFACE_ZONES.map((value) => ({ value, label: t.zones[value] }))]}
         onChange={(event) => {
           const value = event.target.value;
           useLabStore.getState().apply(projectId, (doc) => setFirewallZone(doc, { deviceId, portId, zone: value === "" ? null : value }));
@@ -457,6 +459,7 @@ export function FirewallTab({ projectId, doc, device, disabled }: { projectId: s
       <PoolSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <VipSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
       <ProfileSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
+      <VpnSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
       <SdwanSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
       <ScheduleSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <ClockForm key={`${firewall.clock.day}-${String(firewall.clock.minutes)}`} projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
@@ -664,6 +667,71 @@ function ProfileSection({ projectId, deviceId, firewall, disabled }: { projectId
           {check(t.profileAntivirus, antivirus, setAntivirus)}
           {check(t.profileTls, tlsInspection, setTlsInspection)}
         </div>
+        <Button type="submit" size="sm" variant="secondary" disabled={disabled} className="self-start">
+          {t.saveObject}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Réseaux « adresse/préfixe » séparés par des virgules ; un préfixe illisible devient NaN (refusé par la commande). */
+function parseNetworks(text: string): Array<{ address: string; prefixLength: number }> {
+  return splitNames(text).map((item) => {
+    const [address = "", prefix = ""] = item.split("/");
+    return { address, prefixLength: /^\d{1,2}$/.test(prefix) ? Number(prefix) : Number.NaN };
+  });
+}
+
+/** Tunnels IPsec site à site : même commande que « vpn tunnel » à la console. */
+function VpnSection({ projectId, device, firewall, disabled }: { projectId: string; device: Device; firewall: FirewallConfig; disabled: boolean }) {
+  const titleId = useId();
+  const ports = getModel(device.model).ports.map((port) => port.id);
+  const [name, setName] = useState("");
+  const [iface, setIface] = useState(ports[0] ?? "");
+  const [peer, setPeer] = useState("");
+  const [local, setLocal] = useState("");
+  const [remote, setRemote] = useState("");
+  const [key, setKey] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const cidrs = (list: ReadonlyArray<{ address: string; prefixLength: number }>) => list.map((item) => `${item.address}/${String(item.prefixLength)}`).join(", ");
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const value = { interface: iface, peer: peer.trim(), localNetworks: parseNetworks(local), remoteNetworks: parseNetworks(remote), keyId: key.trim() };
+    const message = errorsOf(useLabStore.getState().apply(projectId, (doc) => setVpnTunnel(doc, { deviceId: device.id, name: name.trim(), value })));
+    setError(message);
+    if (message === null) {
+      setName("");
+      setPeer("");
+      setLocal("");
+      setRemote("");
+      setKey("");
+    }
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 id={titleId} className="text-sm font-semibold text-text">
+        {t.vpnTitle}
+      </h4>
+      <p className="text-xs text-text-muted">{t.vpnHint}</p>
+      <NamedList
+        title={t.vpnTunnels}
+        rows={firewall.tunnels.map((tunnel) => ({ name: tunnel.name, text: fill(t.vpnTunnelText, { interface: tunnel.interface, peer: tunnel.peer, local: cidrs(tunnel.localNetworks), remote: cidrs(tunnel.remoteNetworks), key: tunnel.keyId }) }))}
+        disabled={disabled}
+        onRemove={(target) => {
+          setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setVpnTunnel(doc, { deviceId: device.id, name: target, value: null }))));
+        }}
+      />
+      <form onSubmit={submit} noValidate aria-label={t.vpnTunnels} className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <TextField label={t.objectName} value={name} spellCheck={false} className="w-32" disabled={disabled} onChange={(event) => { setName(event.target.value); }} />
+          <SelectField label={t.vpnInterface} value={iface} className="w-28" disabled={disabled} options={ports.map((port) => ({ value: port, label: port }))} onChange={(event) => { setIface(event.target.value); }} />
+          <TextField label={t.vpnPeer} value={peer} inputMode="decimal" spellCheck={false} className="w-36" disabled={disabled} onChange={(event) => { setPeer(event.target.value); }} />
+        </div>
+        <TextField label={t.vpnLocal} hint={t.vpnNetworksHint} value={local} spellCheck={false} disabled={disabled} onChange={(event) => { setLocal(event.target.value); }} />
+        <TextField label={t.vpnRemote} value={remote} spellCheck={false} disabled={disabled} onChange={(event) => { setRemote(event.target.value); }} />
+        <TextField label={t.vpnKey} hint={t.vpnKeyHint} value={key} spellCheck={false} autoComplete="off" className="w-56" disabled={disabled} onChange={(event) => { setKey(event.target.value); }} />
         <Button type="submit" size="sm" variant="secondary" disabled={disabled} className="self-start">
           {t.saveObject}
         </Button>

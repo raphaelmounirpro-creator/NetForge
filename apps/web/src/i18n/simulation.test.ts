@@ -6,6 +6,7 @@ import {
   natScenario,
   securityScenario,
   sdwanScenario,
+  vpnScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -934,5 +935,92 @@ describe("SD-WAN : textes", () => {
     expect(text("sdwan.member-down")).toBe("FW1 déclare le lien ge2 hors service après 3 sondes perdues de suite.");
     expect(text("sdwan.switch")).toBe("FW1 fait passer le trafic sortant du lien ge2 au lien ge3.");
     expect(text("sdwan.switch", 1)).toBe("FW1 fait passer le trafic sortant du lien ge3 au lien ge2 ; sessions supprimées : 1.");
+  });
+});
+
+describe("VPN : textes", () => {
+  const second = 1_000_000_000;
+  function vpnRun(options: Parameters<typeof vpnScenario>[0], steps: (sim: ReturnType<typeof startSim>) => TraceEntry[]) {
+    const sim = startSim(vpnScenario(options));
+    const trace = [...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace, ...steps(sim)];
+    return { trace, snapshot: sim.snapshot() };
+  }
+  function startSim(doc: NfgDocument) {
+    const created = createSimulation(doc);
+    if (!created.ok) throw new Error("document refusé");
+    return created.simulation;
+  }
+  const pingAndSettle = (sim: ReturnType<typeof startSim>, from: string) => {
+    sim.enqueue({ type: "ping", deviceId: from, destination: "192.168.2.10", count: 1 });
+    return sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace;
+  };
+  const runs = [
+    vpnRun({}, (sim) => [...pingAndSettle(sim, "pc1"), ...sim.run({ until: 6 * second, maxEvents: 200_000 }).trace]),
+    vpnRun({ keyMismatch: true }, (sim) => [...sim.run({ until: 6 * second, maxEvents: 200_000 }).trace, ...pingAndSettle(sim, "pc1")]),
+    vpnRun({ selectorMismatch: true }, () => []),
+    vpnRun({ outsider: true }, (sim) => pingAndSettle(sim, "srv")),
+    vpnRun({}, (sim) => {
+      sim.enqueue({ type: "set-link", linkId: "l3", up: false });
+      return [...sim.run({ until: 21 * second, maxEvents: 200_000 }).trace, ...pingAndSettle(sim, "pc1")];
+    }),
+  ];
+
+  it("explique négociation, refus, vivacité, encapsulation et refus sans tunnel aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const { trace, snapshot } of runs) {
+      const names = buildNameIndex(snapshot.devices);
+      for (const entry of trace) {
+        if (!entry.code.startsWith("vpn.")) continue;
+        const variant = entry.code === "vpn.ike-sent" || entry.code === "vpn.ike-received" ? String(entry.params["type"]) : entry.code === "vpn.esp-dropped" ? String(entry.params["reason"]) : null;
+        seen.add(variant === null ? entry.code : `${entry.code}/${variant}`);
+        for (const level of ["beginner", "technical"] as const) {
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+        }
+      }
+    }
+    for (const code of [
+      "vpn.ike-sent/init",
+      "vpn.ike-sent/accept",
+      "vpn.ike-sent/reject",
+      "vpn.ike-sent/dpd",
+      "vpn.ike-received/dpd-ack",
+      "vpn.tunnel-up",
+      "vpn.refused",
+      "vpn.rejected",
+      "vpn.dpd-missed",
+      "vpn.tunnel-down",
+      "vpn.encapsulated",
+      "vpn.decapsulated",
+      "vpn.esp-dropped/selectors",
+      "vpn.no-tunnel",
+    ]) expect(seen, code).toContain(code);
+    expect(traceCategory("vpn.tunnel-up")).toBe("firewall");
+  });
+
+  it("formule le refus d'authentification, l'encapsulation et le refus sans tunnel", () => {
+    const text = (index: number, code: string, level: "beginner" | "technical" = "beginner") => {
+      const run = runs[index];
+      const entry = run?.trace.find((item) => item.code === code);
+      return run && entry ? formatTrace(entry, buildNameIndex(run.snapshot.devices), level) : "";
+    };
+    expect(text(1, "vpn.refused")).toBe("FW1 refuse le tunnel demandé par 198.51.100.2 : identifiant de clé différent.");
+    expect(text(1, "vpn.refused", "technical")).toMatch(/^Demande refusée par une notification AUTHENTICATION_FAILED \(24\)/);
+    expect(text(0, "vpn.encapsulated")).toBe("FW1 encapsule le paquet 192.168.1.10 → 192.168.2.10 dans le tunnel SITE-B, vers 198.51.100.2.");
+    expect(text(4, "vpn.no-tunnel")).toBe("FW1 n'envoie rien vers 192.168.2.10 : le tunnel SITE-B n'est pas établi (hors service).");
+  });
+
+  it("inspecteur : en-tête ESP, puis le paquet protégé ; message IKE avec ses sélecteurs", () => {
+    const run = runs[0];
+    if (!run) throw new Error("scénario attendu");
+    const names = buildNameIndex(run.snapshot.devices);
+    const encapsulated = run.trace.find((entry) => entry.code === "vpn.encapsulated");
+    const init = run.trace.find((entry) => entry.code === "vpn.ike-sent" && entry.params["type"] === "init");
+    if (!encapsulated?.pdu || !init?.pdu) throw new Error("PDU attendues");
+    const esp = pduLayers(encapsulated.pdu, names);
+    expect(esp.map((layer) => layer.id)).toEqual(["esp", "ipv4", "icmp"]);
+    expect(esp[0]?.fields.find(([label]) => label === "Numéro de séquence")?.[1]).toBe("1");
+    const ike = pduLayers(init.pdu, names);
+    expect(ike[0]?.fields.find(([label]) => label === "Sélecteurs de trafic")?.[1]).toBe("192.168.2.0/24 → 192.168.1.0/24");
+    expect(ike[0]?.fields.find(([label]) => label === "Identifiant de clé")?.[1]).toBe("« CLE-AB » (authentification simulée, aucune clé)");
   });
 });

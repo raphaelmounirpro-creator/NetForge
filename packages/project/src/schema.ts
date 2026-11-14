@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { APP_PORT_MAX, APP_PORT_MIN, APP_PROTOCOLS, compareListening, MAX_LISTENING_PORTS } from "./apps.js";
-import { FIREWALL_ACTIONS, FIREWALL_LIMITS, FIREWALL_NAME_PATTERN, FIREWALL_ZONES, MINUTES_PER_DAY, WEEK_DAYS } from "./firewall.js";
+import { FIREWALL_ACTIONS, FIREWALL_LIMITS, FIREWALL_NAME_PATTERN, FIREWALL_ZONES, INTERFACE_ZONES, MINUTES_PER_DAY, VPN_KEY_PATTERN, WEEK_DAYS } from "./firewall.js";
 import { APPLICATIONS, WEB_CATEGORIES } from "./security.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS } from "./catalog.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
@@ -28,7 +28,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 21;
+export const CURRENT_SCHEMA_VERSION = 22;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -126,10 +126,11 @@ const firewallName = z.string().regex(FIREWALL_NAME_PATTERN, "nom d'objet invali
 const firewallGroupSchema = z.strictObject({ name: firewallName, members: z.array(firewallName).min(1).max(FIREWALL_LIMITS.groupMembers) });
 const zoneListSchema = z.array(z.enum(FIREWALL_ZONES)).min(1).max(FIREWALL_ZONES.length);
 const objectListSchema = z.array(firewallName).min(1).max(FIREWALL_LIMITS.policyItems);
+const tunnelNetworkSchema = z.strictObject({ address: ipv4AddressSchema, prefixLength: z.int().min(0).max(32) });
 
 /** Pare-feu NG-100 (v18) : zones, accès d'administration, objets et politiques ordonnées. */
 const firewallSchema = z.strictObject({
-  zones: z.partialRecord(portIdSchema, z.enum(FIREWALL_ZONES)),
+  zones: z.partialRecord(portIdSchema, z.enum(INTERFACE_ZONES)),
   adminPing: z.array(portIdSchema).max(16),
   addresses: z.array(z.strictObject({ name: firewallName, address: ipv4AddressSchema, prefixLength: z.int().min(0).max(32) })).max(FIREWALL_LIMITS.addresses),
   addressGroups: z.array(firewallGroupSchema).max(FIREWALL_LIMITS.addressGroups),
@@ -217,6 +218,23 @@ const firewallSchema = z.strictObject({
       recoveries: z.int().min(1).max(10),
     })
     .nullable(),
+  /**
+   * Tunnels IPsec site à site (v22, pédagogiques) : interface de sortie,
+   * adresse du pair, réseaux protégés des deux côtés, identifiant de clé
+   * simulé (comparé à la négociation, jamais une clé ni un secret).
+   */
+  tunnels: z
+    .array(
+      z.strictObject({
+        name: firewallName,
+        interface: portIdSchema,
+        peer: ipv4AddressSchema,
+        localNetworks: z.array(tunnelNetworkSchema).min(1).max(FIREWALL_LIMITS.tunnelNetworks),
+        remoteNetworks: z.array(tunnelNetworkSchema).min(1).max(FIREWALL_LIMITS.tunnelNetworks),
+        keyId: z.string().regex(VPN_KEY_PATTERN),
+      }),
+    )
+    .max(FIREWALL_LIMITS.tunnels),
 });
 
 const deviceConfigSchema = z.strictObject({

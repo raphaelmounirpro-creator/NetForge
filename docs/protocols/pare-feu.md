@@ -1,6 +1,6 @@
 # Pare-feu NG-100 : zones, politiques et suivi de connexions
 
-Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4), puis SD-WAN à sondes ICMP (tranche 5).
+Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4), puis SD-WAN à sondes ICMP (tranche 5a) et VPN IPsec site à site pédagogique (tranche 5b).
 
 Le NG-100 est un équipement générique : il ne reproduit l'interface ni le comportement d'aucun produit commercial. Ses six ports RJ45 (ge0 à ge5) sont des interfaces routées. On peut leur donner une adresse IPv4 et des routes statiques, comme à un routeur. Il ne fait pas de routage dynamique et n'a pas de sous-interface.
 
@@ -17,6 +17,17 @@ Références consultées le 2026-11-14 :
 - **RFC 792** et **RFC 1122** §3.2.2 : erreurs ICMP et datagramme cité (8 premiers octets).
 - **RFC 2606**, *Reserved Top Level DNS Names*, §2 — https://www.rfc-editor.org/rfc/rfc2606 : « .example » est réservé aux exemples ; tous les sites de la table des catégories l'utilisent.
 - **EICAR**, fichier de test antivirus — https://www.eicar.org/download-anti-malware-testfile/ : noms publiés (eicar.com, eicar.com.txt, eicar.com.zip, eicar.com-2.zip) et tailles (68, 68, 184 et 308 octets). Seuls le nom et la taille sont simulés, jamais le contenu.
+- **RFC 7296**, *Internet Key Exchange Protocol Version 2 (IKEv2)* — https://www.rfc-editor.org/rfc/rfc7296 :
+  - §2 : IKE écoute et émet sur UDP 500 ;
+  - §1.2 : toute communication commence par les échanges IKE_SA_INIT et IKE_AUTH ;
+  - §2.4 : contrôle de vivacité par une demande INFORMATIONAL vide, qui doit être acquittée ; un pair n'est déclaré mort qu'après des tentatives répétées ;
+  - §2.9 : sélecteurs de trafic (plages d'adresses) ; s'ils ne conviennent pas, notification TS_UNACCEPTABLE ;
+  - §3.1 : en-tête IKE de 28 octets ; §3.13.1 : sélecteur IPv4 de 16 octets ;
+  - §3.10.1 : notifications AUTHENTICATION_FAILED (24), NO_PROPOSAL_CHOSEN (14), TS_UNACCEPTABLE (38).
+- **RFC 4303**, *IP Encapsulating Security Payload (ESP)* — https://www.rfc-editor.org/rfc/rfc4303 :
+  - §2 : protocole IP 50 ;
+  - §2.1 : SPI, valeurs 1 à 255 réservées, 0 jamais émis ;
+  - §2.2 : le premier paquet d'une SA porte le numéro de séquence 1.
 - **RFC 792** (écho ICMP) : les sondes SD-WAN sont des échos ordinaires. Aucune norme ne fixe les sondes, les seuils ni le choix du membre d'un SD-WAN : ce comportement est un choix NetForge, décrit ci-dessous, sans reprendre la configuration d'un constructeur.
 - Ordre « NAT de destination avant le choix de la route, filtrage sur la destination traduite, NAT source après » : celui de netfilter (chaînes PREROUTING, FORWARD, POSTROUTING), repris comme modèle pédagogique ; la documentation de netfilter n'a pas été citée ligne à ligne.
 
@@ -92,6 +103,28 @@ Une requête web suit ces étapes : résolution du nom, connexion TCP, requête 
 - sinon (HTTPS sans inspection), le client reçoit un RST ;
 - chaque blocage est journalisé (type d'événement et détail) et expliqué dans la trace.
 
+## VPN IPsec site à site (pédagogique)
+
+**Aucune cryptographie n'est simulée** : ni chiffrement, ni intégrité, ni échange de clés. L'« identifiant de clé » d'un tunnel est un libellé comparé tel quel par les deux extrémités ; ce n'est jamais une clé ni un secret.
+
+Un tunnel relie deux pare-feux : interface de sortie, adresse publique du pair, réseaux locaux et distants (1 à 4 de chaque côté), identifiant de clé. Les réseaux locaux d'une extrémité doivent être exactement les réseaux distants de l'autre.
+
+- **Négociation** (simplification NetForge de IKE_SA_INIT et IKE_AUTH) :
+  - l'extrémité dont l'adresse d'interface est la plus petite négocie (choix NetForge : il évite deux demandes croisées) ; l'autre répond ;
+  - demande « init » sur UDP 500 : identifiant de clé, sélecteurs (réseaux des deux côtés), SPI entrant proposé ;
+  - réponse « accept » avec le SPI entrant du répondeur : la SA est établie dans les deux sens ; les SPI sont tirés par le générateur à graine, hors des valeurs réservées ;
+  - réponse « reject » avec la notification correspondante : identifiant différent (AUTHENTICATION_FAILED), réseaux différents (TS_UNACCEPTABLE), aucun tunnel pour ce pair (NO_PROPOSAL_CHOSEN) ; l'initiateur retente toutes les 5 s.
+- **Routage et politiques** :
+  - tunnel établi : chaque réseau distant devient une route « VPN » (préférence 1), par le pair, sur l'interface du tunnel ;
+  - la zone de sortie d'un flux routé vers un tunnel est **VPN**, celle d'un paquet sorti d'un tunnel aussi : il faut des politiques LAN → VPN et VPN → LAN ;
+  - aucune traduction n'est appliquée par défaut : les sites se voient avec leurs adresses privées.
+- **Encapsulation** : le paquet relayé (TTL décrémenté) devient la charge d'un paquet ESP (SPI du pair, séquence à partir de 1), émis par le pare-feu de l'adresse de l'interface du tunnel vers le pair. Les routeurs intermédiaires ne voient que les adresses publiques.
+- **Réception** : un paquet ESP adressé au pare-feu est rattaché à la SA par son SPI. Les adresses intérieures doivent appartenir aux réseaux négociés ; le paquet est ensuite traité comme un paquet reçu (sessions, routes, politiques) avec la zone d'entrée VPN.
+- **Contrôle de vivacité** : toutes les 5 s, chaque extrémité d'un tunnel établi envoie une demande vide ; sans acquittement avant la suivante, le contrôle est manqué. Au 3e manqué de suite, le tunnel est déclaré hors service (valeurs NetForge).
+- **Tunnel non établi** (négociation, refus, pair mort) : la route « VPN » est inactive, et tout paquet destiné aux réseaux distants est **refusé** au lieu de partir en clair par la route par défaut, comme avec une route « trou noir ».
+
+Exemple (scénario `vpnScenario`) : FW2 (198.51.100.2) négocie avec FW1 (203.0.113.2). Le ping de PC1 vers PC2 passe la politique 10 de FW1 (LAN → VPN), est encapsulé, traverse R1 qui ne connaît aucun réseau privé, puis passe la politique 20 de FW2 (VPN → LAN). Après la coupure R1–FW2, les contrôles de 10, 15 et 20 s sont manqués : le tunnel tombe à 20 s, et le ping est refusé par FW1.
+
 ## SD-WAN (sondes et bascule)
 
 Un pare-feu peut répartir sa sortie vers Internet entre **deux à quatre liens** (membres). Chaque membre est une interface, une passerelle et une priorité de 1 à 100 (la plus petite est préférée).
@@ -159,6 +192,14 @@ Exemple (scénario `sdwanScenario`) : ge2 (priorité 1) et ge3 (priorité 2), so
   - plages limitées aux 256 premières adresses ;
   - pas de durée de vie propre aux traductions : elles suivent la session.
 - **Pas de routage dynamique sur le pare-feu.**
+- **VPN** :
+  - aucune cryptographie (chiffrement, intégrité, échange de clés) ; identifiant de clé comparé en clair ;
+  - négociation réduite à une demande et sa réponse, sans renouvellement des SA ni durée de vie ;
+  - site à site seulement : l'accès distant (poste nomade) est prévu dans une tranche suivante ;
+  - pas de NAT-T (UDP 4500) : les deux extrémités doivent se joindre sans traduction ;
+  - un pare-feu placé entre les deux extrémités refuse l'ESP qui le traverse (protocole non suivi) ;
+  - aucune erreur ICMP n'est émise pour un paquet ESP perdu en route ; la perte est constatée par le contrôle de vivacité ;
+  - vérification des sélecteurs à la réception seulement : l'émetteur encapsule tout flux routé vers le tunnel et autorisé par une politique.
 - **SD-WAN** :
   - choix du lien par priorité et disponibilité seulement : pas de répartition de charge, de seuils de latence, de gigue ou de pertes en pourcentage, ni de règles par application ;
   - une coupure de l'interface d'un membre n'est constatée que par les sondes (pas de bascule immédiate sur l'état du lien) ;
@@ -189,6 +230,16 @@ Exemple (scénario `sdwanScenario`) : ge2 (priorité 1) et ge3 (priorité 2), so
   - interface sans zone ;
   - règle masquée jamais appliquée ;
   - expirations.
+- `packages/engine/src/firewall-vpn.test.ts` (scénario `vpnScenario`) :
+  - négociation : initiateur, SPI croisés et hors des valeurs réservées, route VPN active ;
+  - refus d'authentification avec nouvelles tentatives à 5 et 10 s, et aucun trafic en clair ; refus des sélecteurs ;
+  - ping par le tunnel : politiques LAN → VPN puis VPN → LAN, séquences ESP, R1 ne voit aucune adresse privée, aucune traduction ;
+  - connexion TCP par le tunnel ;
+  - coupure : contrôles manqués à 10, 15 et 20 s, tunnel tombé des deux côtés, trafic refusé, renégociation ;
+  - réseau absent du tunnel rejeté à la réception ;
+  - déterminisme.
+- `packages/project/src/vpn.test.ts` : tunnels (création, remplacement, retrait, refus, interface sans adresse signalée, zone VPN réservée), console équivalente et rejouable, migration v21 → v22.
+- `apps/web/e2e/vpn.spec.ts` : tunnel établi, ping par le tunnel, en-tête ESP dans l'inspecteur, tunnel tombé après une coupure, `show vpn` ; formulaire et console équivalents.
 - `packages/engine/src/firewall-sdwan.test.ts` (scénario `sdwanScenario`) :
   - chaque lien sondé par son interface, trafic par le membre de meilleure priorité, route SD-WAN ;
   - panne au-delà du premier routeur : pertes datées, mise hors service à 8 s, bascule, session de l'ancien lien supprimée, NAT par le nouveau lien ; retour après 2 réponses ;

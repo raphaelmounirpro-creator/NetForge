@@ -8,8 +8,12 @@ import type { DeviceConfig } from "./schema.js";
  * paquets). Aucun texte : codes et paramètres seulement.
  */
 
-export const FIREWALL_ZONES = ["lan", "wan", "dmz", "guest"] as const;
+/** Zones des politiques ; « vpn » (v22) désigne les tunnels et n'est jamais celle d'une interface. */
+export const FIREWALL_ZONES = ["lan", "wan", "dmz", "guest", "vpn"] as const;
 export type FirewallZone = (typeof FIREWALL_ZONES)[number];
+/** Zones qu'une interface physique peut recevoir. */
+export const INTERFACE_ZONES = ["lan", "wan", "dmz", "guest"] as const;
+export type InterfaceZone = (typeof INTERFACE_ZONES)[number];
 
 export const FIREWALL_ACTIONS = ["accept", "deny", "reject"] as const;
 export type FirewallAction = (typeof FIREWALL_ACTIONS)[number];
@@ -27,6 +31,8 @@ export const NAT_INTERFACE = "interface";
 export const SDWAN_DEFAULTS = { intervalSeconds: 2, failures: 3, recoveries: 2 } as const;
 
 export const FIREWALL_LIMITS = {
+  tunnels: 4,
+  tunnelNetworks: 4,
   sdwanMembers: 4,
   profiles: 16,
   pools: 16,
@@ -43,6 +49,9 @@ export const FIREWALL_LIMITS = {
   policyItems: 16,
 } as const;
 
+/** Identifiant de clé d'un tunnel (simulé, jamais secret) : 1 à 32 lettres, chiffres, « _ », « . » ou « - ». */
+export const VPN_KEY_PATTERN = /^[A-Za-z0-9_.-]{1,32}$/;
+
 /** Nom d'objet : lettre initiale, puis lettres, chiffres, « _ », « . » ou « - » (32 caractères au plus). */
 export const FIREWALL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,31}$/;
 
@@ -58,9 +67,10 @@ export type FirewallVirtualIp = FirewallConfig["virtualIps"][number];
 export type FirewallSchedule = FirewallConfig["schedules"][number];
 export type FirewallProfile = FirewallConfig["profiles"][number];
 export type FirewallSdwan = NonNullable<FirewallConfig["sdwan"]>;
+export type FirewallTunnel = FirewallConfig["tunnels"][number];
 
 export function emptyFirewall(): FirewallConfig {
-  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK }, profiles: [], sdwan: null };
+  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK }, profiles: [], sdwan: null, tunnels: [] };
 }
 
 export function isWeekDay(value: string): value is WeekDay {
@@ -86,6 +96,10 @@ export function scheduleActive(schedule: FirewallSchedule, day: WeekDay, minutes
 
 export function isFirewallZone(value: string): value is FirewallZone {
   return (FIREWALL_ZONES as readonly string[]).includes(value);
+}
+
+export function isInterfaceZone(value: string): value is InterfaceZone {
+  return (INTERFACE_ZONES as readonly string[]).includes(value);
 }
 
 export function isFirewallName(value: string): boolean {

@@ -196,6 +196,12 @@ export const ISSUE_CODES = [
   "sdwan.gateway-not-connected",
   "sdwan.invalid-probe",
   "sdwan.not-member",
+  "firewall.reserved-zone",
+  "vpn.invalid-tunnel",
+  "vpn.not-network-address",
+  "vpn.duplicate-peer",
+  "vpn.interface-no-address",
+  "vpn.unknown-tunnel",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];

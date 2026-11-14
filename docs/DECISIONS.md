@@ -437,3 +437,14 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Sessions de l'ancien lien supprimées à la bascule** : sans cela, un flux en cours garderait la traduction vers l'adresse du lien perdu et ne recevrait plus de réponse. Choix NetForge, documenté, sans revendiquer le comportement d'un constructeur.
 - **Première série de sondes = échange** (comme le démarrage OSPF) : « Terminer les échanges » calcule l'état initial ; les séries suivantes sont des tâches de fond.
 - **Versions** : format v21 (migration : aucun SD-WAN), moteur 0.19.0. Correcteur inchangé (v15) : un document sans SD-WAN reçoit exactement les mêmes résultats. Exercices inchangés (v5).
+
+## D-071 — VPN IPsec site à site pédagogique, format v22 (phase 10)
+
+- **Aucune cryptographie** (règle de la spécification : ne jamais présenter IPsec simulé comme une implémentation réelle). Un « identifiant de clé » remplace la clé partagée : comparer deux libellés suffit à montrer un refus d'authentification, sans stocker de secret dans le projet, ses exports ou ses journaux.
+- **Négociation en une demande et une réponse**, qui résume IKE_SA_INIT et IKE_AUTH. Les notions observables sont gardées : UDP 500, sélecteurs de trafic, SPI par sens, notifications de refus aux noms et numéros de la RFC 7296, contrôle de vivacité acquitté. Un seul initiateur par tunnel (l'adresse la plus petite) évite de modéliser les collisions de négociation.
+- **Tunnel « par route »** : un tunnel établi fournit une route « VPN » par réseau distant, et la zone de politique « vpn » désigne le passage par un tunnel. L'élève écrit donc des politiques LAN → VPN et VPN → LAN, comme avec les zones existantes. La zone « vpn » ne peut pas être donnée à une interface (zones d'interface : LAN, WAN, DMZ, invités).
+- **Pas de fuite en clair** : un réseau distant d'un tunnel non établi est refusé (trace dédiée) au lieu de suivre la route par défaut ; c'est le comportement attendu d'une configuration sûre (route « trou noir »).
+- **Valeurs NetForge** : contrôle toutes les 5 s, pair mort après 3 contrôles manqués, nouvelle tentative toutes les 5 s. La RFC 7296 §2.4 n'impose pas de valeurs.
+- **Accès distant reporté** à une tranche suivante (poste nomade, adresse attribuée par le pare-feu) : il demande un client VPN sur les PC.
+- **Versions** : format v22 (migration : aucun tunnel), moteur 0.20.0. Correcteur inchangé (v15) : un document sans tunnel reçoit les mêmes résultats. Exercices inchangés (v5).
+- **Correction de la tranche SD-WAN** : la priorité par défaut de `sdwan member` à la console était 10, contre 1 au formulaire et dans la documentation ; elle est alignée sur 1.

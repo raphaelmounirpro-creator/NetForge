@@ -269,6 +269,22 @@ export interface FirewallView {
   readonly log: readonly FirewallLogView[];
   /** Horloge simulée du pare-feu à l'instant du relevé (horaires des politiques). */
   readonly wallClock: { readonly day: WeekDay; readonly minutes: number };
+  /** Tunnels IPsec : état de la négociation, SPI, compteurs de paquets, contrôle de vivacité. */
+  readonly tunnels: ReadonlyArray<{
+    readonly name: string;
+    readonly interface: string;
+    readonly peer: string;
+    readonly localNetworks: readonly string[];
+    readonly remoteNetworks: readonly string[];
+    readonly initiator: boolean;
+    readonly status: "down" | "connecting" | "up" | "failed";
+    readonly reason: "auth" | "selectors" | "no-tunnel" | "dpd" | null;
+    readonly inboundSpi: number | null;
+    readonly outboundSpi: number | null;
+    readonly packetsOut: number;
+    readonly packetsIn: number;
+    readonly dpdMisses: number;
+  }>;
   /** SD-WAN : membre actif (null : aucun en service) et état de chaque membre selon ses sondes. */
   readonly sdwan: {
     readonly active: string | null;

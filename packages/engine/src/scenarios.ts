@@ -26,6 +26,7 @@ import {
   setFirewallProfile,
   setSdwanMember,
   setSdwanProbe,
+  setVpnTunnel,
   type Application,
   type WebCategory,
   type WeekDay,
@@ -208,6 +209,48 @@ export function securityScenario(options: { tlsInspection?: boolean } = {}): Nfg
     .policy("fw1", 10, { from: ["lan"], to: ["wan"], sources: ["LAN_NET"], services: ["DNS"], sourceNat: "interface" })
     .policy("fw1", 20, { from: ["lan"], to: ["wan"], sources: ["LAN_NET"], services: ["HTTP", "HTTPS"], sourceNat: "interface", profile: "STRICT", log: true });
   for (const site of sites) builder.dnsRecord("r1", site, "198.51.100.10");
+  return builder.build();
+}
+
+/**
+ * VPN IPsec site à site (v22) : site A (PC1 192.168.1.10, FW1 ge2
+ * 203.0.113.2/30) et site B (PC2 192.168.2.10, FW2 ge2 198.51.100.2/30)
+ * reliés par R1, un « Internet » sans aucune route vers les réseaux privés.
+ * Tunnels SITE-B (sur FW1) et SITE-A (sur FW2), identifiant de clé CLE-AB ;
+ * FW2, d'adresse la plus petite, négocie. Politiques de chaque pare-feu :
+ * 10 LAN → VPN, 20 VPN → LAN (journalisées), 30 LAN → WAN avec NAT.
+ * Câbles : l1 PC1–FW1, l2 FW1–R1, l3 R1–FW2, l4 FW2–PC2.
+ * Options : identifiant de clé différent sur FW2, réseaux distants de FW2 erronés ;
+ * « outsider » : SRV 10.0.0.10 en DMZ de FW1 (ge1, câble l5), réseau absent du
+ * tunnel mais autorisé vers la zone VPN (politique 15) : FW2 rejette ses paquets.
+ */
+export function vpnScenario(options: { keyMismatch?: boolean; selectorMismatch?: boolean; outsider?: boolean } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("vpn", "Pare-feu : VPN IPsec site à site")
+    .device("pc1", "PC", 80, 220).device("fw1", "NG-100", 300, 220).device("r1", "R-200", 520, 220)
+    .device("fw2", "NG-100", 740, 220).device("pc2", "PC", 960, 220)
+    .link("pc1", "eth0", "fw1", "ge0").link("fw1", "ge2", "r1", "ge0").link("r1", "ge1", "fw2", "ge2").link("fw2", "ge0", "pc2", "eth0")
+    .ip("pc1", "eth0", "192.168.1.10/24").gateway("pc1", "192.168.1.1")
+    .ip("pc2", "eth0", "192.168.2.10/24").gateway("pc2", "192.168.2.1").listen("pc2", "tcp", 80)
+    .ip("fw1", "ge0", "192.168.1.1/24").ip("fw1", "ge2", "203.0.113.2/30").route("fw1", "0.0.0.0/0", "203.0.113.1")
+    .ip("fw2", "ge0", "192.168.2.1/24").ip("fw2", "ge2", "198.51.100.2/30").route("fw2", "0.0.0.0/0", "198.51.100.1")
+    .ip("r1", "ge0", "203.0.113.1/30").ip("r1", "ge1", "198.51.100.1/30");
+  for (const [fw, own, other, tunnel, peer] of [["fw1", "192.168.1.0/24", "192.168.2.0/24", "SITE-B", "198.51.100.2"], ["fw2", "192.168.2.0/24", "192.168.1.0/24", "SITE-A", "203.0.113.2"]] as const) {
+    const second = fw === "fw2";
+    const remote = second && options.selectorMismatch === true ? "192.168.9.0/24" : other;
+    const key = second && options.keyMismatch === true ? "CLE-FAUSSE" : "CLE-AB";
+    builder
+      .zone(fw, "ge0", "lan").zone(fw, "ge2", "wan")
+      .fwAddress(fw, "ICI", own).fwAddress(fw, "DISTANT", other)
+      .vpnTunnel(fw, tunnel, "ge2", peer, [own], [remote], key)
+      .policy(fw, 10, { from: ["lan"], to: ["vpn"], sources: ["ICI"], destinations: ["DISTANT"], log: true })
+      .policy(fw, 20, { from: ["vpn"], to: ["lan"], sources: ["DISTANT"], destinations: ["ICI"], log: true })
+      .policy(fw, 30, { from: ["lan"], to: ["wan"], sources: ["ICI"], sourceNat: "interface" });
+  }
+  if (options.outsider === true) {
+    builder.device("srv", "PC", 300, 400).link("fw1", "ge1", "srv", "eth0").ip("fw1", "ge1", "10.0.0.1/24").zone("fw1", "ge1", "dmz")
+      .ip("srv", "eth0", "10.0.0.10/24").gateway("srv", "10.0.0.1")
+      .policy("fw1", 15, { from: ["dmz"], to: ["vpn"], log: true });
+  }
   return builder.build();
 }
 
@@ -644,6 +687,17 @@ export class ScenarioBuilder {
 
   sdwanMember(deviceId: string, portId: string, gateway: string, priority: number): this {
     this.doc = ok(setSdwanMember(this.doc, { deviceId, portId, value: { gateway, priority } }));
+    return this;
+  }
+
+  /** Tunnel IPsec site à site ; réseaux en « adresse/préfixe ». */
+  vpnTunnel(deviceId: string, name: string, portId: string, peer: string, local: readonly string[], remote: readonly string[], keyId: string): this {
+    const networks = (list: readonly string[]) =>
+      list.map((cidr) => {
+        const [address = "", prefix = "0"] = cidr.split("/");
+        return { address, prefixLength: Number(prefix) };
+      });
+    this.doc = ok(setVpnTunnel(this.doc, { deviceId, name, value: { interface: portId, peer, localNetworks: networks(local), remoteNetworks: networks(remote), keyId } }));
     return this;
   }
 

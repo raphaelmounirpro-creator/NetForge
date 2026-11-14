@@ -319,6 +319,16 @@ function migrateV20toV21(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+function migrateV21toV22(doc: Record<string, unknown>): Record<string, unknown> {
+  const configs = doc["configurations"];
+  const upgrade = (firewall: unknown) => (isRecord(firewall) ? { ...firewall, tunnels: [] } : firewall);
+  return {
+    ...doc,
+    schemaVersion: 22,
+    configurations: isRecord(configs) ? Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, isRecord(config) ? { ...config, firewall: upgrade(config["firewall"]) } : config])) : configs,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -344,6 +354,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   18: migrateV18toV19,
   19: migrateV19toV20,
   20: migrateV20toV21,
+  21: migrateV21toV22,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

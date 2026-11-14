@@ -28,6 +28,7 @@ import {
   setFirewallProfile,
   setSdwanMember,
   setSdwanProbe,
+  setVpnTunnel,
   deleteFirewallPolicy,
   moveFirewallPolicy,
   setInterfaceDhcp,
@@ -122,6 +123,7 @@ export type CliRequest =
   | { readonly kind: "show-firewall-log" }
   | { readonly kind: "show-firewall-objects" }
   | { readonly kind: "show-sdwan" }
+  | { readonly kind: "show-vpn" }
   | { readonly kind: "clear-table"; readonly table: "arp" | "mac" }
   | { readonly kind: "help"; readonly entries: readonly CliHelpEntry[] }
   | { readonly kind: "clear-screen" };
@@ -1571,7 +1573,7 @@ const COMMANDS: readonly CommandSpec[] = [
       if (second.toLowerCase() === "delete" && args.length === 2) return ok(mode, { edit: (doc) => setSdwanMember(doc, { deviceId: device.id, portId, value: null }) });
       if (keyword !== undefined && keyword.toLowerCase() !== "priority") return fail(mode, "cli.unexpected-argument", { word: keyword });
       if (keyword !== undefined && priorityText === undefined) return fail(mode, "cli.missing-argument", { argument: "priority" });
-      const priority = priorityText === undefined ? 10 : Number(priorityText);
+      const priority = priorityText === undefined ? 1 : Number(priorityText);
       return ok(mode, { edit: (doc) => setSdwanMember(doc, { deviceId: device.id, portId, value: { gateway: second, priority } }) });
     },
   },
@@ -1598,6 +1600,51 @@ const COMMANDS: readonly CommandSpec[] = [
         edit: (doc) => setSdwanProbe(doc, { deviceId: device.id, target, intervalSeconds: values["interval"] ?? Number.NaN, failures: values["failures"] ?? Number.NaN, recoveries: values["recoveries"] ?? Number.NaN }),
       });
     },
+  },
+  {
+    id: "vpn-tunnel",
+    words: ["vpn", "tunnel"],
+    syntax: "<nom> interface <port> peer <adresse> local <réseau>/<préfixe>[,…] remote <réseau>/<préfixe>[,…] key <identifiant> | <nom> delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["nom"],
+    maxArgs: 11,
+    run: ({ device, mode, args }) => {
+      const [name = "", ...rest] = args;
+      if (rest[0]?.toLowerCase() === "delete" && rest.length === 1) return ok(mode, { edit: (doc) => setVpnTunnel(doc, { deviceId: device.id, name, value: null }) });
+      const values: Record<string, string | undefined> = { interface: undefined, peer: undefined, local: undefined, remote: undefined, key: undefined };
+      for (let index = 0; index < rest.length; index += 2) {
+        const word = (rest[index] ?? "").toLowerCase();
+        const value = rest[index + 1];
+        if (!(word in values)) return fail(mode, "cli.unexpected-argument", { word: rest[index] ?? "" });
+        if (value === undefined) return fail(mode, "cli.missing-argument", { argument: word });
+        values[word] = value;
+      }
+      for (const word of Object.keys(values)) if (values[word] === undefined) return fail(mode, "cli.missing-argument", { argument: word });
+      const networks = (text: string) =>
+        text.split(",").map((item) => {
+          const [address = "", prefix = ""] = item.split("/");
+          return { address, prefixLength: /^\d{1,2}$/.test(prefix) ? Number(prefix) : Number.NaN };
+        });
+      const value = {
+        interface: (values["interface"] ?? "").toLowerCase(),
+        peer: values["peer"] ?? "",
+        localNetworks: networks(values["local"] ?? ""),
+        remoteNetworks: networks(values["remote"] ?? ""),
+        keyId: values["key"] ?? "",
+      };
+      return ok(mode, { edit: (doc) => setVpnTunnel(doc, { deviceId: device.id, name, value }) });
+    },
+  },
+  {
+    id: "show-vpn",
+    words: ["show", "vpn"],
+    syntax: "",
+    modes: ALL_MODES,
+    devices: ["firewall"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-vpn" } }),
   },
   {
     id: "show-sdwan",
@@ -1955,6 +2002,10 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     const sdwan = firewall.sdwan;
     if (sdwan && (sdwan.target !== null || sdwan.intervalSeconds !== SDWAN_DEFAULTS.intervalSeconds || sdwan.failures !== SDWAN_DEFAULTS.failures || sdwan.recoveries !== SDWAN_DEFAULTS.recoveries)) {
       lines.push(`sdwan probe ${sdwan.target ?? "gateway"} interval ${String(sdwan.intervalSeconds)} failures ${String(sdwan.failures)} recoveries ${String(sdwan.recoveries)}`);
+    }
+    const cidrs = (list: ReadonlyArray<{ address: string; prefixLength: number }>) => list.map((item) => `${item.address}/${String(item.prefixLength)}`).join(",");
+    for (const tunnel of firewall.tunnels) {
+      lines.push(`vpn tunnel ${tunnel.name} interface ${tunnel.interface} peer ${tunnel.peer} local ${cidrs(tunnel.localNetworks)} remote ${cidrs(tunnel.remoteNetworks)} key ${tunnel.keyId}`);
     }
     if (firewall.clock.day !== DEFAULT_FIREWALL_CLOCK.day || firewall.clock.minutes !== DEFAULT_FIREWALL_CLOCK.minutes) lines.push(`clock ${firewall.clock.day} ${formatClockTime(firewall.clock.minutes)}`);
     for (const policy of firewall.policies) {

@@ -1,0 +1,561 @@
+{
+  "format": "netforge-project",
+  "schemaVersion": 22,
+  "models": {
+    "catalog": 4
+  },
+  "metadata": {
+    "id": "vpn",
+    "name": "Pare-feu : VPN IPsec site à site",
+    "description": "",
+    "createdAt": "2026-11-11T08:00:00.000Z",
+    "updatedAt": "2026-11-11T08:00:00.000Z"
+  },
+  "topology": {
+    "devices": [
+      {
+        "id": "pc1",
+        "model": "PC",
+        "name": "PC1",
+        "location": null
+      },
+      {
+        "id": "fw1",
+        "model": "NG-100",
+        "name": "FW1",
+        "location": null
+      },
+      {
+        "id": "r1",
+        "model": "R-200",
+        "name": "R1",
+        "location": null
+      },
+      {
+        "id": "fw2",
+        "model": "NG-100",
+        "name": "FW2",
+        "location": null
+      },
+      {
+        "id": "pc2",
+        "model": "PC",
+        "name": "PC2",
+        "location": null
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "endpoints": [
+          {
+            "deviceId": "pc1",
+            "portId": "eth0"
+          },
+          {
+            "deviceId": "fw1",
+            "portId": "ge0"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l2",
+        "endpoints": [
+          {
+            "deviceId": "fw1",
+            "portId": "ge2"
+          },
+          {
+            "deviceId": "r1",
+            "portId": "ge0"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l3",
+        "endpoints": [
+          {
+            "deviceId": "r1",
+            "portId": "ge1"
+          },
+          {
+            "deviceId": "fw2",
+            "portId": "ge2"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l4",
+        "endpoints": [
+          {
+            "deviceId": "fw2",
+            "portId": "ge0"
+          },
+          {
+            "deviceId": "pc2",
+            "portId": "eth0"
+          }
+        ],
+        "fiber": null
+      }
+    ]
+  },
+  "configurations": {
+    "pc1": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.168.1.10",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": "192.168.1.1",
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "fw1": {
+      "interfaces": {
+        "ge0": {
+          "ipv4": {
+            "address": "192.168.1.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        },
+        "ge2": {
+          "ipv4": {
+            "address": "203.0.113.2",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [
+        {
+          "destination": "0.0.0.0",
+          "prefixLength": 0,
+          "nextHop": "203.0.113.1"
+        }
+      ],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": {
+        "zones": {
+          "ge0": "lan",
+          "ge2": "wan"
+        },
+        "adminPing": [],
+        "addresses": [
+          {
+            "name": "ICI",
+            "address": "192.168.1.0",
+            "prefixLength": 24
+          },
+          {
+            "name": "DISTANT",
+            "address": "192.168.2.0",
+            "prefixLength": 24
+          }
+        ],
+        "addressGroups": [],
+        "services": [],
+        "serviceGroups": [],
+        "policies": [
+          {
+            "id": 10,
+            "name": "",
+            "enabled": true,
+            "sources": [
+              "ICI"
+            ],
+            "destinations": [
+              "DISTANT"
+            ],
+            "services": [
+              "ALL"
+            ],
+            "action": "accept",
+            "log": true,
+            "sourceNat": null,
+            "schedule": null,
+            "profile": null,
+            "from": [
+              "lan"
+            ],
+            "to": [
+              "vpn"
+            ]
+          },
+          {
+            "id": 20,
+            "name": "",
+            "enabled": true,
+            "sources": [
+              "DISTANT"
+            ],
+            "destinations": [
+              "ICI"
+            ],
+            "services": [
+              "ALL"
+            ],
+            "action": "accept",
+            "log": true,
+            "sourceNat": null,
+            "schedule": null,
+            "profile": null,
+            "from": [
+              "vpn"
+            ],
+            "to": [
+              "lan"
+            ]
+          },
+          {
+            "id": 30,
+            "name": "",
+            "enabled": true,
+            "sources": [
+              "ICI"
+            ],
+            "destinations": [
+              "all"
+            ],
+            "services": [
+              "ALL"
+            ],
+            "action": "accept",
+            "log": false,
+            "sourceNat": "interface",
+            "schedule": null,
+            "profile": null,
+            "from": [
+              "lan"
+            ],
+            "to": [
+              "wan"
+            ]
+          }
+        ],
+        "pools": [],
+        "virtualIps": [],
+        "schedules": [],
+        "clock": {
+          "day": "mon",
+          "minutes": 540
+        },
+        "profiles": [],
+        "sdwan": null,
+        "tunnels": [
+          {
+            "name": "SITE-B",
+            "interface": "ge2",
+            "peer": "198.51.100.2",
+            "localNetworks": [
+              {
+                "address": "192.168.1.0",
+                "prefixLength": 24
+              }
+            ],
+            "remoteNetworks": [
+              {
+                "address": "192.168.2.0",
+                "prefixLength": 24
+              }
+            ],
+            "keyId": "CLE-AB"
+          }
+        ]
+      }
+    },
+    "r1": {
+      "interfaces": {
+        "ge0": {
+          "ipv4": {
+            "address": "203.0.113.1",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        },
+        "ge1": {
+          "ipv4": {
+            "address": "198.51.100.1",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "fw2": {
+      "interfaces": {
+        "ge0": {
+          "ipv4": {
+            "address": "192.168.2.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        },
+        "ge2": {
+          "ipv4": {
+            "address": "198.51.100.2",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [
+        {
+          "destination": "0.0.0.0",
+          "prefixLength": 0,
+          "nextHop": "198.51.100.1"
+        }
+      ],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": {
+        "zones": {
+          "ge0": "lan",
+          "ge2": "wan"
+        },
+        "adminPing": [],
+        "addresses": [
+          {
+            "name": "ICI",
+            "address": "192.168.2.0",
+            "prefixLength": 24
+          },
+          {
+            "name": "DISTANT",
+            "address": "192.168.1.0",
+            "prefixLength": 24
+          }
+        ],
+        "addressGroups": [],
+        "services": [],
+        "serviceGroups": [],
+        "policies": [
+          {
+            "id": 10,
+            "name": "",
+            "enabled": true,
+            "sources": [
+              "ICI"
+            ],
+            "destinations": [
+              "DISTANT"
+            ],
+            "services": [
+              "ALL"
+            ],
+            "action": "accept",
+            "log": true,
+            "sourceNat": null,
+            "schedule": null,
+            "profile": null,
+            "from": [
+              "lan"
+            ],
+            "to": [
+              "vpn"
+            ]
+          },
+          {
+            "id": 20,
+            "name": "",
+            "enabled": true,
+            "sources": [
+              "DISTANT"
+            ],
+            "destinations": [
+              "ICI"
+            ],
+            "services": [
+              "ALL"
+            ],
+            "action": "accept",
+            "log": true,
+            "sourceNat": null,
+            "schedule": null,
+            "profile": null,
+            "from": [
+              "vpn"
+            ],
+            "to": [
+              "lan"
+            ]
+          },
+          {
+            "id": 30,
+            "name": "",
+            "enabled": true,
+            "sources": [
+              "ICI"
+            ],
+            "destinations": [
+              "all"
+            ],
+            "services": [
+              "ALL"
+            ],
+            "action": "accept",
+            "log": false,
+            "sourceNat": "interface",
+            "schedule": null,
+            "profile": null,
+            "from": [
+              "lan"
+            ],
+            "to": [
+              "wan"
+            ]
+          }
+        ],
+        "pools": [],
+        "virtualIps": [],
+        "schedules": [],
+        "clock": {
+          "day": "mon",
+          "minutes": 540
+        },
+        "profiles": [],
+        "sdwan": null,
+        "tunnels": [
+          {
+            "name": "SITE-A",
+            "interface": "ge2",
+            "peer": "203.0.113.2",
+            "localNetworks": [
+              {
+                "address": "192.168.2.0",
+                "prefixLength": 24
+              }
+            ],
+            "remoteNetworks": [
+              {
+                "address": "192.168.1.0",
+                "prefixLength": 24
+              }
+            ],
+            "keyId": "CLE-AB"
+          }
+        ]
+      }
+    },
+    "pc2": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.168.2.10",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": "192.168.2.1",
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [
+        {
+          "protocol": "tcp",
+          "port": 80
+        }
+      ],
+      "firewall": null
+    }
+  },
+  "faults": [],
+  "layout": {
+    "devices": {
+      "pc1": {
+        "x": 80,
+        "y": 220
+      },
+      "fw1": {
+        "x": 300,
+        "y": 220
+      },
+      "r1": {
+        "x": 520,
+        "y": 220
+      },
+      "fw2": {
+        "x": 740,
+        "y": 220
+      },
+      "pc2": {
+        "x": 960,
+        "y": 220
+      }
+    },
+    "annotations": []
+  }
+}

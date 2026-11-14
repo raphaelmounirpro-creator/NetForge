@@ -12,13 +12,14 @@ import type { RuntimeDevice, RuntimePort } from "./network.js";
  * - « ospf » : route OSPF intra-zone (plus court chemin sur la base d'états des liens) ;
  * - « ospf-inter » : route OSPF inter-zones (résumé d'un routeur de bordure) ;
  * - « bgp » : route apprise d'un voisin BGP externe ;
- * - « sdwan » : route par défaut d'un pare-feu vers le membre SD-WAN actif.
+ * - « sdwan » : route par défaut d'un pare-feu vers le membre SD-WAN actif ;
+ * - « vpn » : réseau distant d'un tunnel IPsec, active tant que le tunnel est établi.
  *
  * Simplification documentée (docs/protocols/ipv4-routage.md) : le prochain
  * saut d'une route doit appartenir à un réseau directement connecté.
  */
-export type RouteKind = "connected" | "static" | "gateway" | "sdwan" | "bgp" | "ospf" | "ospf-inter" | "rip";
-export type InactiveReason = "interface-down" | "next-hop-unreachable";
+export type RouteKind = "connected" | "static" | "gateway" | "sdwan" | "vpn" | "bgp" | "ospf" | "ospf-inter" | "rip";
+export type InactiveReason = "interface-down" | "next-hop-unreachable" | "tunnel-down";
 
 export interface Route {
   readonly kind: RouteKind;
@@ -31,6 +32,8 @@ export interface Route {
   readonly reason: InactiveReason | null;
   /** Métrique du protocole de routage dynamique (null : route connectée ou configurée). */
   readonly metric: number | null;
+  /** Route « vpn » : tunnel qui l'encapsule (le prochain saut est le pair, joint par une autre route). */
+  readonly tunnel?: string | undefined;
 }
 
 /**
@@ -38,7 +41,7 @@ export interface Route {
  * choix NetForge) : connecté, puis SD-WAN (préféré à une route statique de même
  * préfixe), puis configuré, puis BGP externe, puis OSPF, puis RIP.
  */
-const PREFERENCE: Record<RouteKind, number> = { connected: 0, sdwan: 1, static: 2, gateway: 2, bgp: 20, ospf: 110, "ospf-inter": 110, rip: 120 };
+const PREFERENCE: Record<RouteKind, number> = { connected: 0, sdwan: 1, vpn: 1, static: 2, gateway: 2, bgp: 20, ospf: 110, "ospf-inter": 110, rip: 120 };
 
 function contains(route: Pick<Route, "destination" | "prefixLength">, address: number): boolean {
   return networkAddress(address, route.prefixLength) === route.destination;

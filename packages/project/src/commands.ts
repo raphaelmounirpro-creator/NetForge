@@ -12,6 +12,8 @@ import {
   type FirewallVirtualIp,
   isFirewallName,
   isFirewallZone,
+  isInterfaceZone,
+  VPN_KEY_PATTERN,
   isPredefinedAddress,
   isPredefinedService,
   type FirewallConfig,
@@ -716,6 +718,7 @@ export function setFirewallZone(doc: NfgDocument, params: { deviceId: string; po
   const { device, firewall } = context;
   if (!findPort(device.model, params.portId)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
   if (params.zone !== null && !isFirewallZone(params.zone)) return fail(error("firewall.invalid-zone", { value: params.zone }));
+  if (params.zone !== null && !isInterfaceZone(params.zone)) return fail(error("firewall.reserved-zone", { value: params.zone }));
   const others = Object.entries(firewall.zones).filter(([portId]) => portId !== params.portId);
   const zones = Object.fromEntries(params.zone === null ? others : [...others, [params.portId, params.zone]]);
   return withFirewall(doc, context, { ...firewall, zones });
@@ -1050,6 +1053,46 @@ export function setSdwanMember(doc: NfgDocument, params: { deviceId: string; por
   const next = exists ? members.map((item) => (item.interface === params.portId ? member : item)) : [...members, member];
   const base = firewall.sdwan ?? { members: [], target: null, ...SDWAN_DEFAULTS };
   return withFirewall(doc, context, { ...firewall, sdwan: { ...base, members: next } });
+}
+
+/**
+ * Tunnel IPsec site à site (v22) : remplacé par nom, null le retire. Réseaux
+ * en adresse de réseau exacte ; un seul tunnel par pair ; identifiant de clé
+ * simulé (lettres, chiffres, « _ », « . », « - »).
+ */
+export function setVpnTunnel(
+  doc: NfgDocument,
+  params: {
+    deviceId: string;
+    name: string;
+    value: { interface: string; peer: string; localNetworks: ReadonlyArray<{ address: string; prefixLength: number }>; remoteNetworks: ReadonlyArray<{ address: string; prefixLength: number }>; keyId: string } | null;
+  },
+): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { device, firewall } = context;
+  if (params.value === null) {
+    if (!firewall.tunnels.some((item) => item.name === params.name)) return fail(error("vpn.unknown-tunnel", { name: params.name }));
+    return withFirewall(doc, context, { ...firewall, tunnels: firewall.tunnels.filter((item) => item.name !== params.name) });
+  }
+  const input = params.value;
+  if (!isFirewallName(params.name) || !VPN_KEY_PATTERN.test(input.keyId)) return fail(error("vpn.invalid-tunnel", { name: params.name }));
+  if (!findPort(device.model, input.interface)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: input.interface }));
+  if (!isIpv4Address(input.peer)) return fail(error("ipv4.invalid-address", { value: input.peer }));
+  const counts = [input.localNetworks.length, input.remoteNetworks.length];
+  if (counts.some((count) => count < 1 || count > FIREWALL_LIMITS.tunnelNetworks)) return fail(error("vpn.invalid-tunnel", { name: params.name }));
+  for (const network of [...input.localNetworks, ...input.remoteNetworks]) {
+    const value = parseIpv4(network.address);
+    if (value === null) return fail(error("ipv4.invalid-address", { value: network.address }));
+    if (!Number.isInteger(network.prefixLength) || network.prefixLength < 0 || network.prefixLength > 32) return fail(error("ipv4.invalid-mask", { value: String(network.prefixLength) }));
+    if (networkAddress(value, network.prefixLength) >>> 0 !== value >>> 0) return fail(error("vpn.not-network-address", { name: params.name, address: network.address, prefixLength: network.prefixLength }));
+  }
+  if (firewall.tunnels.some((item) => item.name !== params.name && item.peer === input.peer)) return fail(error("vpn.duplicate-peer", { name: params.name, peer: input.peer }));
+  const exists = firewall.tunnels.some((item) => item.name === params.name);
+  if (!exists && firewall.tunnels.length >= FIREWALL_LIMITS.tunnels) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.tunnels }));
+  const copy = (list: ReadonlyArray<{ address: string; prefixLength: number }>) => list.map((item) => ({ address: item.address, prefixLength: item.prefixLength }));
+  const tunnel = { name: params.name, interface: input.interface, peer: input.peer, localNetworks: copy(input.localNetworks), remoteNetworks: copy(input.remoteNetworks), keyId: input.keyId };
+  return withFirewall(doc, context, { ...firewall, tunnels: upsertNamed(firewall.tunnels, tunnel) });
 }
 
 /** Sondes SD-WAN (v21) : cible (null : passerelle de chaque membre), intervalle, seuils d'échecs et de réussites. */

@@ -169,7 +169,55 @@ export interface UdpDatagram {
   readonly kind: "udp";
   readonly sourcePort: number;
   readonly destinationPort: number;
-  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage;
+  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage | IkeMessage;
+}
+
+/** IKEv2 (RFC 7296 §2) : UDP 500 ; ESP (RFC 4303 §2) : protocole IP 50. */
+export const IKE_PORT = 500;
+export const ESP_PROTOCOL = 50;
+/** En-tête IKE (RFC 7296 §3.1) : 28 octets ; sélecteur de trafic IPv4 (§3.13.1) : 16 octets. */
+const IKE_HEADER_BYTES = 28;
+const IKE_SELECTOR_BYTES = 16;
+/** ESP : SPI et séquence (8 octets), longueur de bourrage et en-tête suivant (2), valeur d'intégrité de 16 octets (choix NetForge : elle dépend de l'algorithme). */
+const ESP_OVERHEAD_BYTES = 8 + 2 + 16;
+
+/**
+ * Négociation IKE simplifiée (NetForge) : une demande « init » (résumé de
+ * IKE_SA_INIT et IKE_AUTH, RFC 7296 §1.2) et sa réponse « accept » ou
+ * « reject » ; contrôle de vivacité par une demande vide et son
+ * acquittement (§2.4). Aucune cryptographie : l'identifiant de clé est
+ * comparé tel quel.
+ */
+export type IkeMessageType = "init" | "accept" | "reject" | "dpd" | "dpd-ack";
+/** Refus : authentification (AUTHENTICATION_FAILED, 24), sélecteurs (TS_UNACCEPTABLE, 38), aucun tunnel (NO_PROPOSAL_CHOSEN, 14). */
+export type IkeRejectReason = "auth" | "selectors" | "no-tunnel";
+
+export interface IkeMessage {
+  readonly kind: "ike";
+  readonly type: IkeMessageType;
+  /** Numéro de message (Message ID) : la réponse reprend celui de la demande. */
+  readonly messageId: number;
+  /** Identifiant de clé présenté (demande « init » seulement). */
+  readonly keyId: string | null;
+  /** Sélecteurs de trafic : réseaux de l'émetteur, puis réseaux qu'il veut joindre. */
+  readonly localNetworks: readonly string[];
+  readonly remoteNetworks: readonly string[];
+  /** SPI entrant choisi par l'émetteur (init, accept). */
+  readonly spi: number | null;
+  readonly reason: IkeRejectReason | null;
+}
+
+/** Paquet ESP (RFC 4303) : SPI, numéro de séquence (1 pour le premier paquet), paquet protégé. Aucun chiffrement réel. */
+export interface EspPacket {
+  readonly kind: "esp";
+  readonly spi: number;
+  readonly sequence: number;
+  readonly inner: Ipv4Packet;
+}
+
+function ikeBytes(message: IkeMessage): number {
+  const selectors = (message.localNetworks.length + message.remoteNetworks.length) * IKE_SELECTOR_BYTES;
+  return IKE_HEADER_BYTES + selectors + (message.keyId === null ? 0 : 8 + message.keyId.length) + (message.spi === null ? 0 : 8) + (message.reason === null ? 0 : 8);
 }
 
 /** Port UDP de RIP (RFC 2453 §3.6) et groupe des routeurs RIP version 2 (§4.5). */
@@ -475,7 +523,7 @@ export function tcpBytes(segment: TcpSegment): number {
   return TCP_HEADER_BYTES + (payload === null ? 0 : payload.kind === "http" ? httpBytes(payload) : bgpBytes(payload));
 }
 
-export type Ipv4Payload = IcmpMessage | UdpDatagram | OspfPacket | VrrpAdvertisement | TcpSegment;
+export type Ipv4Payload = IcmpMessage | UdpDatagram | OspfPacket | VrrpAdvertisement | TcpSegment | EspPacket;
 
 export interface Ipv4Packet {
   readonly kind: "ipv4";
@@ -499,7 +547,7 @@ export interface EthernetFrame {
   readonly payload: ArpPacket | Ipv4Packet;
 }
 
-export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage;
+export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket;
 
 export const ZERO_MAC: MacAddress = "00:00:00:00:00:00";
 
@@ -555,7 +603,7 @@ export function ripBytes(message: RipMessage): number {
 
 export function udpBytes(datagram: UdpDatagram): number {
   const payload = datagram.payload;
-  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : dhcpBytes(payload));
+  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : dhcpBytes(payload));
 }
 
 export function icmpBytes(message: IcmpMessage): number {
@@ -569,13 +617,14 @@ export function ipv4Bytes(packet: Ipv4Packet): number {
   const payload = packet.payload;
   if (payload.kind === "vrrp") return IPV4_HEADER_BYTES + vrrpBytes(payload);
   if (payload.kind === "tcp") return IPV4_HEADER_BYTES + tcpBytes(payload);
+  if (payload.kind === "esp") return IPV4_HEADER_BYTES + ESP_OVERHEAD_BYTES + ipv4Bytes(payload.inner);
   return IPV4_HEADER_BYTES + (payload.kind === "udp" ? udpBytes(payload) : payload.kind === "ospf" ? ospfBytes(payload) : icmpBytes(payload));
 }
 
-/** Numéro de protocole IPv4 (IANA) : 1 ICMP, 6 TCP, 17 UDP, 89 OSPF, 112 VRRP. */
+/** Numéro de protocole IPv4 (IANA) : 1 ICMP, 6 TCP, 17 UDP, 50 ESP, 89 OSPF, 112 VRRP. */
 export function ipProtocol(packet: Ipv4Packet): number {
   const kind = packet.payload.kind;
-  return kind === "udp" ? 17 : kind === "tcp" ? TCP_PROTOCOL : kind === "ospf" ? OSPF_PROTOCOL : kind === "vrrp" ? VRRP_PROTOCOL : 1;
+  return kind === "udp" ? 17 : kind === "tcp" ? TCP_PROTOCOL : kind === "ospf" ? OSPF_PROTOCOL : kind === "vrrp" ? VRRP_PROTOCOL : kind === "esp" ? ESP_PROTOCOL : 1;
 }
 
 /** Taille de la trame, en-tête et FCS compris, complétée au minimum Ethernet de 64 octets. */

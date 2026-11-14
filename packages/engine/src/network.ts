@@ -135,6 +135,15 @@ export interface RuntimeFirewallPolicy {
   readonly profile: FirewallProfile | null;
 }
 
+export interface RuntimeTunnel {
+  readonly name: string;
+  readonly portId: string;
+  readonly peer: string;
+  readonly keyId: string;
+  readonly local: ReadonlyArray<{ readonly network: number; readonly prefixLength: number; readonly text: string }>;
+  readonly remote: ReadonlyArray<{ readonly network: number; readonly prefixLength: number; readonly text: string }>;
+}
+
 export interface RuntimeFirewall {
   readonly zones: ReadonlyMap<string, FirewallZone>;
   readonly adminPing: ReadonlySet<string>;
@@ -144,6 +153,8 @@ export interface RuntimeFirewall {
   /** Horloge au démarrage : minute de la semaine (lundi 0 h 00 = 0). */
   readonly clockStart: number;
   readonly sdwan: FirewallSdwan | null;
+  /** Tunnels IPsec site à site : réseaux protégés (entiers non signés) et leur écriture « adresse/préfixe ». */
+  readonly tunnels: readonly RuntimeTunnel[];
   /** Dans l'ordre d'évaluation ; une politique aux références introuvables (refusée par la validation) est ignorée. */
   readonly policies: readonly RuntimeFirewallPolicy[];
 }
@@ -289,6 +300,11 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
     virtualIps: config.virtualIps,
     clockStart: WEEK_DAYS.indexOf(config.clock.day) * MINUTES_PER_DAY + config.clock.minutes,
     sdwan: config.sdwan,
+    tunnels: config.tunnels.map((tunnel) => {
+      const networks = (list: ReadonlyArray<{ address: string; prefixLength: number }>) =>
+        list.map((item) => ({ network: (parseIpv4(item.address) ?? 0) >>> 0, prefixLength: item.prefixLength, text: `${item.address}/${String(item.prefixLength)}` }));
+      return { name: tunnel.name, portId: tunnel.interface, peer: tunnel.peer, keyId: tunnel.keyId, local: networks(tunnel.localNetworks), remote: networks(tunnel.remoteNetworks) };
+    }),
     policies,
   };
 }

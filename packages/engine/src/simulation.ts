@@ -28,7 +28,7 @@ import {
 } from "@netforge/project";
 import type { CommandErrorCode, CommandOutcome, SimCommand } from "./commands.js";
 import { BROADCAST_MAC, isGroupMac, multicastMac, vrrpMac, type MacAddress } from "./mac.js";
-import { buildNetwork, isPortUp, peerOf, runtimeAddress, type RuntimeDevice, type RuntimeDhcpPool, type RuntimeNetwork, type RuntimePort } from "./network.js";
+import { buildNetwork, isPortUp, peerOf, runtimeAddress, type RuntimeDevice, type RuntimeDhcpPool, type RuntimeNetwork, type RuntimePort, type RuntimeTunnel } from "./network.js";
 import { DEFAULT_PARAMETERS, PING_DEFAULTS, type SimulationLimits, type SimulationParameters } from "./parameters.js";
 import {
   DHCP_CLIENT_PORT,
@@ -53,6 +53,7 @@ import {
   RIP_MAX_ENTRIES,
   RIP_MULTICAST,
   RIP_PORT,
+  IKE_PORT,
   UNSPECIFIED_ADDRESS,
   ZERO_MAC,
   frameBytes,
@@ -89,6 +90,9 @@ import {
   httpBytes,
   type HttpRequest,
   type HttpResponse,
+  type EspPacket,
+  type IkeMessage,
+  type IkeRejectReason,
 } from "./pdu.js";
 import { compareLsa, compareLsaKeys, compareRouterIds, electDesignatedRouter, lsaHeader, lsaKey, sameLsaContent, shortestPaths, type SpfRoute } from "./ospf.js";
 import { Prng } from "./prng.js";
@@ -157,6 +161,8 @@ type EventValue =
   | { readonly type: "app-expiry"; readonly side: "client" | "server"; readonly key: string }
   | { readonly type: "app-wait"; readonly connectionId: string }
   | { readonly type: "sdwan-probe"; readonly deviceId: string }
+  | { readonly type: "vpn-start"; readonly deviceId: string }
+  | { readonly type: "vpn-tick"; readonly deviceId: string }
   | { readonly type: "sdwan-timeout"; readonly deviceId: string; readonly portId: string; readonly sequence: number }
   | { readonly type: "fw-expiry"; readonly deviceId: string; readonly key: string; readonly generation: number }
   | { readonly type: "rip-start"; readonly deviceId: string }
@@ -404,6 +410,25 @@ interface SdwanState {
   readonly members: SdwanMemberState[];
   active: string | null;
 }
+
+/** État d'un tunnel IPsec : négociation, SPI des deux sens, contrôle de vivacité, compteurs. */
+interface TunnelState {
+  readonly initiator: boolean;
+  status: "down" | "connecting" | "up" | "failed";
+  reason: IkeRejectReason | "dpd" | null;
+  inboundSpi: number | null;
+  outboundSpi: number | null;
+  sendSequence: number;
+  messageId: number;
+  dpdPending: boolean;
+  dpdMisses: number;
+  packetsOut: number;
+  packetsIn: number;
+}
+
+/** Tunnels : négociation et contrôle de vivacité toutes les 5 s ; pair déclaré mort après 3 contrôles sans réponse (valeurs NetForge). */
+const VPN_TICK_SECONDS = 5;
+const VPN_DPD_MISSES = 3;
 
 /** Identifiant ICMP des sondes SD-WAN : base fixe, plus le rang du membre (documenté). */
 const SDWAN_IDENTIFIER_BASE = 0x5d00;
@@ -801,6 +826,8 @@ export class Simulation {
   private readonly serverConnections = new Map<string, ServerConnection>();
   private readonly firewalls = new Map<string, FirewallState>();
   private readonly sdwan = new Map<string, SdwanState>();
+  /** Tunnels par pare-feu, puis par nom. */
+  private readonly vpn = new Map<string, Map<string, TunnelState>>();
 
   constructor(doc: NfgDocument, options: SimulationOptions = {}) {
     this.seed = options.seed ?? DEFAULT_SEED;
@@ -941,6 +968,22 @@ export class Simulation {
       state.active = bestSdwanMember(state);
       this.sdwan.set(device.id, state);
       this.schedule(0, { type: "sdwan-probe", deviceId: device.id });
+    }
+    // Tunnels : l'extrémité d'adresse la plus petite négocie (choix NetForge, évite deux demandes croisées) ;
+    // première négociation à 0 s (échange), puis contrôle toutes les 5 s (tâche de fond).
+    for (const device of this.network.devices.values()) {
+      const tunnels = device.firewall?.tunnels ?? [];
+      if (tunnels.length === 0) continue;
+      const states = new Map<string, TunnelState>();
+      for (const tunnel of tunnels) {
+        const own = device.portById.get(tunnel.portId)?.ipv4;
+        const peer = parseIpv4(tunnel.peer);
+        const initiator = own !== undefined && own !== null && peer !== null && own.value >>> 0 < peer >>> 0;
+        states.set(tunnel.name, { initiator, status: "down", reason: null, inboundSpi: null, outboundSpi: null, sendSequence: 0, messageId: 0, dpdPending: false, dpdMisses: 0, packetsOut: 0, packetsIn: 0 });
+      }
+      this.vpn.set(device.id, states);
+      this.schedule(0, { type: "vpn-start", deviceId: device.id });
+      this.schedule(fromSeconds(VPN_TICK_SECONDS), { type: "vpn-tick", deviceId: device.id }, true);
     }
   }
 
@@ -1354,6 +1397,12 @@ export class Simulation {
       case "sdwan-probe":
         this.onSdwanProbe(value.deviceId);
         return;
+      case "vpn-start":
+        this.onVpnStart(value.deviceId);
+        return;
+      case "vpn-tick":
+        this.onVpnTick(value.deviceId);
+        return;
       case "sdwan-timeout":
         this.onSdwanTimeout(value.deviceId, value.portId, value.sequence);
         return;
@@ -1440,7 +1489,228 @@ export class Simulation {
   private isUp = (port: RuntimePort): boolean => isPortUp(this.network, port);
 
   private routes(device: RuntimeDevice): Route[] {
-    return routingTable(device, this.isUp, [...this.sdwanRoutes(device), ...this.bgpRoutes(device), ...this.ospfRoutes(device), ...this.ripRoutes(device)]);
+    return routingTable(device, this.isUp, [...this.sdwanRoutes(device), ...this.vpnRoutes(device), ...this.bgpRoutes(device), ...this.ospfRoutes(device), ...this.ripRoutes(device)]);
+  }
+
+  /** Routes des tunnels : réseaux distants par le pair, actives tant que le tunnel est établi et son interface active. */
+  private vpnRoutes(device: RuntimeDevice): Route[] {
+    const states = this.vpn.get(device.id);
+    if (!states) return [];
+    return (device.firewall?.tunnels ?? []).flatMap((tunnel) => {
+      const state = states.get(tunnel.name);
+      const port = device.portById.get(tunnel.portId);
+      const peer = parseIpv4(tunnel.peer);
+      if (!state || !port || peer === null) return [];
+      const portUp = this.isUp(port);
+      const up = state.status === "up";
+      return tunnel.remote.map((network) => ({
+        kind: "vpn" as const,
+        destination: network.network,
+        prefixLength: network.prefixLength,
+        nextHop: peer,
+        port,
+        active: up && portUp,
+        reason: !up ? ("tunnel-down" as const) : portUp ? null : ("interface-down" as const),
+        metric: null,
+        tunnel: tunnel.name,
+      }));
+    });
+  }
+
+  private tunnelState(deviceId: string, name: string): TunnelState | undefined {
+    return this.vpn.get(deviceId)?.get(name);
+  }
+
+  /** Premier tunnel dont les réseaux distants contiennent cette destination, s'il n'est pas établi (aucun envoi en clair). */
+  private tunnelDown(device: RuntimeDevice, destination: number): { readonly name: string; readonly status: TunnelState["status"] } | null {
+    for (const tunnel of device.firewall?.tunnels ?? []) {
+      if (!tunnel.remote.some((network) => networkAddress(destination, network.prefixLength) >>> 0 === network.network)) continue;
+      const state = this.tunnelState(device.id, tunnel.name);
+      return state && state.status !== "up" ? { name: tunnel.name, status: state.status } : null;
+    }
+    return null;
+  }
+
+  /** SPI aléatoire hors des valeurs réservées 0 à 255 (RFC 4303 §2.1). */
+  private newSpi(): number {
+    return 0x100 + this.prng.nextInt(0xffffff00);
+  }
+
+  private onVpnStart(deviceId: string): void {
+    const device = this.device(deviceId);
+    for (const tunnel of device.firewall?.tunnels ?? []) {
+      const state = this.tunnelState(deviceId, tunnel.name);
+      if (state?.initiator) this.sendIkeInit(device, tunnel, state);
+    }
+  }
+
+  /** Toutes les 5 s : nouvelle négociation par l'initiateur d'un tunnel non établi ; contrôle de vivacité d'un tunnel établi. */
+  private onVpnTick(deviceId: string): void {
+    const device = this.device(deviceId);
+    for (const tunnel of device.firewall?.tunnels ?? []) {
+      const state = this.tunnelState(deviceId, tunnel.name);
+      if (!state) continue;
+      if (state.status === "up") {
+        if (state.dpdPending) {
+          state.dpdMisses += 1;
+          this.emit("vpn.dpd-missed", { tunnel: tunnel.name, peer: tunnel.peer, misses: state.dpdMisses, limit: VPN_DPD_MISSES }, { device });
+          if (state.dpdMisses >= VPN_DPD_MISSES) {
+            this.closeTunnel(device, tunnel, state, "dpd");
+            continue;
+          }
+        }
+        state.dpdPending = true;
+        state.messageId += 1;
+        this.sendIke(device, tunnel, tunnel.peer, null, { kind: "ike", type: "dpd", messageId: state.messageId, keyId: null, localNetworks: [], remoteNetworks: [], spi: null, reason: null });
+      } else if (state.initiator) {
+        this.sendIkeInit(device, tunnel, state);
+      }
+    }
+    this.schedule(this.clock + fromSeconds(VPN_TICK_SECONDS), { type: "vpn-tick", deviceId }, true);
+  }
+
+  private sendIkeInit(device: RuntimeDevice, tunnel: RuntimeTunnel, state: TunnelState): void {
+    state.status = "connecting";
+    state.inboundSpi = this.newSpi();
+    state.messageId += 1;
+    this.dirtyDevices.add(device.id);
+    this.sendIke(device, tunnel, tunnel.peer, null, {
+      kind: "ike",
+      type: "init",
+      messageId: state.messageId,
+      keyId: tunnel.keyId,
+      localNetworks: tunnel.local.map((item) => item.text),
+      remoteNetworks: tunnel.remote.map((item) => item.text),
+      spi: state.inboundSpi,
+      reason: null,
+    });
+  }
+
+  /** Message IKE émis par le pare-feu depuis l'adresse de l'interface du tunnel (ou celle qui a reçu la demande). */
+  private sendIke(device: RuntimeDevice, tunnel: RuntimeTunnel | null, destination: string, source: string | null, message: IkeMessage, exchange: string | null = null): void {
+    const from = source ?? (tunnel ? (device.portById.get(tunnel.portId)?.ipv4?.address ?? null) : null);
+    const id = exchange ?? `ike-${device.id}-${tunnel?.name ?? destination}#${String(message.messageId)}`;
+    this.emit("vpn.ike-sent", { tunnel: tunnel?.name ?? null, type: message.type, peer: destination, reason: message.reason }, { device, exchange: id, pdu: message });
+    this.sendLocal(device, { source: from, destination, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: IKE_PORT, destinationPort: IKE_PORT, payload: message } }, { kind: "local" }, id);
+  }
+
+  /** Message IKE reçu par le pare-feu (UDP 500 vers l'une de ses adresses). */
+  private onIke(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, message: IkeMessage, exchange: string | null): void {
+    const tunnel = device.firewall?.tunnels.find((item) => item.peer === packet.source) ?? null;
+    const state = tunnel ? this.tunnelState(device.id, tunnel.name) : undefined;
+    this.emit("vpn.ike-received", { tunnel: tunnel?.name ?? null, type: message.type, from: packet.source, reason: message.reason }, { device, port, exchange, pdu: message });
+    this.dirtyDevices.add(device.id);
+    const reply = (fields: Partial<IkeMessage> & Pick<IkeMessage, "type">) => {
+      this.sendIke(device, tunnel, packet.source, packet.destination, { kind: "ike", messageId: message.messageId, keyId: null, localNetworks: [], remoteNetworks: [], spi: null, reason: null, ...fields }, exchange);
+    };
+    switch (message.type) {
+      case "init": {
+        const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((item) => b.includes(item));
+        const reason: IkeRejectReason | null = !tunnel || !state
+          ? "no-tunnel"
+          : message.keyId !== tunnel.keyId
+            ? "auth"
+            : !sameSet(message.localNetworks, tunnel.remote.map((item) => item.text)) || !sameSet(message.remoteNetworks, tunnel.local.map((item) => item.text))
+              ? "selectors"
+              : null;
+        if (reason !== null || !tunnel || !state) {
+          this.emit("vpn.refused", { tunnel: tunnel?.name ?? null, peer: packet.source, reason: reason ?? "no-tunnel" }, { device, port, exchange });
+          if (state) {
+            state.status = "failed";
+            state.reason = reason;
+          }
+          reply({ type: "reject", reason: reason ?? "no-tunnel" });
+          return;
+        }
+        state.status = "up";
+        state.reason = null;
+        state.inboundSpi = this.newSpi();
+        state.outboundSpi = message.spi;
+        state.sendSequence = 0;
+        state.dpdPending = false;
+        state.dpdMisses = 0;
+        this.emit("vpn.tunnel-up", { tunnel: tunnel.name, peer: tunnel.peer, inboundSpi: state.inboundSpi, outboundSpi: state.outboundSpi, role: "responder" }, { device, port, exchange });
+        reply({ type: "accept", spi: state.inboundSpi, localNetworks: tunnel.local.map((item) => item.text), remoteNetworks: tunnel.remote.map((item) => item.text) });
+        return;
+      }
+      case "accept":
+        if (!tunnel || state?.status !== "connecting" || message.messageId !== state.messageId) return;
+        state.status = "up";
+        state.reason = null;
+        state.outboundSpi = message.spi;
+        state.sendSequence = 0;
+        state.dpdPending = false;
+        state.dpdMisses = 0;
+        this.emit("vpn.tunnel-up", { tunnel: tunnel.name, peer: tunnel.peer, inboundSpi: state.inboundSpi, outboundSpi: state.outboundSpi, role: "initiator" }, { device, port, exchange });
+        return;
+      case "reject":
+        if (!tunnel || state?.status !== "connecting") return;
+        state.status = "failed";
+        state.reason = message.reason;
+        state.inboundSpi = null;
+        this.emit("vpn.rejected", { tunnel: tunnel.name, peer: tunnel.peer, reason: message.reason }, { device, port, exchange });
+        return;
+      case "dpd":
+        // Un pair qui ne connaît plus le tunnel ne répond pas : l'autre extrémité finira par le déclarer mort.
+        if (state?.status === "up") reply({ type: "dpd-ack" });
+        return;
+      case "dpd-ack":
+        if (state?.status === "up") {
+          state.dpdPending = false;
+          state.dpdMisses = 0;
+        }
+        return;
+    }
+  }
+
+  private closeTunnel(device: RuntimeDevice, tunnel: RuntimeTunnel, state: TunnelState, reason: "dpd"): void {
+    state.status = "down";
+    state.reason = reason;
+    state.inboundSpi = null;
+    state.outboundSpi = null;
+    state.dpdPending = false;
+    state.dpdMisses = 0;
+    this.emit("vpn.tunnel-down", { tunnel: tunnel.name, peer: tunnel.peer, reason }, { device });
+    this.dirtyDevices.add(device.id);
+  }
+
+  /** Encapsulation ESP d'un paquet routé vers un tunnel, puis émission vers le pair comme un paquet du pare-feu. */
+  private vpnSend(device: RuntimeDevice, tunnelName: string, inner: Ipv4Packet, exchange: string | null): void {
+    const tunnel = device.firewall?.tunnels.find((item) => item.name === tunnelName);
+    const state = this.tunnelState(device.id, tunnelName);
+    if (!tunnel || state?.status !== "up" || state.outboundSpi === null) {
+      this.emit("vpn.no-tunnel", { tunnel: tunnelName, destination: inner.destination, status: state?.status ?? "down" }, { device, exchange, pdu: inner });
+      return;
+    }
+    state.sendSequence += 1;
+    state.packetsOut += 1;
+    this.dirtyDevices.add(device.id);
+    const esp: EspPacket = { kind: "esp", spi: state.outboundSpi, sequence: state.sendSequence, inner };
+    this.emit("vpn.encapsulated", { tunnel: tunnelName, peer: tunnel.peer, spi: esp.spi, sequence: esp.sequence, source: inner.source, destination: inner.destination }, { device, exchange, pdu: esp });
+    const from = device.portById.get(tunnel.portId)?.ipv4?.address ?? null;
+    this.sendLocal(device, { source: from, destination: tunnel.peer, ttl: this.initialTtl(device), payload: esp }, { kind: "local" }, exchange);
+  }
+
+  /** Paquet ESP reçu : SA retrouvée par son SPI, sélecteurs vérifiés, puis paquet intérieur traité comme venant de la zone VPN. */
+  private onEsp(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, esp: EspPacket, exchange: string | null): void {
+    const tunnel = device.firewall?.tunnels.find((item) => this.tunnelState(device.id, item.name)?.inboundSpi === esp.spi && this.tunnelState(device.id, item.name)?.status === "up");
+    const state = tunnel ? this.tunnelState(device.id, tunnel.name) : undefined;
+    if (!tunnel || !state) {
+      this.emit("vpn.esp-dropped", { spi: esp.spi, from: packet.source, reason: "unknown-spi" }, { device, port, exchange, pdu: esp });
+      return;
+    }
+    const inside = (list: RuntimeTunnel["local"], address: string) => {
+      const value = (parseIpv4(address) ?? 0) >>> 0;
+      return list.some((network) => networkAddress(value, network.prefixLength) >>> 0 === network.network);
+    };
+    if (!inside(tunnel.remote, esp.inner.source) || !inside(tunnel.local, esp.inner.destination)) {
+      this.emit("vpn.esp-dropped", { spi: esp.spi, from: packet.source, reason: "selectors", source: esp.inner.source, destination: esp.inner.destination }, { device, port, exchange, pdu: esp });
+      return;
+    }
+    state.packetsIn += 1;
+    this.dirtyDevices.add(device.id);
+    this.emit("vpn.decapsulated", { tunnel: tunnel.name, spi: esp.spi, sequence: esp.sequence, source: esp.inner.source, destination: esp.inner.destination }, { device, port, exchange, pdu: esp.inner });
+    this.firewallReceive(device, port, esp.inner, exchange, true);
   }
 
   /** Route par défaut SD-WAN : vers la passerelle du membre actif, sur son interface. */
@@ -2293,6 +2563,11 @@ export class Simulation {
   /** Relais d'un routeur (ou d'un pare-feu après sa décision) : route, TTL décrémenté, résolution ARP. */
   private forward(device: RuntimeDevice, packet: Ipv4Packet, exchange: string | null, where: Where): RuntimePort | null {
     const destination = parseIpv4(packet.destination) ?? 0;
+    const blackhole = device.firewall ? this.tunnelDown(device, destination) : null;
+    if (blackhole) {
+      this.emit("vpn.no-tunnel", { tunnel: blackhole.name, destination: packet.destination, status: blackhole.status }, where);
+      return null;
+    }
     const routes = this.routes(device);
     const route = lookup(routes, destination);
     if (!route?.port) {
@@ -2302,6 +2577,10 @@ export class Simulation {
     }
     const forwarded: Ipv4Packet = { ...packet, ttl: packet.ttl - 1 };
     this.emit("ip.forward", { ...routeParams(route, destination), ttl: forwarded.ttl }, { ...where, pdu: forwarded });
+    if (route.tunnel !== undefined) {
+      this.vpnSend(device, route.tunnel, forwarded, exchange);
+      return route.port;
+    }
     this.resolveAndSend(device, route.port, route.nextHop ?? destination, forwarded, { kind: "forwarded" }, exchange);
     return route.port;
   }
@@ -2357,7 +2636,7 @@ export class Simulation {
    *    (horaire compris) ; à défaut, refus implicite ;
    * 7. acceptation : NAT source, session, relais.
    */
-  private firewallReceive(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, exchange: string | null): void {
+  private firewallReceive(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, exchange: string | null, fromTunnel = false): void {
     const firewall = device.firewall;
     if (!firewall) return;
     const where: Where = { device, port, exchange, pdu: packet };
@@ -2414,7 +2693,7 @@ export class Simulation {
       }
     }
     // 3. NAT de destination : adresse virtuelle liée à l'interface de réception (et au port, s'il est précisé).
-    const vip = flow
+    const vip = flow && !fromTunnel
       ? firewall.virtualIps.find(
           (item) => item.interface === port.portId && item.external === packet.destination && (item.protocol === null || (item.protocol === flow.protocol && item.externalPort === flow.destinationPort)),
         )
@@ -2422,6 +2701,14 @@ export class Simulation {
     // 4. Paquet destiné au pare-feu lui-même : seul le ping autorisé sur l'interface de réception lui est remis.
     if (!vip && this.ownsAddress(device, destinationValue)) {
       if (payload.kind === "icmp" && payload.type === "echo-reply" && this.sdwanReply(device, packet, payload.identifier, payload.sequence, exchange)) return;
+      if (!fromTunnel && payload.kind === "udp" && payload.destinationPort === IKE_PORT && payload.payload.kind === "ike") {
+        this.onIke(device, port, packet, payload.payload, exchange);
+        return;
+      }
+      if (!fromTunnel && payload.kind === "esp") {
+        this.onEsp(device, port, packet, payload, exchange);
+        return;
+      }
       if (payload.kind === "icmp" && payload.type === "echo-request" && firewall.adminPing.has(port.portId)) {
         this.emit("ip.local", { destination: packet.destination }, where);
         this.deliverLocal(device, packet, exchange, port);
@@ -2453,14 +2740,19 @@ export class Simulation {
     const natDestinationPort = vip?.mappedPort ?? flow.destinationPort;
     const dnat = vip ? rewritePacket(packet, packet.source, flow.sourcePort, natDestination, natDestinationPort) : packet;
     if (vip) this.emit("fw.dnat", { vip: vip.name, destination: packet.destination, port: flow.protocol === "icmp" ? null : flow.destinationPort, mapped: natDestination, mappedPort: flow.protocol === "icmp" ? null : natDestinationPort }, where);
-    // 6. Route vers la destination traduite, zones, politique.
+    // 6. Route vers la destination traduite, zones, politique. Réseau d'un tunnel non établi : rien ne part en clair.
+    const blackhole = this.tunnelDown(device, parseIpv4(natDestination) ?? 0);
+    if (blackhole) {
+      this.emit("vpn.no-tunnel", { tunnel: blackhole.name, destination: natDestination, status: blackhole.status }, where);
+      return;
+    }
     const route = lookup(this.routes(device), parseIpv4(natDestination) ?? 0);
     if (!route?.port) {
       this.forward(device, dnat, exchange, where);
       return;
     }
-    const fromZone = firewall.zones.get(port.portId) ?? null;
-    const toZone = firewall.zones.get(route.port.parent ?? route.port.portId) ?? null;
+    const fromZone = fromTunnel ? "vpn" : (firewall.zones.get(port.portId) ?? null);
+    const toZone = route.kind === "vpn" ? "vpn" : (firewall.zones.get(route.port.parent ?? route.port.portId) ?? null);
     const sourceValue = parseIpv4(packet.source) ?? 0;
     const natDestinationValue = parseIpv4(natDestination) ?? 0;
     const servicePort = flow.protocol === "icmp" ? null : natDestinationPort;
@@ -2685,6 +2977,24 @@ export class Simulation {
         })),
       log: [...(state?.log ?? [])],
       wallClock: this.firewallMinute(firewall),
+      tunnels: firewall.tunnels.map((tunnel) => {
+        const state = this.tunnelState(device.id, tunnel.name);
+        return {
+          name: tunnel.name,
+          interface: tunnel.portId,
+          peer: tunnel.peer,
+          localNetworks: tunnel.local.map((item) => item.text),
+          remoteNetworks: tunnel.remote.map((item) => item.text),
+          initiator: state?.initiator ?? false,
+          status: state?.status ?? "down",
+          reason: state?.reason ?? null,
+          inboundSpi: state?.inboundSpi ?? null,
+          outboundSpi: state?.outboundSpi ?? null,
+          packetsOut: state?.packetsOut ?? 0,
+          packetsIn: state?.packetsIn ?? 0,
+          dpdMisses: state?.dpdMisses ?? 0,
+        };
+      }),
       sdwan: (() => {
         const sdwan = this.sdwan.get(device.id);
         return sdwan
@@ -2734,6 +3044,10 @@ export class Simulation {
     }
     const packet: Ipv4Packet = { kind: "ipv4", ...draft, source: draft.source ?? route.port.ipv4.address, identification };
     this.emit("ip.route", routeParams(route, destination), { device, port: route.port, exchange, pdu: packet });
+    if (route.tunnel !== undefined) {
+      this.vpnSend(device, route.tunnel, packet, exchange);
+      return;
+    }
     this.resolveAndSend(device, route.port, route.nextHop ?? destination, packet, origin, exchange);
   }
 
@@ -2778,6 +3092,11 @@ export class Simulation {
       if (port) this.onVrrp(device, port, packet, message, exchange);
       return;
     }
+    if (message.kind === "esp") {
+      // Seul un pare-feu termine un tunnel : ailleurs, le paquet ESP est abandonné.
+      this.emit("vpn.esp-dropped", { spi: message.spi, from: packet.source, reason: "not-endpoint" }, where);
+      return;
+    }
     if (message.type === "echo-request") {
       this.emit("icmp.echo-request", { source: packet.source, identifier: message.identifier, sequence: message.sequence }, where);
       const reply: PacketDraft = {
@@ -2807,6 +3126,8 @@ export class Simulation {
     const message = offending.payload;
     // OSPF et VRRP : messages de groupe du réseau local, jamais relayés ; rien à signaler.
     if (message.kind === "ospf" || message.kind === "vrrp") return;
+    // ESP : simplification NetForge, aucune erreur ICMP pour un paquet de tunnel perdu en route (la perte est constatée par le contrôle de vivacité).
+    if (message.kind === "esp") return;
     // RFC 1122 §3.2.2 : jamais d'erreur ICMP en réponse à une erreur ICMP.
     if (message.kind === "icmp" && isIcmpError(message)) {
       this.emit("icmp.error-suppressed", { type, code }, { device, exchange, pdu: offending });
@@ -2890,6 +3211,8 @@ export class Simulation {
       }
     } else if (message.kind === "app") {
       if (this.onAppDatagram(device, packet, datagram, message, exchange)) return;
+    } else if (message.kind === "ike") {
+      // Hors pare-feu : aucun service IKE, port inaccessible comme pour tout port UDP fermé.
     } else if (port && datagram.destinationPort === DHCP_SERVER_PORT && device.kind === "router") {
       this.onDhcpServer(device, port, message, exchange);
       return;

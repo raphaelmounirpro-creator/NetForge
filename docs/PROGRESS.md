@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 10 — NG Firewall
 
-**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires), 4 (profils de sécurité simulés) et 5a (SD-WAN) terminées et vérifiées le 2026-11-14. Tranche 5 découpée : 5a SD-WAN, 5b VPN IPsec pédagogique.
+**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires), 4 (profils de sécurité simulés), 5a (SD-WAN) et 5b (VPN IPsec site à site) terminées et vérifiées le 2026-11-14. Tranche 5 découpée : 5a SD-WAN, 5b VPN site à site, 5c VPN d'accès distant.
 
 ### Périmètre retenu
 
@@ -51,8 +51,32 @@ La ligne « phase 10 » de la feuille de route (FW-01 à FW-04 ; spécification 
 | NAT | Source traduite et retour détraduit ; serveur de la DMZ publié joignable depuis le WAN par l'adresse publique ; ordre NAT destination → routage → politique → NAT source testé ; politique hors horaire non appliquée | atteint : `engine/firewall-nat.test.ts` (NAT par l'interface et par plage avec ARP mandataire, absence de retour sans NAT, erreur ICMP détraduite, échos traduits, redirection de port avec politique sur la destination traduite, adresse entière publiée, horaires : samedi, fin de plage, tour de la semaine), `project/firewall-nat.test.ts` (console et formulaires équivalents, migration v18 → v19), `nat.spec.ts` (sortie traduite, publication, sessions traduites, horloge réglée et refus expliqué) |
 | Profils | Catégorie, application, signature et fichier de test bloqués, chacun expliqué par des métadonnées documentées ; aucune cryptographie revendiquée | atteint : `engine/firewall-security.test.ts` (chaque blocage en HTTP, comportement HTTPS sans et avec inspection TLS), `project/security.test.ts` (métadonnées, profils, console, migration), `i18n/simulation.test.ts` (textes sur traces réelles), `security.spec.ts` ; table et sources dans [protocols/pare-feu.md](protocols/pare-feu.md) |
 | SD-WAN | Sonde dégradée → bascule SD-WAN observable | atteint : `engine/firewall-sdwan.test.ts` (pertes datées, mise hors service au seuil, bascule et NAT par le nouveau lien, retour au rétablissement, câble coupé, plus aucun membre, sondes vers la passerelle, déterminisme), `project/sdwan.test.ts` (membres, sondes, console équivalente et rejouable, migration v20 → v21), `i18n/simulation.test.ts` (textes sur traces réelles), `sdwan.spec.ts` (bascule observée dans Edge) |
-| VPN | Trafic entre sites par le tunnel ; tunnel coupé observable | à faire |
+| VPN | Trafic entre sites par le tunnel ; tunnel coupé observable | atteint pour le site à site : `engine/firewall-vpn.test.ts` (négociation, refus d'authentification et de sélecteurs, ping et TCP par le tunnel sans adresse privée sur R1, contrôles manqués datés, tunnel tombé et trafic refusé, renégociation, réseau hors tunnel rejeté, déterminisme), `project/vpn.test.ts`, `i18n/simulation.test.ts` (textes et inspecteur sur traces réelles), `vpn.spec.ts` ; accès distant (5c) à faire |
 | HA | Bascule actif/passif observable, sessions conservées ; pare-feux logiques isolés | à faire |
+
+### Vérifications de la tranche VPN site à site (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche SD-WAN commitée (`23ba17f`).
+- Sources consultées le 2026-11-14 : RFC 7296 (§1.2, §2, §2.4, §2.9, §3.1, §3.10.1, §3.13.1) et RFC 4303 (§2, §2.1, §2.2), texte lu sur rfc-editor.org.
+- Aucune modification de comportement pour un document sans tunnel : les 288 tests du moteur antérieurs passent sans modification.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **729 tests** : format 253, moteur 296, interface 125, contrats 2, API 53 sur PostgreSQL réel ;
+  - bundle principal 1 572 kB (449 kB gzip), Worker 379 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **56 parcours** réussis au premier passage, dont les 2 de `vpn.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15).
+- Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : section VPN de l'onglet Pare-feu, inspecteur (en-tête ESP puis paquet protégé), panneau d'exécution après la coupure (tunnel marqué ✕ et en rouge, « pair muet »).
+- Défauts trouvés et corrigés en route :
+  - attente de renégociation mal datée dans mon test : le ping fait pendant la panne avait avancé l'horloge jusqu'à 25 s ;
+  - aucun scénario de test n'atteignait un contrôle de vivacité acquitté : premier scénario des textes prolongé jusqu'à 6 s ;
+  - règle de lint (fonction fléchée renvoyant une expression vide).
+- Deux variantes de « paquet ESP ignoré » (SPI inconnu, équipement qui n'est pas un pare-feu) n'apparaissent dans aucun scénario de référence : leurs gabarits existent (vérifiés par le typage), sans test sur trace réelle.
+- Format **v22**, moteur **0.20.0**, correcteur **v15**, exercices **v5**.
+- Limites connues : voir [protocols/pare-feu.md](protocols/pare-feu.md) et D-071.
+  - Aucune cryptographie ; négociation en une demande et une réponse.
+  - Site à site seulement : accès distant en tranche 5c.
+  - Pas de NAT-T ; ESP refusé par un pare-feu intermédiaire.
 
 ### Vérifications de la tranche SD-WAN (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

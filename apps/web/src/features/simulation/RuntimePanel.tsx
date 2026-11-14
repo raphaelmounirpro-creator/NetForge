@@ -2,7 +2,7 @@ import type { DeviceView } from "@netforge/engine";
 import { useId, useMemo, type ReactNode } from "react";
 import { Button } from "../../components/ui/Button";
 import { compareNames, fill, messages } from "../../i18n";
-import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText, sdwanLines, sdwanSummary } from "../../i18n/firewall";
+import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText, sdwanLines, sdwanSummary, tunnelLines } from "../../i18n/firewall";
 import { buildNameIndex, formatSimTime, ospfSequence, type NameIndex } from "../../i18n/simulation";
 import { useLabStore, type Selection } from "../lab/store";
 import { simulation } from "./services";
@@ -217,6 +217,16 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
               <Entry key={line.label} main={line.label} detail={line.detail} />
             ))}
           </EntryList>
+          {device.firewall.tunnels.length > 0 && (
+            <EntryList title={messages.firewall.runtime.vpn} empty={null}>
+              {tunnelLines(device.firewall).map((line) => (
+                <li key={line.label} className={`rounded-sm border border-border px-2 py-1.5 text-xs break-words ${line.up ? "text-text" : "font-semibold text-danger"}`}>
+                  {`${line.up ? "✓" : "✕"} ${line.label}`}
+                  <span className="block font-normal text-text-muted">{line.detail}</span>
+                </li>
+              ))}
+            </EntryList>
+          )}
           {device.firewall.sdwan && (
             <EntryList title={messages.firewall.runtime.sdwan} empty={null}>
               {sdwanSummary(device.firewall).map((line) => (

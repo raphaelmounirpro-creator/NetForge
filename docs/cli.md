@@ -93,6 +93,8 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `sdwan member <port> <passerelle> [priority <1-100>]` / `sdwan member <port> delete` | configuration | Membre SD-WAN (priorité 1 par défaut ; la plus petite est préférée) |
 | `sdwan probe <cible\|gateway> [interval <1-60>] [failures <1-10>] [recoveries <1-10>]` | configuration | Sondes SD-WAN : cible (gateway : passerelle de chaque membre), intervalle en secondes, pertes avant panne, réponses avant rétablissement |
 | `show sdwan` | tous | Membre actif, cible des sondes et état de chaque membre (état d'exécution) |
+| `vpn tunnel <nom> interface <port> peer <adresse> local <réseau>/<préfixe>[,…] remote <réseau>/<préfixe>[,…] key <identifiant>` / `vpn tunnel <nom> delete` | configuration | Tunnel IPsec site à site pédagogique ; l'identifiant de clé est un libellé comparé tel quel, jamais une clé |
+| `show vpn` | tous | État de chaque tunnel : négociation, cause d'un refus, SPI, paquets envoyés et reçus (état d'exécution) |
 | `show firewall policies\|sessions\|log\|objects` | tous | Politiques et compteurs, sessions, journal du trafic (état d'exécution) ; objets (projet) |
 
 ## PC (outils)

@@ -1,7 +1,7 @@
 import type { FirewallLogView, FirewallSessionView, FirewallView } from "@netforge/engine";
 import { formatClockTime, type FirewallConfig, type FirewallProfile, type FirewallSchedule, type FirewallVirtualIp } from "@netforge/project";
 import { fill, messages } from "./index";
-import { formatDuration, formatSimTime } from "./simulation";
+import { formatDuration, formatSimTime, spiText } from "./simulation";
 
 /** Textes de l'état d'exécution du pare-feu, partagés par le panneau et la console. */
 const t = messages.firewall;
@@ -61,6 +61,31 @@ export function profileText(item: FirewallProfile): string {
 
 export function firewallClockText(clock: { readonly day: keyof typeof t.days; readonly minutes: number }): string {
   return fill(r.wallClock, { day: t.days[clock.day], time: `${String(Math.floor(clock.minutes / 60)).padStart(2, "0")}:${String(clock.minutes % 60).padStart(2, "0")}` });
+}
+
+/** Tunnels VPN : état, cause, SPI et compteurs (panneau d'exécution et console). */
+export function tunnelLines(view: FirewallView): Array<{ label: string; detail: string; up: boolean }> {
+  const s = messages.simulation;
+  return view.tunnels.map((tunnel) => ({
+    label: fill(r.tunnel, {
+      name: tunnel.name,
+      interface: tunnel.interface,
+      peer: tunnel.peer,
+      status: s.vpnStatuses[tunnel.status],
+      reason: tunnel.reason === null ? "" : fill(r.tunnelReason, { reason: tunnel.reason === "dpd" ? r.tunnelDeadPeer : s.ikeReasons[tunnel.reason] }),
+    }),
+    detail: fill(r.tunnelDetail, {
+      local: tunnel.localNetworks.join(", "),
+      remote: tunnel.remoteNetworks.join(", "),
+      role: s.vpnRoles[tunnel.initiator ? "initiator" : "responder"],
+      inbound: tunnel.inboundSpi === null ? "—" : spiText(tunnel.inboundSpi),
+      outbound: tunnel.outboundSpi === null ? "—" : spiText(tunnel.outboundSpi),
+      out: tunnel.packetsOut,
+      in: tunnel.packetsIn,
+      misses: tunnel.dpdMisses === 0 ? "" : fill(r.tunnelMisses, { misses: tunnel.dpdMisses }),
+    }),
+    up: tunnel.status === "up",
+  }));
 }
 
 /** État SD-WAN : membre actif, cible des sondes, puis chaque membre (configuration et état). */

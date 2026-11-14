@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 21,
+  "schemaVersion": 22,
   "models": {
     "catalog": 4
   },
@@ -393,7 +393,8 @@
           "minutes": 540
         },
         "profiles": [],
-        "sdwan": null
+        "sdwan": null,
+        "tunnels": []
       }
     },
     "srv": {
