@@ -1,4 +1,4 @@
-import type { FirewallLogView, FirewallSessionView, FirewallView } from "@netforge/engine";
+import type { DeviceView, FirewallLogView, FirewallSessionView, FirewallView } from "@netforge/engine";
 import { formatClockTime, type FirewallConfig, type FirewallProfile, type FirewallSchedule, type FirewallVirtualIp } from "@netforge/project";
 import { fill, messages } from "./index";
 import { formatDuration, formatSimTime, spiText } from "./simulation";
@@ -86,6 +86,39 @@ export function tunnelLines(view: FirewallView): Array<{ label: string; detail: 
     }),
     up: tunnel.status === "up",
   }));
+}
+
+/** Postes connectés à l'accès distant d'un pare-feu. */
+export function remoteClientLines(view: FirewallView): Array<{ label: string; detail: string }> {
+  return view.remoteClients.map((client) => ({
+    label: fill(r.remoteClient, { address: client.address, peer: client.peer }),
+    detail: fill(r.remoteClientDetail, {
+      inbound: spiText(client.inboundSpi),
+      outbound: client.outboundSpi === null ? "—" : spiText(client.outboundSpi),
+      out: client.packetsOut,
+      in: client.packetsIn,
+      misses: client.dpdMisses === 0 ? "" : fill(r.tunnelMisses, { misses: client.dpdMisses }),
+    }),
+  }));
+}
+
+/** Client VPN d'un PC : passerelle, état et cause, adresse attribuée et compteurs. */
+export function vpnClientLine(client: NonNullable<DeviceView["vpnClient"]>): { label: string; detail: string; up: boolean } {
+  const s = messages.simulation;
+  const reason =
+    client.reason === null ? "" : client.reason === "dpd" ? r.vpnClientDeadPeer : client.reason === "local" ? r.vpnClientLocal : s.ikeReasons[client.reason];
+  return {
+    label: fill(r.vpnClientLine, { gateway: client.gateway, status: s.vpnStatuses[client.status], reason: reason === "" ? "" : fill(r.tunnelReason, { reason }) }),
+    detail: fill(r.vpnClientDetail, {
+      address: client.address ?? "—",
+      networks: client.networks.length === 0 ? "—" : client.networks.join(", "),
+      inbound: client.inboundSpi === null ? "—" : spiText(client.inboundSpi),
+      outbound: client.outboundSpi === null ? "—" : spiText(client.outboundSpi),
+      out: client.packetsOut,
+      in: client.packetsIn,
+    }),
+    up: client.status === "up",
+  };
 }
 
 /** État SD-WAN : membre actif, cible des sondes, puis chaque membre (configuration et état). */

@@ -188,9 +188,12 @@ const ESP_OVERHEAD_BYTES = 8 + 2 + 16;
  * acquittement (§2.4). Aucune cryptographie : l'identifiant de clé est
  * comparé tel quel.
  */
-export type IkeMessageType = "init" | "accept" | "reject" | "dpd" | "dpd-ack";
-/** Refus : authentification (AUTHENTICATION_FAILED, 24), sélecteurs (TS_UNACCEPTABLE, 38), aucun tunnel (NO_PROPOSAL_CHOSEN, 14). */
-export type IkeRejectReason = "auth" | "selectors" | "no-tunnel";
+export type IkeMessageType = "init" | "accept" | "reject" | "dpd" | "dpd-ack" | "delete";
+/**
+ * Refus : authentification (AUTHENTICATION_FAILED, 24), sélecteurs (TS_UNACCEPTABLE, 38),
+ * aucun tunnel (NO_PROPOSAL_CHOSEN, 14), aucune adresse à attribuer (INTERNAL_ADDRESS_FAILURE, 36).
+ */
+export type IkeRejectReason = "auth" | "selectors" | "no-tunnel" | "no-address";
 
 export interface IkeMessage {
   readonly kind: "ike";
@@ -205,6 +208,9 @@ export interface IkeMessage {
   /** SPI entrant choisi par l'émetteur (init, accept). */
   readonly spi: number | null;
   readonly reason: IkeRejectReason | null;
+  /** Accès distant : demande d'adresse (CFG_REQUEST, RFC 7296 §3.15) et adresse attribuée (CFG_REPLY, INTERNAL_IP4_ADDRESS). */
+  readonly configRequest: boolean;
+  readonly assignedAddress: string | null;
 }
 
 /** Paquet ESP (RFC 4303) : SPI, numéro de séquence (1 pour le premier paquet), paquet protégé. Aucun chiffrement réel. */
@@ -217,7 +223,9 @@ export interface EspPacket {
 
 function ikeBytes(message: IkeMessage): number {
   const selectors = (message.localNetworks.length + message.remoteNetworks.length) * IKE_SELECTOR_BYTES;
-  return IKE_HEADER_BYTES + selectors + (message.keyId === null ? 0 : 8 + message.keyId.length) + (message.spi === null ? 0 : 8) + (message.reason === null ? 0 : 8);
+  // Charges d'authentification, de SPI, de notification et de configuration : tailles indicatives (8 octets chacune, plus l'identifiant).
+  const config = (message.configRequest ? 8 : 0) + (message.assignedAddress === null ? 0 : 8);
+  return IKE_HEADER_BYTES + selectors + (message.keyId === null ? 0 : 8 + message.keyId.length) + (message.spi === null ? 0 : 8) + (message.reason === null ? 0 : 8) + config + (message.type === "delete" ? 8 : 0);
 }
 
 /** Port UDP de RIP (RFC 2453 §3.6) et groupe des routeurs RIP version 2 (§4.5). */

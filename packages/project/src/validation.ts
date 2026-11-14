@@ -125,6 +125,11 @@ function checkFirewall(doc: NfgDocument): Issue[] {
       else if (!config?.interfaces[tunnel.interface]?.ipv4) issues.push(warning("vpn.interface-no-address", { ...base, name: tunnel.name, portId: tunnel.interface }));
       if (firewall.tunnels.findIndex((item) => item.peer === tunnel.peer) !== index) issues.push(error("vpn.duplicate-peer", { ...base, name: tunnel.name, peer: tunnel.peer }));
     }
+    const remote = firewall.remoteAccess;
+    if (remote) {
+      if (!findPort(device.model, remote.interface)) issues.push(error("firewall.unknown-port", { ...base, portId: remote.interface }));
+      else if (!config?.interfaces[remote.interface]?.ipv4) issues.push(warning("vpn.remote-access-no-address", { ...base, portId: remote.interface }));
+    }
     for (const family of [firewall.pools, firewall.virtualIps, firewall.schedules, firewall.profiles, firewall.tunnels]) {
       const names = family.map((item) => item.name);
       for (const name of names.filter((item, index) => names.indexOf(item) !== index)) issues.push(error("firewall.duplicate-name", { ...base, name }));

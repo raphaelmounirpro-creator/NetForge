@@ -33,6 +33,8 @@ export const SDWAN_DEFAULTS = { intervalSeconds: 2, failures: 3, recoveries: 2 }
 export const FIREWALL_LIMITS = {
   tunnels: 4,
   tunnelNetworks: 4,
+  /** Plage d'adresses de l'accès distant : 256 adresses au plus. */
+  remotePool: 256,
   sdwanMembers: 4,
   profiles: 16,
   pools: 16,
@@ -68,9 +70,10 @@ export type FirewallSchedule = FirewallConfig["schedules"][number];
 export type FirewallProfile = FirewallConfig["profiles"][number];
 export type FirewallSdwan = NonNullable<FirewallConfig["sdwan"]>;
 export type FirewallTunnel = FirewallConfig["tunnels"][number];
+export type FirewallRemoteAccess = NonNullable<FirewallConfig["remoteAccess"]>;
 
 export function emptyFirewall(): FirewallConfig {
-  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK }, profiles: [], sdwan: null, tunnels: [] };
+  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK }, profiles: [], sdwan: null, tunnels: [], remoteAccess: null };
 }
 
 export function isWeekDay(value: string): value is WeekDay {

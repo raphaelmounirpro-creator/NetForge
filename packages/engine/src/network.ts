@@ -155,6 +155,14 @@ export interface RuntimeFirewall {
   readonly sdwan: FirewallSdwan | null;
   /** Tunnels IPsec site à site : réseaux protégés (entiers non signés) et leur écriture « adresse/préfixe ». */
   readonly tunnels: readonly RuntimeTunnel[];
+  /** Accès distant : plage d'adresses attribuées (entiers non signés), réseaux accessibles. */
+  readonly remoteAccess: {
+    readonly portId: string;
+    readonly start: number;
+    readonly end: number;
+    readonly networks: ReadonlyArray<{ readonly network: number; readonly prefixLength: number; readonly text: string }>;
+    readonly keyId: string;
+  } | null;
   /** Dans l'ordre d'évaluation ; une politique aux références introuvables (refusée par la validation) est ignorée. */
   readonly policies: readonly RuntimeFirewallPolicy[];
 }
@@ -305,6 +313,15 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
         list.map((item) => ({ network: (parseIpv4(item.address) ?? 0) >>> 0, prefixLength: item.prefixLength, text: `${item.address}/${String(item.prefixLength)}` }));
       return { name: tunnel.name, portId: tunnel.interface, peer: tunnel.peer, keyId: tunnel.keyId, local: networks(tunnel.localNetworks), remote: networks(tunnel.remoteNetworks) };
     }),
+    remoteAccess: config.remoteAccess
+      ? {
+          portId: config.remoteAccess.interface,
+          start: (parseIpv4(config.remoteAccess.poolStart) ?? 0) >>> 0,
+          end: (parseIpv4(config.remoteAccess.poolEnd) ?? 0) >>> 0,
+          networks: config.remoteAccess.networks.map((item) => ({ network: (parseIpv4(item.address) ?? 0) >>> 0, prefixLength: item.prefixLength, text: `${item.address}/${String(item.prefixLength)}` })),
+          keyId: config.remoteAccess.keyId,
+        }
+      : null,
     policies,
   };
 }

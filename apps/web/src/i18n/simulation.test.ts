@@ -7,6 +7,7 @@ import {
   securityScenario,
   sdwanScenario,
   vpnScenario,
+  remoteAccessScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -1022,5 +1023,74 @@ describe("VPN : textes", () => {
     const ike = pduLayers(init.pdu, names);
     expect(ike[0]?.fields.find(([label]) => label === "Sélecteurs de trafic")?.[1]).toBe("192.168.2.0/24 → 192.168.1.0/24");
     expect(ike[0]?.fields.find(([label]) => label === "Identifiant de clé")?.[1]).toBe("« CLE-AB » (authentification simulée, aucune clé)");
+  });
+});
+
+describe("VPN d'accès distant : textes", () => {
+  const second = 1_000_000_000;
+  function remoteRun(options: Parameters<typeof remoteAccessScenario>[0], commands: readonly SimCommand[], until: number | null = null, cut: string | null = null) {
+    const created = createSimulation(remoteAccessScenario(options));
+    if (!created.ok) throw new Error("document refusé");
+    const sim = created.simulation;
+    const trace: TraceEntry[] = [];
+    for (const command of commands) {
+      sim.enqueue(command);
+      trace.push(...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace);
+    }
+    if (cut) sim.enqueue({ type: "set-link", linkId: cut, up: false });
+    if (until !== null) trace.push(...sim.run({ until, maxEvents: 200_000 }).trace);
+    return { trace, snapshot: sim.snapshot() };
+  }
+  const connectNom = (deviceId: string, keyId = "NOMADE"): SimCommand => ({ type: "vpn-connect", deviceId, gateway: "203.0.113.2", keyId });
+  const runs = [
+    remoteRun({}, [connectNom("nom1"), { type: "ping", deviceId: "nom1", destination: "192.168.1.10", count: 1 }, { type: "vpn-disconnect", deviceId: "nom1" }, { type: "ping", deviceId: "pc1", destination: "10.8.0.10", count: 1 }]),
+    remoteRun({}, [connectNom("nom1", "AUTRE")]),
+    remoteRun({ singleAddress: true }, [connectNom("nom1"), connectNom("nom2")]),
+    remoteRun({}, [connectNom("nom1")], 21 * second, "l4"),
+  ];
+
+  it("explique connexion, attribution, refus, déconnexion et perte du poste aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const { trace, snapshot } of runs) {
+      const names = buildNameIndex(snapshot.devices);
+      for (const entry of trace) {
+        if (!entry.code.startsWith("vpn.") && !entry.code.startsWith("command.vpn-")) continue;
+        seen.add(entry.params["remote"] === true ? `${entry.code}/remote` : entry.code);
+        for (const level of ["beginner", "technical"] as const) {
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+        }
+      }
+    }
+    for (const code of [
+      "command.vpn-connect",
+      "command.vpn-disconnect",
+      "vpn.client-up",
+      "vpn.client-rejected",
+      "vpn.client-down",
+      "vpn.client-assigned",
+      "vpn.client-removed",
+      "vpn.refused/remote",
+      "vpn.ike-sent/remote",
+      "vpn.ike-received/remote",
+      "vpn.encapsulated/remote",
+      "vpn.decapsulated/remote",
+      "vpn.dpd-missed/remote",
+      "vpn.no-tunnel/remote",
+    ]) expect(seen, code).toContain(code);
+    expect(traceCategory("command.vpn-connect")).toBe("firewall");
+  });
+
+  it("formule l'attribution, la connexion, le refus faute d'adresse et la perte du poste", () => {
+    const text = (index: number, code: string, level: "beginner" | "technical" = "beginner") => {
+      const run = runs[index];
+      const entry = run?.trace.find((item) => item.code === code);
+      return run && entry ? formatTrace(entry, buildNameIndex(run.snapshot.devices), level) : "";
+    };
+    expect(text(0, "vpn.client-assigned")).toBe("FW1 attribue l'adresse 10.8.0.10 au poste distant 192.0.2.10.");
+    expect(text(0, "vpn.client-up")).toBe("NOM1 est connecté au VPN de 203.0.113.2 avec l'adresse 10.8.0.10 (réseaux joignables : 192.168.1.0/24).");
+    expect(text(0, "vpn.no-tunnel")).toBe("FW1 n'envoie rien vers 10.8.0.10 : aucun poste distant connecté n'utilise cette adresse.");
+    expect(text(2, "vpn.client-rejected")).toBe("NOM2 : la connexion VPN est refusée par 203.0.113.2 (plus aucune adresse libre dans la plage).");
+    expect(text(2, "vpn.client-rejected", "technical")).toMatch(/^Notification INTERNAL_ADDRESS_FAILURE \(36\) reçue/);
+    expect(text(3, "vpn.client-removed")).toBe("FW1 libère l'adresse 10.8.0.10 du poste distant 192.0.2.10 : le poste ne répond plus.");
   });
 });

@@ -68,7 +68,7 @@ describe("pare-feu NG-100 : modèle et configuration", () => {
     expect(CATALOG_VERSION).toBe(4);
     expect(getModel("NG-100").ports.map((port) => port.id)).toEqual(["ge0", "ge1", "ge2", "ge3", "ge4", "ge5"]);
     expect(doc.topology.devices[0]?.name).toBe("FW1");
-    expect(doc.configurations["fw9"]?.firewall).toEqual({ zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { day: "mon", minutes: 540 }, profiles: [], sdwan: null, tunnels: [] });
+    expect(doc.configurations["fw9"]?.firewall).toEqual({ zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { day: "mon", minutes: 540 }, profiles: [], sdwan: null, tunnels: [], remoteAccess: null });
     expect(validateDocument(doc)).toEqual([]);
   });
 

@@ -5,6 +5,7 @@ import {
   FIREWALL_ZONES,
   INTERFACE_ZONES,
   setVpnTunnel,
+  setVpnRemoteAccess,
   formatClockTime,
   getModel,
   moveFirewallPolicy,
@@ -460,6 +461,13 @@ export function FirewallTab({ projectId, doc, device, disabled }: { projectId: s
       <VipSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
       <ProfileSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <VpnSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
+      <RemoteAccessSection
+        key={firewall.remoteAccess ? `${firewall.remoteAccess.interface}-${firewall.remoteAccess.poolStart}-${firewall.remoteAccess.poolEnd}-${firewall.remoteAccess.keyId}` : "none"}
+        projectId={projectId}
+        device={device}
+        firewall={firewall}
+        disabled={disabled}
+      />
       <SdwanSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
       <ScheduleSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <ClockForm key={`${firewall.clock.day}-${String(firewall.clock.minutes)}`} projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
@@ -734,6 +742,64 @@ function VpnSection({ projectId, device, firewall, disabled }: { projectId: stri
         <TextField label={t.vpnKey} hint={t.vpnKeyHint} value={key} spellCheck={false} autoComplete="off" className="w-56" disabled={disabled} onChange={(event) => { setKey(event.target.value); }} />
         <Button type="submit" size="sm" variant="secondary" disabled={disabled} className="self-start">
           {t.saveObject}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Accès distant : même commande que « vpn remote-access » à la console. */
+function RemoteAccessSection({ projectId, device, firewall, disabled }: { projectId: string; device: Device; firewall: FirewallConfig; disabled: boolean }) {
+  const titleId = useId();
+  const ports = getModel(device.model).ports.map((port) => port.id);
+  const current = firewall.remoteAccess;
+  const cidrs = (list: ReadonlyArray<{ address: string; prefixLength: number }>) => list.map((item) => `${item.address}/${String(item.prefixLength)}`).join(", ");
+  const [iface, setIface] = useState(current?.interface ?? ports[0] ?? "");
+  const [pool, setPool] = useState(current ? `${current.poolStart}-${current.poolEnd}` : "");
+  const [networks, setNetworks] = useState(current ? cidrs(current.networks) : "");
+  const [key, setKey] = useState(current?.keyId ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const [poolStart = "", poolEnd = poolStart] = pool.split("-").map((item) => item.trim());
+    const value = { interface: iface, poolStart, poolEnd, networks: parseNetworks(networks), keyId: key.trim() };
+    setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setVpnRemoteAccess(doc, { deviceId: device.id, value }))));
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 id={titleId} className="text-sm font-semibold text-text">
+        {t.remoteTitle}
+      </h4>
+      <p className="text-xs text-text-muted">{t.remoteHint}</p>
+      {current ? (
+        <div className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1">
+          <span className="min-w-0 font-mono text-xs break-all text-text">
+            {fill(t.remoteText, { interface: current.interface, start: current.poolStart, end: current.poolEnd, networks: cidrs(current.networks), key: current.keyId })}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => {
+              setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setVpnRemoteAccess(doc, { deviceId: device.id, value: null }))));
+            }}
+          >
+            {t.remoteDelete}
+          </Button>
+        </div>
+      ) : (
+        <p className="text-sm text-text-muted">{t.remoteNone}</p>
+      )}
+      <form onSubmit={submit} noValidate aria-label={t.remoteTitle} className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <SelectField label={t.remoteInterface} value={iface} className="w-32" disabled={disabled} options={ports.map((port) => ({ value: port, label: port }))} onChange={(event) => { setIface(event.target.value); }} />
+          <TextField label={t.remotePool} value={pool} spellCheck={false} className="min-w-48 flex-1" disabled={disabled} onChange={(event) => { setPool(event.target.value); }} />
+        </div>
+        <TextField label={t.remoteNetworks} hint={t.vpnNetworksHint} value={networks} spellCheck={false} disabled={disabled} onChange={(event) => { setNetworks(event.target.value); }} />
+        <TextField label={t.vpnKey} hint={t.vpnKeyHint} value={key} spellCheck={false} autoComplete="off" className="w-56" disabled={disabled} onChange={(event) => { setKey(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary" disabled={disabled} className="self-start">
+          {t.remoteSave}
         </Button>
       </form>
       <ErrorLine error={error} />

@@ -28,7 +28,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 22;
+export const CURRENT_SCHEMA_VERSION = 23;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -235,6 +235,20 @@ const firewallSchema = z.strictObject({
       }),
     )
     .max(FIREWALL_LIMITS.tunnels),
+  /**
+   * Accès distant IPsec (v23, pédagogique) : interface d'écoute, plage
+   * d'adresses attribuées aux postes, réseaux accessibles, identifiant de
+   * clé simulé. null : pas d'accès distant.
+   */
+  remoteAccess: z
+    .strictObject({
+      interface: portIdSchema,
+      poolStart: ipv4AddressSchema,
+      poolEnd: ipv4AddressSchema,
+      networks: z.array(tunnelNetworkSchema).min(1).max(FIREWALL_LIMITS.tunnelNetworks),
+      keyId: z.string().regex(VPN_KEY_PATTERN),
+    })
+    .nullable(),
 });
 
 const deviceConfigSchema = z.strictObject({

@@ -22,7 +22,7 @@ describe("projet", () => {
   it("crée un projet vide au format courant", () => {
     const doc = emptyProject();
     expect(doc.format).toBe("netforge-project");
-    expect(doc.schemaVersion).toBe(22);
+    expect(doc.schemaVersion).toBe(23);
     expect(doc.faults).toEqual([]);
     expect(doc.topology).toEqual({ devices: [], links: [] });
   });

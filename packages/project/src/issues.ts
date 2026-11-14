@@ -202,6 +202,9 @@ export const ISSUE_CODES = [
   "vpn.duplicate-peer",
   "vpn.interface-no-address",
   "vpn.unknown-tunnel",
+  "vpn.invalid-remote-access",
+  "vpn.no-remote-access",
+  "vpn.remote-access-no-address",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];

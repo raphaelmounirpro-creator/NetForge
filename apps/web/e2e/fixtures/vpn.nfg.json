@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 22,
+  "schemaVersion": 23,
   "models": {
     "catalog": 4
   },
@@ -295,7 +295,8 @@
             ],
             "keyId": "CLE-AB"
           }
-        ]
+        ],
+        "remoteAccess": null
       }
     },
     "r1": {
@@ -496,7 +497,8 @@
             ],
             "keyId": "CLE-AB"
           }
-        ]
+        ],
+        "remoteAccess": null
       }
     },
     "pc2": {

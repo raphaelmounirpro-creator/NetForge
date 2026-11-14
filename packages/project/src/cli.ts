@@ -29,6 +29,7 @@ import {
   setSdwanMember,
   setSdwanProbe,
   setVpnTunnel,
+  setVpnRemoteAccess,
   deleteFirewallPolicy,
   moveFirewallPolicy,
   setInterfaceDhcp,
@@ -124,6 +125,8 @@ export type CliRequest =
   | { readonly kind: "show-firewall-objects" }
   | { readonly kind: "show-sdwan" }
   | { readonly kind: "show-vpn" }
+  | { readonly kind: "vpn-connect"; readonly gateway: string; readonly keyId: string }
+  | { readonly kind: "vpn-disconnect" }
   | { readonly kind: "clear-table"; readonly table: "arp" | "mac" }
   | { readonly kind: "help"; readonly entries: readonly CliHelpEntry[] }
   | { readonly kind: "clear-screen" };
@@ -1637,11 +1640,65 @@ const COMMANDS: readonly CommandSpec[] = [
     },
   },
   {
+    id: "vpn-remote-access",
+    words: ["vpn", "remote-access"],
+    syntax: "interface <port> pool <début>-<fin> networks <réseau>/<préfixe>[,…] key <identifiant> | delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: [],
+    maxArgs: 8,
+    run: ({ device, mode, args }) => {
+      if (args.length === 1 && args[0]?.toLowerCase() === "delete") return ok(mode, { edit: (doc) => setVpnRemoteAccess(doc, { deviceId: device.id, value: null }) });
+      const values: Record<string, string | undefined> = { interface: undefined, pool: undefined, networks: undefined, key: undefined };
+      for (let index = 0; index < args.length; index += 2) {
+        const word = (args[index] ?? "").toLowerCase();
+        const value = args[index + 1];
+        if (!(word in values)) return fail(mode, "cli.unexpected-argument", { word: args[index] ?? "" });
+        if (value === undefined) return fail(mode, "cli.missing-argument", { argument: word });
+        values[word] = value;
+      }
+      for (const word of Object.keys(values)) if (values[word] === undefined) return fail(mode, "cli.missing-argument", { argument: word });
+      const [poolStart = "", poolEnd = poolStart] = (values["pool"] ?? "").split("-");
+      const networks = (values["networks"] ?? "").split(",").map((item) => {
+        const [address = "", prefix = ""] = item.split("/");
+        return { address, prefixLength: /^\d{1,2}$/.test(prefix) ? Number(prefix) : Number.NaN };
+      });
+      const value = { interface: (values["interface"] ?? "").toLowerCase(), poolStart, poolEnd, networks, keyId: values["key"] ?? "" };
+      return ok(mode, { edit: (doc) => setVpnRemoteAccess(doc, { deviceId: device.id, value }) });
+    },
+  },
+  {
+    id: "vpn-connect",
+    words: ["vpn", "connect"],
+    syntax: "<passerelle> key <identifiant>",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: ["passerelle"],
+    maxArgs: 3,
+    run: ({ mode, args }) => {
+      const [gateway = "", keyword, keyId] = args;
+      if (keyword === undefined) return fail(mode, "cli.missing-argument", { argument: "key" });
+      if (keyword.toLowerCase() !== "key") return fail(mode, "cli.unexpected-argument", { word: keyword });
+      if (keyId === undefined) return fail(mode, "cli.missing-argument", { argument: "key" });
+      return ok(mode, { request: { kind: "vpn-connect", gateway, keyId } });
+    },
+  },
+  {
+    id: "vpn-disconnect",
+    words: ["vpn", "disconnect"],
+    syntax: "",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "vpn-disconnect" } }),
+  },
+  {
     id: "show-vpn",
     words: ["show", "vpn"],
     syntax: "",
     modes: ALL_MODES,
-    devices: ["firewall"],
+    devices: ["firewall", "pc"],
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-vpn" } }),
@@ -2007,6 +2064,8 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     for (const tunnel of firewall.tunnels) {
       lines.push(`vpn tunnel ${tunnel.name} interface ${tunnel.interface} peer ${tunnel.peer} local ${cidrs(tunnel.localNetworks)} remote ${cidrs(tunnel.remoteNetworks)} key ${tunnel.keyId}`);
     }
+    const remote = firewall.remoteAccess;
+    if (remote) lines.push(`vpn remote-access interface ${remote.interface} pool ${remote.poolStart}-${remote.poolEnd} networks ${cidrs(remote.networks)} key ${remote.keyId}`);
     if (firewall.clock.day !== DEFAULT_FIREWALL_CLOCK.day || firewall.clock.minutes !== DEFAULT_FIREWALL_CLOCK.minutes) lines.push(`clock ${firewall.clock.day} ${formatClockTime(firewall.clock.minutes)}`);
     for (const policy of firewall.policies) {
       lines.push(

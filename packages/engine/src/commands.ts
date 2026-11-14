@@ -45,6 +45,18 @@ export type SimCommand =
       readonly url: string;
     }
   | {
+      /** Client VPN d'accès distant d'un PC : connexion à la passerelle (adresse publique du pare-feu) avec un identifiant de clé simulé. */
+      readonly type: "vpn-connect";
+      readonly deviceId: string;
+      readonly gateway: string;
+      readonly keyId: string;
+    }
+  | {
+      /** Déconnexion du client VPN d'un PC. */
+      readonly type: "vpn-disconnect";
+      readonly deviceId: string;
+    }
+  | {
       /** Test de connexion TCP ou UDP d'un PC (v17) vers une adresse IPv4 ou un nom, et un port. */
       readonly type: "connect";
       readonly deviceId: string;
@@ -67,6 +79,8 @@ export const COMMAND_ERROR_CODES = [
   "command.invalid-port",
   "command.invalid-url",
   "command.too-many-connections",
+  "command.invalid-key",
+  "command.no-vpn-client",
   "command.interrupted",
 ] as const;
 

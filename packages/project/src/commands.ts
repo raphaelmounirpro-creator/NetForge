@@ -1095,6 +1095,46 @@ export function setVpnTunnel(
   return withFirewall(doc, context, { ...firewall, tunnels: upsertNamed(firewall.tunnels, tunnel) });
 }
 
+/**
+ * Accès distant (v23) : interface d'écoute, plage d'adresses attribuées
+ * (256 au plus), réseaux accessibles, identifiant de clé simulé ; null le retire.
+ */
+export function setVpnRemoteAccess(
+  doc: NfgDocument,
+  params: { deviceId: string; value: { interface: string; poolStart: string; poolEnd: string; networks: ReadonlyArray<{ address: string; prefixLength: number }>; keyId: string } | null },
+): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { device, firewall } = context;
+  if (params.value === null) {
+    if (firewall.remoteAccess === null) return fail(error("vpn.no-remote-access", {}));
+    return withFirewall(doc, context, { ...firewall, remoteAccess: null });
+  }
+  const input = params.value;
+  if (!findPort(device.model, input.interface)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: input.interface }));
+  const start = parseIpv4(input.poolStart);
+  const end = parseIpv4(input.poolEnd);
+  if (start === null) return fail(error("ipv4.invalid-address", { value: input.poolStart }));
+  if (end === null) return fail(error("ipv4.invalid-address", { value: input.poolEnd }));
+  const size = (end >>> 0) - (start >>> 0) + 1;
+  const validNetworks =
+    input.networks.length >= 1 &&
+    input.networks.length <= FIREWALL_LIMITS.tunnelNetworks &&
+    input.networks.every((network) => {
+      const value = parseIpv4(network.address);
+      return value !== null && Number.isInteger(network.prefixLength) && network.prefixLength >= 0 && network.prefixLength <= 32 && networkAddress(value, network.prefixLength) >>> 0 === value >>> 0;
+    });
+  if (size < 1 || size > FIREWALL_LIMITS.remotePool || !validNetworks || !VPN_KEY_PATTERN.test(input.keyId)) return fail(error("vpn.invalid-remote-access", { max: FIREWALL_LIMITS.remotePool }));
+  const remoteAccess = {
+    interface: input.interface,
+    poolStart: input.poolStart,
+    poolEnd: input.poolEnd,
+    networks: input.networks.map((item) => ({ address: item.address, prefixLength: item.prefixLength })),
+    keyId: input.keyId,
+  };
+  return withFirewall(doc, context, { ...firewall, remoteAccess });
+}
+
 /** Sondes SD-WAN (v21) : cible (null : passerelle de chaque membre), intervalle, seuils d'échecs et de réussites. */
 export function setSdwanProbe(doc: NfgDocument, params: { deviceId: string; target: string | null; intervalSeconds: number; failures: number; recoveries: number }): CommandResult {
   const context = firewallOf(doc, params.deviceId);

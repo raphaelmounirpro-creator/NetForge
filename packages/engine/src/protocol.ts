@@ -35,6 +35,8 @@ export const simCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("dhcp"), deviceId: identifier, action: z.enum(["renew", "release"]) }),
   z.strictObject({ type: z.literal("nslookup"), deviceId: identifier, name: z.string().max(256) }),
   z.strictObject({ type: z.literal("web"), deviceId: identifier, url: z.string().max(300) }),
+  z.strictObject({ type: z.literal("vpn-connect"), deviceId: identifier, gateway: z.string().max(64), keyId: z.string().max(64) }),
+  z.strictObject({ type: z.literal("vpn-disconnect"), deviceId: identifier }),
   z.strictObject({ type: z.literal("connect"), deviceId: identifier, destination: z.string().max(256), protocol: z.enum(["tcp", "udp"]), port: z.int().min(1).max(65535) }),
 ]);
 

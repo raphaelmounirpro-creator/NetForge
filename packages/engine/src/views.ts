@@ -278,8 +278,18 @@ export interface FirewallView {
     readonly remoteNetworks: readonly string[];
     readonly initiator: boolean;
     readonly status: "down" | "connecting" | "up" | "failed";
-    readonly reason: "auth" | "selectors" | "no-tunnel" | "dpd" | null;
+    readonly reason: "auth" | "selectors" | "no-tunnel" | "no-address" | "dpd" | null;
     readonly inboundSpi: number | null;
+    readonly outboundSpi: number | null;
+    readonly packetsOut: number;
+    readonly packetsIn: number;
+    readonly dpdMisses: number;
+  }>;
+  /** Postes connectés par l'accès distant : adresse attribuée, adresse publique du poste, SPI, compteurs. */
+  readonly remoteClients: ReadonlyArray<{
+    readonly address: string;
+    readonly peer: string;
+    readonly inboundSpi: number;
     readonly outboundSpi: number | null;
     readonly packetsOut: number;
     readonly packetsIn: number;
@@ -466,6 +476,19 @@ export interface DeviceView {
   readonly sockets: readonly SocketView[];
   /** Pare-feu (NG-100). */
   readonly firewall: FirewallView | null;
+  /** Client VPN d'accès distant d'un PC (null : jamais connecté). */
+  readonly vpnClient: {
+    readonly gateway: string;
+    readonly status: "connecting" | "up" | "failed" | "down";
+    readonly reason: "auth" | "selectors" | "no-tunnel" | "no-address" | "dpd" | "local" | null;
+    readonly address: string | null;
+    readonly networks: readonly string[];
+    readonly inboundSpi: number | null;
+    readonly outboundSpi: number | null;
+    readonly packetsOut: number;
+    readonly packetsIn: number;
+    readonly dpdMisses: number;
+  } | null;
 }
 
 export type PingFailure = "no-address" | "no-route" | "host-unreachable" | "queue-full";

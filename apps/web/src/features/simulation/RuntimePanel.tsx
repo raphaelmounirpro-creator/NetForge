@@ -2,7 +2,7 @@ import type { DeviceView } from "@netforge/engine";
 import { useId, useMemo, type ReactNode } from "react";
 import { Button } from "../../components/ui/Button";
 import { compareNames, fill, messages } from "../../i18n";
-import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText, sdwanLines, sdwanSummary, tunnelLines } from "../../i18n/firewall";
+import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
 import { buildNameIndex, formatSimTime, ospfSequence, type NameIndex } from "../../i18n/simulation";
 import { useLabStore, type Selection } from "../lab/store";
 import { simulation } from "./services";
@@ -209,6 +209,20 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
         </>
       )}
 
+      {device.vpnClient && (
+        <EntryList title={messages.firewall.runtime.vpnClient} empty={null}>
+          {(() => {
+            const line = vpnClientLine(device.vpnClient);
+            return (
+              <li className={`rounded-sm border border-border px-2 py-1.5 text-xs break-words ${line.up ? "text-text" : "font-semibold text-danger"}`}>
+                {`${line.up ? "✓" : "✕"} ${line.label}`}
+                <span className="block font-normal text-text-muted">{line.detail}</span>
+              </li>
+            );
+          })()}
+        </EntryList>
+      )}
+
       {device.firewall && (
         <>
           <EntryList title={messages.firewall.runtime.policies} empty={null}>
@@ -223,6 +237,16 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
                 <li key={line.label} className={`rounded-sm border border-border px-2 py-1.5 text-xs break-words ${line.up ? "text-text" : "font-semibold text-danger"}`}>
                   {`${line.up ? "✓" : "✕"} ${line.label}`}
                   <span className="block font-normal text-text-muted">{line.detail}</span>
+                </li>
+              ))}
+            </EntryList>
+          )}
+          {device.firewall.remoteClients.length > 0 && (
+            <EntryList title={messages.firewall.runtime.remoteClients} empty={null}>
+              {remoteClientLines(device.firewall).map((line) => (
+                <li key={line.label} className="rounded-sm border border-border px-2 py-1.5 text-xs break-words text-text">
+                  {`✓ ${line.label}`}
+                  <span className="block text-text-muted">{line.detail}</span>
                 </li>
               ))}
             </EntryList>

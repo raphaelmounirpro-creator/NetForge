@@ -26,6 +26,8 @@ export interface SimulationController {
   nslookup: (deviceId: string, name: string) => Promise<Reply>;
   connect: (deviceId: string, destination: string, port: number, protocol: "tcp" | "udp") => Promise<Reply>;
   web: (deviceId: string, url: string) => Promise<Reply>;
+  vpnConnect: (deviceId: string, gateway: string, keyId: string) => Promise<Reply>;
+  vpnDisconnect: (deviceId: string) => Promise<Reply>;
   /** Arrête la simulation (projet fermé). */
   stop: () => void;
   /** Changement de projet actif : la simulation d'un autre projet est mise en pause. */
@@ -89,6 +91,8 @@ export function createSimulationController(createWorker: () => WorkerPort): Simu
     nslookup: (deviceId, name) => whenLoaded(() => client.request({ type: "command", command: { type: "nslookup", deviceId, name } })),
     connect: (deviceId, destination, port, protocol) => whenLoaded(() => client.request({ type: "command", command: { type: "connect", deviceId, destination, port, protocol } })),
     web: (deviceId, url) => whenLoaded(() => client.request({ type: "command", command: { type: "web", deviceId, url } })),
+    vpnConnect: (deviceId, gateway, keyId) => whenLoaded(() => client.request({ type: "command", command: { type: "vpn-connect", deviceId, gateway, keyId } })),
+    vpnDisconnect: (deviceId) => whenLoaded(() => client.request({ type: "command", command: { type: "vpn-disconnect", deviceId } })),
     stop: () => {
       client.terminate();
       store().clear();

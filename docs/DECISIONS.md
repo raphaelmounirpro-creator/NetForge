@@ -448,3 +448,12 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Accès distant reporté** à une tranche suivante (poste nomade, adresse attribuée par le pare-feu) : il demande un client VPN sur les PC.
 - **Versions** : format v22 (migration : aucun tunnel), moteur 0.20.0. Correcteur inchangé (v15) : un document sans tunnel reçoit les mêmes résultats. Exercices inchangés (v5).
 - **Correction de la tranche SD-WAN** : la priorité par défaut de `sdwan member` à la console était 10, contre 1 au formulaire et dans la documentation ; elle est alignée sur 1.
+
+## D-072 — VPN d'accès distant pédagogique, format v23 (phase 10)
+
+- **Client VPN = action de simulation**, comme un ping : un poste nomade se connecte quand l'utilisateur le décide, et la connexion n'a pas de sens hors simulation. Seul le pare-feu reçoit une configuration (format v23 : interface, plage, réseaux, identifiant de clé) ; le format des PC est inchangé.
+- **Attribution par la négociation** (CFG_REQUEST / CFG_REPLY de la RFC 7296 §3.15) plutôt que par DHCP : c'est ce que l'élève observe avec un client réel ; refus INTERNAL_ADDRESS_FAILURE quand la plage est épuisée.
+- **Une adresse par poste**, reconnue à son adresse publique : une reconnexion reçoit la même adresse. Pas de traduction d'adresse entre le poste et la passerelle (pas de NAT-T).
+- **Contrôle mutuel de vivacité** (5 s, 3 manqués), comme pour les tunnels ; la déconnexion annonce la suppression de la SA (charge Delete, §3.11).
+- **Paquets de tunnel jamais tunnelés** : les messages IKE et ESP ignorent les routes « VPN » ; cela évite une boucle si la passerelle appartenait aux réseaux protégés.
+- **Versions** : format v23 (migration : pas d'accès distant), moteur 0.21.0, protocole du Worker étendu (commandes `vpn-connect` et `vpn-disconnect`, validées par Zod). Correcteur inchangé (v15), exercices inchangés (v5).

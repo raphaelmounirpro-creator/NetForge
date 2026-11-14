@@ -1,6 +1,6 @@
 # Pare-feu NG-100 : zones, politiques et suivi de connexions
 
-Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4), puis SD-WAN à sondes ICMP (tranche 5a) et VPN IPsec site à site pédagogique (tranche 5b).
+Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4), puis SD-WAN à sondes ICMP (tranche 5a), VPN IPsec site à site (tranche 5b) et d'accès distant (tranche 5c), pédagogiques.
 
 Le NG-100 est un équipement générique : il ne reproduit l'interface ni le comportement d'aucun produit commercial. Ses six ports RJ45 (ge0 à ge5) sont des interfaces routées. On peut leur donner une adresse IPv4 et des routes statiques, comme à un routeur. Il ne fait pas de routage dynamique et n'a pas de sous-interface.
 
@@ -23,7 +23,10 @@ Références consultées le 2026-11-14 :
   - §2.4 : contrôle de vivacité par une demande INFORMATIONAL vide, qui doit être acquittée ; un pair n'est déclaré mort qu'après des tentatives répétées ;
   - §2.9 : sélecteurs de trafic (plages d'adresses) ; s'ils ne conviennent pas, notification TS_UNACCEPTABLE ;
   - §3.1 : en-tête IKE de 28 octets ; §3.13.1 : sélecteur IPv4 de 16 octets ;
-  - §3.10.1 : notifications AUTHENTICATION_FAILED (24), NO_PROPOSAL_CHOSEN (14), TS_UNACCEPTABLE (38).
+  - §3.10.1 : notifications AUTHENTICATION_FAILED (24), NO_PROPOSAL_CHOSEN (14), TS_UNACCEPTABLE (38), INTERNAL_ADDRESS_FAILURE (36) ;
+  - §3.11 : la charge Delete désigne une SA que l'émetteur a supprimée ;
+  - §3.15 : demande et réponse de configuration (CFG_REQUEST, CFG_REPLY), attributs INTERNAL_IP4_ADDRESS (1) et INTERNAL_IP4_SUBNET (13) ;
+  - §3.15.4 : INTERNAL_ADDRESS_FAILURE seulement si aucune adresse ne peut être attribuée.
 - **RFC 4303**, *IP Encapsulating Security Payload (ESP)* — https://www.rfc-editor.org/rfc/rfc4303 :
   - §2 : protocole IP 50 ;
   - §2.1 : SPI, valeurs 1 à 255 réservées, 0 jamais émis ;
@@ -125,6 +128,20 @@ Un tunnel relie deux pare-feux : interface de sortie, adresse publique du pair, 
 
 Exemple (scénario `vpnScenario`) : FW2 (198.51.100.2) négocie avec FW1 (203.0.113.2). Le ping de PC1 vers PC2 passe la politique 10 de FW1 (LAN → VPN), est encapsulé, traverse R1 qui ne connaît aucun réseau privé, puis passe la politique 20 de FW2 (VPN → LAN). Après la coupure R1–FW2, les contrôles de 10, 15 et 20 s sont manqués : le tunnel tombe à 20 s, et le ping est refusé par FW1.
 
+### Accès distant (poste nomade)
+
+Un pare-feu peut accepter des postes nomades : interface d'écoute, plage d'adresses à attribuer (256 au plus), réseaux accessibles (1 à 4), identifiant de clé. Côté PC, il n'y a rien à configurer dans le projet : le client VPN est une action de la simulation (formulaire « Client VPN », console `vpn connect <passerelle> key <identifiant>` et `vpn disconnect`).
+
+- **Connexion** : le poste envoie une demande avec l'identifiant de clé et une demande de configuration (CFG_REQUEST). Le pare-feu vérifie l'identifiant, puis attribue la première adresse libre de la plage (la même à un poste déjà connecté, reconnu à son adresse publique). Sa réponse (CFG_REPLY) porte l'adresse et les réseaux accessibles. Refus : identifiant différent (AUTHENTICATION_FAILED), plage épuisée (INTERNAL_ADDRESS_FAILURE). Sans réponse, le poste redemande toutes les 5 s ; après un refus, il attend une nouvelle action.
+- **Routes** : le poste installe une route « VPN » par réseau accessible, vers la passerelle ; le trafic vers ces réseaux part de l'**adresse attribuée**, encapsulé. Le pare-feu installe une route /32 vers chaque adresse attribuée, par le poste.
+- **Politiques** : le trafic du poste entre dans la zone VPN ; il faut une politique VPN → LAN (par exemple depuis un objet couvrant la plage). Les réponses passent par la session.
+- **Vérifications à la réception** : le pare-feu exige comme source l'adresse attribuée au poste et comme destination un réseau accessible ; le poste exige l'inverse.
+- **Vivacité** : le poste et le pare-feu se contrôlent mutuellement toutes les 5 s ; au 3e contrôle manqué, chacun supprime la connexion.
+- **Déconnexion** : le poste annonce la suppression de sa SA (charge Delete) ; le pare-feu libère l'adresse.
+- **Adresse de la plage sans poste** : le trafic vers elle est refusé, jamais envoyé en clair.
+
+Exemple (scénario `remoteAccessScenario`) : NOM1 (192.0.2.10) se connecte à FW1 (203.0.113.2) et reçoit 10.8.0.10 ; son ping vers PC1 (192.168.1.10) passe la politique 10 (VPN → LAN) et PC1 voit la source 10.8.0.10. R1 ne voit que les adresses publiques.
+
 ## SD-WAN (sondes et bascule)
 
 Un pare-feu peut répartir sa sortie vers Internet entre **deux à quatre liens** (membres). Chaque membre est une interface, une passerelle et une priorité de 1 à 100 (la plus petite est préférée).
@@ -195,7 +212,7 @@ Exemple (scénario `sdwanScenario`) : ge2 (priorité 1) et ge3 (priorité 2), so
 - **VPN** :
   - aucune cryptographie (chiffrement, intégrité, échange de clés) ; identifiant de clé comparé en clair ;
   - négociation réduite à une demande et sa réponse, sans renouvellement des SA ni durée de vie ;
-  - site à site seulement : l'accès distant (poste nomade) est prévu dans une tranche suivante ;
+  - accès distant : un seul accès par pare-feu, une connexion par poste, aucune authentification d'utilisateur (identifiant de clé seulement), pas de DNS ni de routes poussés au-delà des réseaux accessibles ; le client VPN n'est pas enregistré dans le projet ;
   - pas de NAT-T (UDP 4500) : les deux extrémités doivent se joindre sans traduction ;
   - un pare-feu placé entre les deux extrémités refuse l'ESP qui le traverse (protocole non suivi) ;
   - aucune erreur ICMP n'est émise pour un paquet ESP perdu en route ; la perte est constatée par le contrôle de vivacité ;
@@ -239,6 +256,15 @@ Exemple (scénario `sdwanScenario`) : ge2 (priorité 1) et ge3 (priorité 2), so
   - réseau absent du tunnel rejeté à la réception ;
   - déterminisme.
 - `packages/project/src/vpn.test.ts` : tunnels (création, remplacement, retrait, refus, interface sans adresse signalée, zone VPN réservée), console équivalente et rejouable, migration v21 → v22.
+- `packages/engine/src/firewall-remote-access.test.ts` (scénario `remoteAccessScenario`) :
+  - attribution, réseaux reçus, SPI croisés, routes /32 et VPN ;
+  - ping et connexion TCP par le tunnel avec l'adresse attribuée, aucune adresse privée sur R1 ;
+  - deux postes, plage épuisée, identifiant refusé ;
+  - commandes refusées ;
+  - déconnexion annoncée et adresse libérée, trafic vers elle refusé ;
+  - câble du poste coupé : suppression des deux côtés à 20 s ;
+  - déterminisme.
+- `apps/web/e2e/remote-access.spec.ts` : connexion au formulaire, ping, état du poste et du pare-feu, déconnexion à la console ; formulaire du pare-feu et console équivalents, identifiant refusé.
 - `apps/web/e2e/vpn.spec.ts` : tunnel établi, ping par le tunnel, en-tête ESP dans l'inspecteur, tunnel tombé après une coupure, `show vpn` ; formulaire et console équivalents.
 - `packages/engine/src/firewall-sdwan.test.ts` (scénario `sdwanScenario`) :
   - chaque lien sondé par son interface, trafic par le membre de meilleure priorité, route SD-WAN ;

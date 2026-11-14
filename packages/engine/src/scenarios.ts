@@ -27,6 +27,7 @@ import {
   setSdwanMember,
   setSdwanProbe,
   setVpnTunnel,
+  setVpnRemoteAccess,
   type Application,
   type WebCategory,
   type WeekDay,
@@ -252,6 +253,35 @@ export function vpnScenario(options: { keyMismatch?: boolean; selectorMismatch?:
       .policy("fw1", 15, { from: ["dmz"], to: ["vpn"], log: true });
   }
   return builder.build();
+}
+
+/**
+ * VPN d'accès distant (v23) : PC1 192.168.1.10 (LAN, TCP 80) derrière FW1
+ * (ge2 203.0.113.2/30) ; R1 (« Internet », aucune route privée) dessert le
+ * réseau 192.0.2.0/24 des postes nomades NOM1 (192.0.2.10) et NOM2
+ * (192.0.2.11) par SW1. Accès distant de FW1 : plage 10.8.0.10-10.8.0.11
+ * (une seule adresse avec « singleAddress »), réseau 192.168.1.0/24,
+ * identifiant NOMADE. Politiques : 10 VPN → LAN depuis 10.8.0.0/24
+ * (journalisée), 20 LAN → WAN avec NAT.
+ * Câbles : l1 PC1–FW1, l2 FW1–R1, l3 R1–SW1, l4 SW1–NOM1, l5 SW1–NOM2.
+ */
+export function remoteAccessScenario(options: { singleAddress?: boolean } = {}): NfgDocument {
+  return new ScenarioBuilder("remote-access", "Pare-feu : VPN d'accès distant")
+    .device("pc1", "PC", 80, 220).device("fw1", "NG-100", 300, 220).device("r1", "R-200", 520, 220)
+    .device("sw1", "S-24", 740, 220).device("nom1", "PC", 960, 140).device("nom2", "PC", 960, 300)
+    .link("pc1", "eth0", "fw1", "ge0").link("fw1", "ge2", "r1", "ge0").link("r1", "ge1", "sw1", "ge1")
+    .link("sw1", "ge2", "nom1", "eth0").link("sw1", "ge3", "nom2", "eth0")
+    .ip("pc1", "eth0", "192.168.1.10/24").gateway("pc1", "192.168.1.1").listen("pc1", "tcp", 80)
+    .ip("fw1", "ge0", "192.168.1.1/24").ip("fw1", "ge2", "203.0.113.2/30").route("fw1", "0.0.0.0/0", "203.0.113.1")
+    .ip("r1", "ge0", "203.0.113.1/30").ip("r1", "ge1", "192.0.2.1/24")
+    .ip("nom1", "eth0", "192.0.2.10/24").gateway("nom1", "192.0.2.1")
+    .ip("nom2", "eth0", "192.0.2.11/24").gateway("nom2", "192.0.2.1")
+    .zone("fw1", "ge0", "lan").zone("fw1", "ge2", "wan")
+    .fwAddress("fw1", "LAN", "192.168.1.0/24").fwAddress("fw1", "NOMADES", "10.8.0.0/24")
+    .vpnRemoteAccess("fw1", "ge2", options.singleAddress === true ? "10.8.0.10-10.8.0.10" : "10.8.0.10-10.8.0.11", ["192.168.1.0/24"], "NOMADE")
+    .policy("fw1", 10, { from: ["vpn"], to: ["lan"], sources: ["NOMADES"], destinations: ["LAN"], log: true })
+    .policy("fw1", 20, { from: ["lan"], to: ["wan"], sources: ["LAN"], sourceNat: "interface" })
+    .build();
 }
 
 /**
@@ -698,6 +728,17 @@ export class ScenarioBuilder {
         return { address, prefixLength: Number(prefix) };
       });
     this.doc = ok(setVpnTunnel(this.doc, { deviceId, name, value: { interface: portId, peer, localNetworks: networks(local), remoteNetworks: networks(remote), keyId } }));
+    return this;
+  }
+
+  /** Accès distant d'un pare-feu ; plage « début-fin », réseaux en « adresse/préfixe ». */
+  vpnRemoteAccess(deviceId: string, portId: string, pool: string, networks: readonly string[], keyId: string): this {
+    const [poolStart = "", poolEnd = poolStart] = pool.split("-");
+    const list = networks.map((cidr) => {
+      const [address = "", prefix = "0"] = cidr.split("/");
+      return { address, prefixLength: Number(prefix) };
+    });
+    this.doc = ok(setVpnRemoteAccess(this.doc, { deviceId, value: { interface: portId, poolStart, poolEnd, networks: list, keyId } }));
     return this;
   }
 

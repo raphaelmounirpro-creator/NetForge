@@ -94,7 +94,9 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `sdwan probe <cible\|gateway> [interval <1-60>] [failures <1-10>] [recoveries <1-10>]` | configuration | Sondes SD-WAN : cible (gateway : passerelle de chaque membre), intervalle en secondes, pertes avant panne, réponses avant rétablissement |
 | `show sdwan` | tous | Membre actif, cible des sondes et état de chaque membre (état d'exécution) |
 | `vpn tunnel <nom> interface <port> peer <adresse> local <réseau>/<préfixe>[,…] remote <réseau>/<préfixe>[,…] key <identifiant>` / `vpn tunnel <nom> delete` | configuration | Tunnel IPsec site à site pédagogique ; l'identifiant de clé est un libellé comparé tel quel, jamais une clé |
-| `show vpn` | tous | État de chaque tunnel : négociation, cause d'un refus, SPI, paquets envoyés et reçus (état d'exécution) |
+| `vpn remote-access interface <port> pool <début>-<fin> networks <réseau>/<préfixe>[,…] key <identifiant>` / `vpn remote-access delete` | configuration | Accès distant du pare-feu : plage d'adresses attribuées (256 au plus), réseaux accessibles, identifiant de clé simulé |
+| `vpn connect <passerelle> key <identifiant>` / `vpn disconnect` | opération (PC) | Client VPN d'accès distant du poste (action de simulation, non enregistrée dans le projet) |
+| `show vpn` | tous (pare-feu, PC) | Pare-feu : tunnels et postes distants connectés ; PC : état du client VPN, adresse attribuée, réseaux (état d'exécution) |
 | `show firewall policies\|sessions\|log\|objects` | tous | Politiques et compteurs, sessions, journal du trafic (état d'exécution) ; objets (projet) |
 
 ## PC (outils)

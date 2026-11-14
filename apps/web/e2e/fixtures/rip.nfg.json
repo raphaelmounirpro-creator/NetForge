@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 22,
+  "schemaVersion": 23,
   "models": {
     "catalog": 4
   },

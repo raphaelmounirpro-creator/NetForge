@@ -1,7 +1,7 @@
 import { cliPrompt, configurationCommands, interpret, type CliRequest } from "@netforge/project";
 import { fill, formatIssue, messages } from "../../i18n";
 import { formatCliError, helpLines, ipconfig, netstat, showArp, showDhcp, showDns, showInterfaces, showMac, showOspf, showOspfDatabase, showRip, showVrrp, showBgp, showBandwidth, showPon, showRoutes, showStp, showVlans } from "../../i18n/console";
-import { firewallHitLines, firewallLogText, firewallObjectLines, firewallSessionText, sdwanLines, sdwanSummary, tunnelLines } from "../../i18n/firewall";
+import { firewallHitLines, firewallLogText, firewallObjectLines, firewallSessionText, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
 import { formatCommandError } from "../../i18n/simulation";
 import { useLabStore } from "../lab/store";
 import { consoleKey, EMPTY_CONSOLE, useConsoleStore } from "./consoleStore";
@@ -151,8 +151,36 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
       runtime(() => (view?.firewall ? (view.firewall.sessions.length === 0 ? [messages.firewall.runtime.sessionsNone] : view.firewall.sessions.map(firewallSessionText)) : []));
       return;
     case "show-vpn":
-      runtime(() => (view?.firewall ? (view.firewall.tunnels.length === 0 ? [messages.firewall.noObjects] : tunnelLines(view.firewall).map((line) => `${line.label} · ${line.detail}`)) : []));
+      runtime(() => {
+        if (view?.kind === "pc") {
+          if (!view.vpnClient) return [messages.simulation.vpnNoClient];
+          const line = vpnClientLine(view.vpnClient);
+          return [`${line.label} · ${line.detail}`];
+        }
+        if (!view?.firewall) return [];
+        const lines = [...tunnelLines(view.firewall), ...remoteClientLines(view.firewall)].map((line) => `${line.label} · ${line.detail}`);
+        return lines.length === 0 ? [messages.firewall.noObjects] : lines;
+      });
       return;
+    case "vpn-connect": {
+      const reply = await simulation.vpnConnect(deviceId, request.gateway, request.keyId);
+      if (!reply.ok) {
+        consoles.append(key, "error", [formatCommandError(reply.code, reply.params)]);
+        return;
+      }
+      consoles.append(key, "output", [fill(messages.simulation.vpnConnectStart, { gateway: request.gateway })]);
+      if (stale) consoles.append(key, "info", [t.staleNote]);
+      return;
+    }
+    case "vpn-disconnect": {
+      const reply = await simulation.vpnDisconnect(deviceId);
+      if (!reply.ok) {
+        consoles.append(key, "error", [formatCommandError(reply.code, reply.params)]);
+        return;
+      }
+      consoles.append(key, "output", [messages.simulation.vpnDisconnectStart]);
+      return;
+    }
     case "show-sdwan":
       runtime(() => (view?.firewall ? [...sdwanSummary(view.firewall), ...(sdwanLines(view.firewall) ?? []).map((line) => `${line.label} · ${line.detail}`)] : []));
       return;

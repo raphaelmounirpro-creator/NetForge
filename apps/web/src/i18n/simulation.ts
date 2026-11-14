@@ -128,7 +128,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "ping":
       return "icmp";
     default:
-      return code === "command.nslookup" ? "dns" : code === "command.connect" ? "app" : "system";
+      return code === "command.nslookup" ? "dns" : code === "command.connect" ? "app" : code === "command.vpn-connect" || code === "command.vpn-disconnect" ? "firewall" : "system";
   }
 }
 
@@ -226,8 +226,11 @@ type IkeType = keyof typeof t.ikeTexts;
 type IkeReason = keyof typeof t.ikeReasons;
 
 /** Valeurs dérivées des traces VPN : type de message, cause d'un refus, SPI, rôle, état. */
-function vpnValues(params: TraceParams): Record<string, string> {
+function vpnValues(params: TraceParams, code: string): Record<string, string> {
   const values: Record<string, string> = {};
+  const reasonParam = params["reason"];
+  if (code === "vpn.client-down" && (reasonParam === "dpd" || reasonParam === "local")) values["reasonText"] = t.vpnClientDown[reasonParam];
+  if (code === "vpn.client-removed" && (reasonParam === "dpd" || reasonParam === "delete")) values["reasonText"] = t.vpnClientRemoved[reasonParam];
   const reason = typeof params["reason"] === "string" && params["reason"] in t.ikeReasons ? (params["reason"] as IkeReason) : null;
   if (reason) {
     values["reasonText"] = t.ikeReasons[reason];
@@ -239,7 +242,7 @@ function vpnValues(params: TraceParams): Record<string, string> {
     values["ikeText"] = fill(t.ikeTexts[type], { reasonText: values["reasonText"] ?? "" });
     values["ikeTechnical"] = fill(t.ikeTechnical[type], { notifyText: values["notifyText"] ?? "" });
   }
-  values["tunnelText"] = typeof params["tunnel"] === "string" ? fill(t.vpnTunnel, { tunnel: params["tunnel"] }) : t.vpnNoTunnel;
+  values["tunnelText"] = params["remote"] === true ? t.vpnRemoteAccess : typeof params["tunnel"] === "string" ? fill(t.vpnTunnel, { tunnel: params["tunnel"] }) : t.vpnNoTunnel;
   for (const key of ["spi", "inboundSpi", "outboundSpi"]) {
     const value = params[key];
     if (typeof value === "number") values[`${key}Text`] = spiText(value);
@@ -252,6 +255,8 @@ function vpnValues(params: TraceParams): Record<string, string> {
 
 function templateKey(entry: TraceEntry): keyof typeof messages.trace {
   const params = entry.params;
+  // Accès distant : variante dédiée quand elle existe (le texte ne parle plus d'un tunnel nommé).
+  if (params["remote"] === true && `${entry.code}.remote` in messages.trace) return `${entry.code}.remote` as keyof typeof messages.trace;
   switch (entry.code) {
     case "command.link-down":
     case "command.link-up":
@@ -354,7 +359,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code === "dns.send-failed" || entry.code === "ping.unresolved" || entry.code === "app.unresolved") values["reasonText"] = dnsStatusText(params["reason"]);
   if (typeof params["protocol"] === "string") values["protocolText"] = params["protocol"].toUpperCase();
   if (entry.code.startsWith("fw.") || entry.code.startsWith("web.")) Object.assign(values, firewallValues(params));
-  if (entry.code.startsWith("vpn.")) Object.assign(values, vpnValues(params));
+  if (entry.code.startsWith("vpn.") || entry.code.startsWith("command.vpn-")) Object.assign(values, vpnValues(params, entry.code));
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
   }
