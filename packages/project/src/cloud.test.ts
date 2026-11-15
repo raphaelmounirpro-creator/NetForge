@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { configurationCommands, interpret, OPERATION_MODE, type CliMode } from "./cli.js";
 import { cloudConfigVersion, formatCloudSerial, nextCloudSerial, normalizeCloudSerial } from "./cloud.js";
-import { addDevice, claimCloudDevice, releaseCloudDevice, removeDevice, setCloudController, setCloudOrganization, setCloudPort, setCloudSite, setInterfaceIpv4, setSwitchport } from "./commands.js";
+import { addDevice, claimCloudDevice, connectPorts, releaseCloudDevice, removeDevice, setCloudController, setCloudOrganization, setCloudPort, setCloudSite, setInterfaceIpv4, setSwitchport } from "./commands.js";
 import { parseNfgValue } from "./io.js";
 import type { NfgDocument } from "./schema.js";
 import { expectOk, projectWith } from "./test-helpers.js";
@@ -68,13 +68,13 @@ describe("Cloud Manager : organisation, sites et inventaire", () => {
       organization: "Lycée Pasteur",
       controller: "cloud",
       sites: [{ name: "Lyon", ssids: [] }, { name: "Paris", ssids: [] }],
-      inventory: [{ serial: "NFS-0000-0001", site: "Lyon", ports: { ge2: { mode: "access", vlan: 10 } } }],
+      inventory: [{ serial: "NFS-0000-0001", site: "Lyon", ports: { ge2: { mode: "access", vlan: 10 } }, disabledPorts: [], poeOff: [] }],
       users: [],
     });
     expect(validateDocument(doc)).toEqual([]);
     // Changement de site : la configuration suit l'équipement.
     const moved = expectOk(claimCloudDevice(doc, { serial: "NFS-0000-0001", site: "Paris" }));
-    expect(moved.cloud?.inventory).toEqual([{ serial: "NFS-0000-0001", site: "Paris", ports: { ge2: { mode: "access", vlan: 10 } } }]);
+    expect(moved.cloud?.inventory).toEqual([{ serial: "NFS-0000-0001", site: "Paris", ports: { ge2: { mode: "access", vlan: 10 } }, disabledPorts: [], poeOff: [] }]);
     const released = expectOk(releaseCloudDevice(doc, { serial: "NFS-0000-0001" }));
     expect(released.cloud?.inventory).toEqual([]);
   });
@@ -132,6 +132,21 @@ describe("Cloud Manager : organisation, sites et inventaire", () => {
     const legacy = projectWith(["pc1", "PC"]);
     const { cloud: _none, ...previous } = legacy;
     const migrated = parseNfgValue({ ...previous, schemaVersion: 25, models: { catalog: 4 } });
-    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([null, 6]);
+    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([null, 7]);
+  });
+});
+
+describe("Cloud Manager : validation des VLAN d'un switch géré", () => {
+  it("juge les ports d'un switch revendiqué sur la configuration du Cloud Manager, pas sur l'usine", () => {
+    let doc = projectWith(["r1", "R-200"], ["sw1", "SC-24P"]);
+    doc = expectOk(connectPorts(doc, { linkId: "l1", a: { deviceId: "r1", portId: "ge0" }, b: { deviceId: "sw1", portId: "ge1" } }));
+    doc = expectOk(setInterfaceIpv4(doc, { deviceId: "r1", portId: "ge0.20", ipv4: { address: "192.168.20.1", prefixLength: 24 } }));
+    const warned = validateDocument(doc).map((issue) => issue.code);
+    expect(warned).toContain("vlan.subinterfaces-on-access-port");
+    doc = expectOk(setCloudOrganization(doc, { name: "Lycée" }));
+    doc = expectOk(setCloudSite(doc, { name: "Lyon", present: true }));
+    doc = expectOk(claimCloudDevice(doc, { serial: "NFS-0000-0001", site: "Lyon" }));
+    doc = expectOk(setCloudPort(doc, { serial: "NFS-0000-0001", portId: "ge1", switchport: { mode: "trunk", nativeVlan: 1, allowedVlans: "all" } }));
+    expect(validateDocument(doc).map((issue) => issue.code)).not.toContain("vlan.subinterfaces-on-access-port");
   });
 });

@@ -382,6 +382,19 @@ function migrateV26toV27(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v27 → v28 : état des ports (activation, PoE) dans l'inventaire du Cloud Manager ; catalogue 7 (PoE). */
+function migrateV27toV28(doc: Record<string, unknown>): Record<string, unknown> {
+  const cloud = doc["cloud"];
+  return {
+    ...doc,
+    schemaVersion: 28,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 6 ? { ...doc["models"], catalog: 7 } : doc["models"],
+    cloud: isRecord(cloud)
+      ? { ...cloud, inventory: Array.isArray(cloud["inventory"]) ? cloud["inventory"].map((entry: unknown) => (isRecord(entry) ? { ...entry, disabledPorts: [], poeOff: [] } : entry)) : cloud["inventory"] }
+      : cloud,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -413,6 +426,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   24: migrateV24toV25,
   25: migrateV25toV26,
   26: migrateV26toV27,
+  27: migrateV27toV28,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

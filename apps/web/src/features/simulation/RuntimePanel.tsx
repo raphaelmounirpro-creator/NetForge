@@ -7,6 +7,7 @@ import { downloadBlob } from "../storage/files";
 import { firewallLogCsv, firewallLogFileName } from "./exportFirewallLog";
 import { buildNameIndex, formatSimTime, ospfSequence, type NameIndex } from "../../i18n/simulation";
 import { accessPointClientLines, accessPointSsidLines, wifiClientLine } from "../../i18n/wifi";
+import { poeLines } from "../../i18n/poe";
 import { useLabStore, type Selection } from "../lab/store";
 import { simulation } from "./services";
 import type { SimulationSession } from "./store";
@@ -233,6 +234,21 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
               <span className="block font-normal text-text-muted">{line.detail}</span>
             </li>
           ))}
+        </EntryList>
+      )}
+      {device.poe && (
+        <EntryList title={messages.poe.title} empty={null}>
+          {(() => {
+            const poe = poeLines(device.poe, names);
+            return (
+              <>
+                <li className={`rounded-sm border border-border px-2 py-1.5 text-xs break-words ${poe.ok ? "text-text" : "font-semibold text-danger"}`}>{`${poe.ok ? "●" : "✕"} ${poe.summary}`}</li>
+                {poe.lines.map((line) => (
+                  <Entry key={line.label} main={line.label} detail={line.detail} />
+                ))}
+              </>
+            );
+          })()}
         </EntryList>
       )}
       {device.wifi && (

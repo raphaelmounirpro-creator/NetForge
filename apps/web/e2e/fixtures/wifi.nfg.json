@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 27,
+  "schemaVersion": 28,
   "models": {
-    "catalog": 6
+    "catalog": 7
   },
   "metadata": {
     "id": "wifi",
@@ -460,12 +460,16 @@
             "mode": "access",
             "vlan": 20
           }
-        }
+        },
+        "disabledPorts": [],
+        "poeOff": []
       },
       {
         "serial": "NFS-0000-0002",
         "site": "Lyon",
-        "ports": {}
+        "ports": {},
+        "disabledPorts": [],
+        "poeOff": []
       }
     ],
     "users": [

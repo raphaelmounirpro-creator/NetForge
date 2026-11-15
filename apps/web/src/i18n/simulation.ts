@@ -125,6 +125,8 @@ export function traceCategory(code: TraceCode): TraceCategory {
       return "firewall";
     case "cloud":
       return "cloud";
+    case "poe":
+      return "link";
     case "wifi":
       return "wifi";
     case "ip":
@@ -353,6 +355,31 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
   }
 }
 
+/** Watts au format français (virgule décimale). */
+export function formatWatts(value: number): string {
+  return String(Math.round(value * 10) / 10).replace(".", ",");
+}
+
+/** Textes dérivés des traces PoE : puissances et cause d'un refus ou d'une extinction. */
+function poeValues(params: TraceEntry["params"], names: NameIndex): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const key of ["demandW", "usedW", "budgetW"]) {
+    const value = params[key];
+    if (typeof value === "number") values[key] = formatWatts(value);
+  }
+  const reason = params["reason"];
+  if (typeof reason === "string" && reason in messages.poe.reasons) {
+    values["reasonText"] = fill(messages.poe.reasons[reason as keyof typeof messages.poe.reasons], {
+      device: typeof params["toDeviceId"] === "string" ? names.device(params["toDeviceId"]) : "",
+      port: typeof params["toPortId"] === "string" ? params["toPortId"] : "",
+      used: values["usedW"] ?? "",
+      budget: values["budgetW"] ?? "",
+      demand: values["demandW"] ?? "",
+    });
+  }
+  return values;
+}
+
 /** Textes dérivés des traces Wi-Fi : sécurité, cause, identité et portail captif. */
 function wifiValues(params: TraceEntry["params"], code: string): Record<string, string> {
   const w = messages.wifi;
@@ -408,6 +435,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
     values["ssidsText"] = typeof params["ssids"] === "number" ? fill(t.cloudSsidsText, { count: params["ssids"] }) : "";
   }
   if (entry.code.startsWith("wifi.") || entry.code.startsWith("command.wifi-")) Object.assign(values, wifiValues(params, entry.code));
+  if (entry.code.startsWith("poe.")) Object.assign(values, poeValues(params, names));
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
   }
@@ -662,6 +690,8 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           ...(pdu.ssids === undefined ? [] : [[f.cloudSsids, pdu.ssids.length === 0 ? v.ikeNone : pdu.ssids.map((ssid) => `${ssid.name} (${messages.wifi.securities[ssid.security]}, VLAN ${String(ssid.vlan)})`).join(", ")] as const]),
           ...(pdu.clients === undefined ? [] : [[f.cloudClients, pdu.clients.length === 0 ? v.ikeNone : pdu.clients.map((client) => `${names.mac(client.mac)} · ${client.ssid}`).join(", ")] as const]),
           ...(pdu.auth === undefined ? [] : [[f.cloudAuth, `${pdu.auth.identity} · ${names.mac(pdu.auth.client)}`] as const]),
+          ...(pdu.disabledPorts === undefined ? [] : [[f.cloudDisabled, pdu.disabledPorts.length === 0 ? v.ikeNone : pdu.disabledPorts.join(", ")] as const]),
+          ...(pdu.poeOff === undefined ? [] : [[f.cloudPoeOff, pdu.poeOff.length === 0 ? v.ikeNone : pdu.poeOff.join(", ")] as const]),
         ]),
       ];
     case "ha":

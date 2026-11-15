@@ -103,6 +103,8 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `site <nom>` / `site <nom> delete` | configuration (CLOUD-1) | Site du Cloud Manager |
 | `claim <numéro de série> site <nom>` / `release <numéro de série>` | configuration (CLOUD-1) | Revendique un équipement géré dans un site (ou le déplace), ou le retire de l'inventaire |
 | `cloud-port <numéro de série> <port> access <vlan> \| trunk [native <vlan>] [allowed <liste>\|all] \| default` | configuration (CLOUD-1) | Port d'un switch revendiqué, appliqué par l'équipement une fois adopté |
+| `cloud-port <numéro de série> <port> enable \| disable` / `cloud-port <numéro de série> <port> poe on \| off` | configuration (CLOUD-1) | Port activé ou désactivé ; PoE activé ou coupé (switch géré SC-24P) |
+| `show poe` | tous (switch géré, point d'accès) | Budget PoE et ports qui alimentent un équipement, ou alimentation du point d'accès (état d'exécution) |
 | `show cloud` | tous (équipement géré, CLOUD-1) | État de la gestion d'un équipement géré, ou équipements vus par le contrôleur (état d'exécution) |
 | `ssid <site> <nom> open \| wpa2 <phrase> \| wpa3 <phrase> \| enterprise vlan <n> [portal]` / `ssid <site> <nom> delete` | configuration (CLOUD-1) | SSID d'un site : sécurité (phrase pédagogique de 8 à 63 caractères pour WPA2 et WPA3), VLAN, portail captif |
 | `user <identité> password <mot de passe>` / `user <identité> delete` | configuration (CLOUD-1) | Compte 802.1X pédagogique, vérifié par le contrôleur |

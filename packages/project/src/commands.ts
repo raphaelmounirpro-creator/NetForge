@@ -590,7 +590,7 @@ export function claimCloudDevice(doc: NfgDocument, params: { serial: string; sit
     return withCloud(doc, { ...cloud, inventory: cloud.inventory.map((entry) => (entry.serial === serial ? { ...entry, site: params.site } : entry)) });
   }
   if (cloud.inventory.length >= CLOUD_LIMITS.inventory) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.inventory }));
-  return withCloud(doc, { ...cloud, inventory: [...cloud.inventory, { serial, site: params.site, ports: {} }] });
+  return withCloud(doc, { ...cloud, inventory: [...cloud.inventory, { serial, site: params.site, ports: {}, disabledPorts: [], poeOff: [] }] });
 }
 
 /**
@@ -650,6 +650,30 @@ export function releaseCloudDevice(doc: NfgDocument, params: { serial: string })
  * d'usine (accès VLAN 1). L'équipement doit être revendiqué et présent dans
  * le projet (pour connaître ses ports).
  */
+/**
+ * État d'un port d'un équipement revendiqué (v28) : activé ou désactivé,
+ * PoE activé ou coupé (source PoE seulement). Appliqué par l'équipement une
+ * fois adopté ; les champs absents restent inchangés.
+ */
+export function setCloudPortState(doc: NfgDocument, params: { serial: string; portId: string; enabled?: boolean; poe?: boolean }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  const serial = normalizeCloudSerial(params.serial) ?? params.serial.trim();
+  const entry = cloud.inventory.find((item) => item.serial === serial);
+  if (!entry) return fail(error("cloud.not-claimed", { serial }));
+  const device = doc.topology.devices.find((item) => doc.configurations[item.id]?.serialNumber === serial);
+  if (!device) return fail(error("cloud.serial-unknown", { serial }));
+  if (!findPort(device.model, params.portId)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
+  if (params.poe !== undefined && getModel(device.model).poeBudgetW === undefined) return fail(error("poe.not-supported", { deviceId: device.id, deviceName: device.name }));
+  // Listes triées dans l'ordre des ports du modèle : même configuration, même version.
+  const order = getModel(device.model).ports.map((port) => port.id);
+  const toggle = (list: readonly string[], present: boolean | undefined) =>
+    present === undefined ? [...list] : order.filter((id) => (id === params.portId ? present : list.includes(id)));
+  const disabledPorts = toggle(entry.disabledPorts, params.enabled === undefined ? undefined : !params.enabled);
+  const poeOff = toggle(entry.poeOff, params.poe === undefined ? undefined : !params.poe);
+  return withCloud(doc, { ...cloud, inventory: cloud.inventory.map((item) => (item.serial === serial ? { ...item, disabledPorts, poeOff } : item)) });
+}
+
 export function setCloudPort(doc: NfgDocument, params: { serial: string; portId: string; switchport: Switchport | null }): CommandResult {
   if (!doc.cloud) return fail(error("cloud.not-configured", {}));
   const cloud = doc.cloud;

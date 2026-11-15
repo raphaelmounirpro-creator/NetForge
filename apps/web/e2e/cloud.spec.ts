@@ -87,7 +87,7 @@ test("Cloud Manager : formulaires et console équivalents ; ports du switch gér
   await sites.getByLabel("Nom du site", { exact: true }).fill("Marseille");
   await sites.getByRole("button", { name: "Ajouter le site", exact: true }).click();
   await expect(page.getByRole("list", { name: "Sites", exact: true })).toContainText("Marseille · 0 équipement(s)");
-  const ports = page.getByRole("form", { name: "Ports" });
+  const ports = page.getByRole("form", { name: "Ports", exact: true });
   await ports.getByLabel("Port", { exact: true }).selectOption("ge5");
   await ports.getByLabel("VLAN", { exact: true }).fill("30");
   await ports.getByRole("button", { name: "Appliquer au port", exact: true }).click();

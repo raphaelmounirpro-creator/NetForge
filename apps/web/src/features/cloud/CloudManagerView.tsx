@@ -8,6 +8,7 @@ import {
   setCloudController,
   setCloudOrganization,
   setCloudPort,
+  setCloudPortState,
   setCloudSite,
   setCloudSsid,
   setCloudUser,
@@ -97,6 +98,7 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
             <SitesSection doc={doc} apply={apply} />
             <InventorySection doc={doc} apply={apply} controllerView={controllerView} devices={session?.devices ?? null} />
             <PortsSection doc={doc} apply={apply} />
+            <PortStateSection doc={doc} apply={apply} />
             <SsidsSection doc={doc} apply={apply} />
             <UsersSection doc={doc} apply={apply} />
             <ClientsSection doc={doc} controllerView={controllerView} running={session !== null} />
@@ -597,6 +599,84 @@ function ClientsSection({ doc, controllerView, running }: { doc: NfgDocument; co
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** Activation et PoE des ports d'un équipement revendiqué, appliqués par lui une fois adopté. */
+function PortStateSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
+  const titleId = useId();
+  const enabledId = useId();
+  const poeId = useId();
+  const cloud = doc.cloud;
+  const claimed = managedDevices(doc).filter((device) => cloud?.inventory.some((entry) => entry.serial === device.serial));
+  const [serial, setSerial] = useState(claimed[0]?.serial ?? "");
+  const current = claimed.find((device) => device.serial === serial) ?? claimed[0];
+  const model = current ? getModel(current.model as Parameters<typeof getModel>[0]) : null;
+  const ports = model ? model.ports.map((port) => port.id) : [];
+  const [portId, setPortId] = useState(ports[0] ?? "");
+  const [enabled, setEnabled] = useState(true);
+  const [poe, setPoe] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud || !current || !model) return null;
+  const entry = cloud.inventory.find((item) => item.serial === current.serial);
+  const selectedPort = ports.includes(portId) ? portId : (ports[0] ?? "");
+  const pse = model.poeBudgetW !== undefined;
+  const states = ports.flatMap((id) => {
+    const words = [...(entry?.disabledPorts.includes(id) ? [t.portDisabledText] : []), ...(entry?.poeOff.includes(id) ? [t.portPoeOffText] : [])];
+    return words.length === 0 ? [] : [{ id, text: fill(t.portStateLine, { port: id, state: words.join(", ") }) }];
+  });
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    setError(apply((doc) => setCloudPortState(doc, { serial: current.serial, portId: selectedPort, enabled, ...(pse ? { poe } : {}) })));
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.portStateTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.portStateHint}</p>
+      <SelectField
+        label={t.portsDevice}
+        value={current.serial}
+        className="max-w-72"
+        options={claimed.map((device) => ({ value: device.serial, label: `${device.name} · ${device.serial}` }))}
+        onChange={(event) => {
+          setSerial(event.target.value);
+        }}
+      />
+      <ul aria-label={fill(t.portStateList, { name: current.name })} className="flex flex-col gap-1">
+        {states.length === 0 ? (
+          <li className="text-sm text-text-muted">{t.portStateNone}</li>
+        ) : (
+          states.map((item) => (
+            <li key={item.id} className="rounded-sm border border-border px-2 py-1 font-mono text-xs text-text">
+              {item.text}
+            </li>
+          ))
+        )}
+      </ul>
+      <form onSubmit={submit} noValidate aria-label={t.portStateTitle} className="flex flex-wrap items-end gap-3">
+        <SelectField label={t.port} value={selectedPort} className="w-28" options={ports.map((id) => ({ value: id, label: id }))} onChange={(event) => { setPortId(event.target.value); }} />
+        <div className="flex items-center gap-2 pb-2">
+          <input id={enabledId} type="checkbox" checked={enabled} onChange={(event) => { setEnabled(event.target.checked); }} />
+          <label htmlFor={enabledId} className="text-sm text-text">
+            {t.portEnabled}
+          </label>
+        </div>
+        {pse && (
+          <div className="flex items-center gap-2 pb-2">
+            <input id={poeId} type="checkbox" checked={poe} onChange={(event) => { setPoe(event.target.checked); }} />
+            <label htmlFor={poeId} className="text-sm text-text">
+              {t.portPoe}
+            </label>
+          </div>
+        )}
+        <Button type="submit" size="sm" variant="secondary">
+          {t.portStateApply}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
     </section>
   );
 }

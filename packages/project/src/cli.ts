@@ -39,6 +39,7 @@ import {
   claimCloudDevice,
   releaseCloudDevice,
   setCloudPort,
+  setCloudPortState,
   setCloudSsid,
   setCloudUser,
   setHaVirtualAddress,
@@ -140,6 +141,7 @@ export type CliRequest =
   | { readonly kind: "show-ha" }
   | { readonly kind: "show-cloud" }
   | { readonly kind: "show-wifi" }
+  | { readonly kind: "show-poe" }
   | { readonly kind: "wifi-connect"; readonly ssid: string; readonly passphrase: string | null; readonly identity: string | null; readonly password: string | null }
   | { readonly kind: "wifi-disconnect" }
   | { readonly kind: "wifi-accept" }
@@ -1918,9 +1920,19 @@ const COMMANDS: readonly CommandSpec[] = [
     run: ({ mode }) => ok(mode, { request: { kind: "show-wifi" } }),
   },
   {
+    id: "show-poe",
+    words: ["show", "poe"],
+    syntax: "",
+    modes: ALL_MODES,
+    devices: ["switch", "ap"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-poe" } }),
+  },
+  {
     id: "cloud-port",
     words: ["cloud-port"],
-    syntax: "<numéro de série> <port> access <vlan> | trunk [native <vlan>] [allowed <liste>|all] | default",
+    syntax: "<numéro de série> <port> access <vlan> | trunk [native <vlan>] [allowed <liste>|all] | default | enable | disable | poe on|off",
     modes: ["config"],
     devices: ["cloud"],
     required: ["numéro de série", "port"],
@@ -1931,6 +1943,12 @@ const COMMANDS: readonly CommandSpec[] = [
       const verb = action?.toLowerCase();
       if (verb === undefined) return fail(mode, "cli.missing-argument", { argument: "access|trunk|default" });
       if (verb === "default" && rest.length === 0) return ok(mode, { edit: (doc) => setCloudPort(doc, { serial, portId, switchport: null }) });
+      if ((verb === "enable" || verb === "disable") && rest.length === 0) return ok(mode, { edit: (doc) => setCloudPortState(doc, { serial, portId, enabled: verb === "enable" }) });
+      if (verb === "poe") {
+        const state = rest[0]?.toLowerCase();
+        if (rest.length !== 1 || (state !== "on" && state !== "off")) return fail(mode, rest.length === 0 ? "cli.missing-argument" : "cli.unexpected-argument", rest.length === 0 ? { argument: "on|off" } : { word: rest[0] ?? "" });
+        return ok(mode, { edit: (doc) => setCloudPortState(doc, { serial, portId, poe: state === "on" }) });
+      }
       if (verb === "access") {
         const vlan = vlanNumber(rest[0] ?? "");
         if (vlan === null || rest.length !== 1) return invalid(mode, [error("vlan.invalid-id", { value: rest[0] ?? "", min: VLAN_MIN, max: VLAN_MAX })]);
@@ -2305,6 +2323,8 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
               : `cloud-port ${entry.serial} ${portId} trunk native ${String(switchport.nativeVlan)} allowed ${formatVlanList(switchport.allowedVlans)}`,
           );
         }
+        for (const portId of entry.disabledPorts) lines.push(`cloud-port ${entry.serial} ${portId} disable`);
+        for (const portId of entry.poeOff) lines.push(`cloud-port ${entry.serial} ${portId} poe off`);
       }
     }
     lines.push("end");

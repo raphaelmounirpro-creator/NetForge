@@ -20,6 +20,8 @@ export interface InterfaceView {
   readonly vlan: number | null;
   /** Adressage automatique : l'adresse affichée vient d'un bail DHCP. */
   readonly dhcp: boolean;
+  /** Port désactivé à distance par le Cloud Manager (v28). */
+  readonly disabled: boolean;
 }
 
 export interface MacEntryView {
@@ -464,7 +466,33 @@ export interface BgpView {
 export type WifiPortalState = "none" | "pending" | "accepted";
 
 /** Cause d'un échec ou d'une fin d'association. */
-export type WifiReason = "not-found" | "passphrase" | "credentials" | "timeout" | "controller" | "client";
+export type WifiReason = "not-found" | "passphrase" | "credentials" | "timeout" | "controller" | "client" | "ap-lost";
+
+/** Cause d'un équipement alimenté par PoE resté sans courant. */
+export type PoeReason = "no-link" | "link-down" | "no-pse" | "port-disabled" | "poe-off" | "budget";
+
+export type PoeView =
+  | {
+      /** Source PoE : budget, puissance réservée, ports qui alimentent un équipement ou dont le PoE est coupé. */
+      readonly role: "pse";
+      readonly budgetW: number;
+      readonly usedW: number;
+      readonly ports: ReadonlyArray<{
+        readonly portId: string;
+        readonly poe: boolean;
+        readonly deviceId: string | null;
+        readonly powerW: number;
+        readonly status: "powered" | "denied" | "off";
+      }>;
+    }
+  | {
+      /** Équipement alimenté : état, puissance de sa classe, source et cause d'un refus. */
+      readonly role: "pd";
+      readonly powered: boolean;
+      readonly demandW: number;
+      readonly source: { readonly deviceId: string; readonly portId: string } | null;
+      readonly reason: PoeReason | null;
+    };
 
 export interface WifiClientView {
   readonly status: "idle" | "associating" | "associated" | "failed" | "disconnected";
@@ -539,7 +567,7 @@ export interface DeviceView {
   /** Équipement géré : état de sa gestion par le Cloud Manager (null ailleurs). */
   readonly managed: {
     readonly serial: string;
-    readonly status: "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
+    readonly status: "off" | "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
     readonly controller: string | null;
     readonly site: string | null;
     readonly appliedVersion: string | null;
@@ -571,6 +599,8 @@ export interface DeviceView {
       readonly portal: WifiPortalState;
     }>;
   } | null;
+  /** PoE (v28) : source (switch géré) ou équipement alimenté (point d'accès) ; null ailleurs. */
+  readonly poe: PoeView | null;
   /** Poste sans fil : son association (null : poste sans interface sans fil). */
   readonly wifi: WifiClientView | null;
   /** Point d'accès : SSID diffusés et clients associés (null ailleurs). */

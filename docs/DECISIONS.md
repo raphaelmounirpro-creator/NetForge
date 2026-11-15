@@ -497,3 +497,14 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Configuration figée pendant une exécution** (D-022) : pas de désauthentification sur changement de SSID ; le chemin correspondant n'a pas été écrit, faute de pouvoir se produire.
 - **Rapport immédiat** : le point d'accès se signale au contrôleur dès qu'un client s'associe, part ou obtient une adresse (apprise du DHCPACK, comme le suivi DHCP d'un vrai point d'accès), en plus des rendez-vous de 10 s : la liste des clients du Cloud Manager suit le moteur sans attente artificielle.
 - **Versions** : format v27 (migration : aucun SSID, aucun compte), catalogue 6 (AP-1 et LAPTOP-1 ajoutés, aucun modèle existant modifié), moteur 0.25.0, protocole du Worker étendu (commandes `wifi-connect`, `wifi-disconnect`, `wifi-accept`, validées par Zod). Correcteur inchangé (v15), exercices inchangés (v5).
+
+## D-077 — État des ports et PoE pédagogique, format v28 (phase 11)
+
+- **Tranche 3 découpée** : 3a (activation des ports, PoE et budget) puis 3b (politiques de groupe et catégories de trafic), chacune livrée complète, comme les tranches de la phase 10.
+- **État des ports dans l'inventaire** : deux listes, `disabledPorts` et `poeOff`, triées dans l'ordre des ports du modèle (même configuration, même version). Les ports VLAN restent dans `ports`, inchangés : aucune migration de leur forme.
+- **Valeurs** : classes PoE d'après IEEE 802.3-2018 table 33-9 (citée par Wikipédia, consultée le 2026-11-15) ; budget de 60 W du SC-24P propre au modèle NetForge, choisi pour que deux points d'accès de classe 4 l'épuisent et que le refus s'observe vite.
+- **Répartition dynamique** plutôt qu'un calcul figé : le courant suit les câbles, les ports désactivés et la configuration appliquée. Ainsi un câble coupé éteint le point d'accès, et un PoE coupé dans le Cloud Manager prend effet à l'adoption. Ordre des ports, sans reprise d'une puissance accordée (seule règle d'attribution trouvée dans la source), choix documenté.
+- **Point d'accès éteint = équipement absent** : ses ports tombent aux deux bouts, tout ce qui lui parvient est perdu, il oublie son état et redemande sa configuration au retour. Redémarrage immédiat, sans durée simulée : les mises à jour fictives (tranche 4) pourront y ajouter un délai.
+- **Pas de réactivation en cours d'exécution** : la configuration n'arrive qu'une fois par démarrage (D-022), le chemin « port réactivé » n'a pas été écrit.
+- **Validation** : un switch géré revendiqué est désormais jugé sur la configuration de ports du Cloud Manager (avertissements VLAN). Avant, un faux « port d'accès » était signalé face aux sous-interfaces d'un routeur, défaut de la tranche 1.
+- **Versions** : format v28 (migration : aucun port désactivé, PoE partout activé), catalogue 7 (PoE du SC-24P et de l'AP-1), moteur 0.26.0. Correcteur inchangé (v15), exercices inchangés (v5).

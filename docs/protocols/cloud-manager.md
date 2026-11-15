@@ -55,6 +55,28 @@ Le Cloud Manager du projet (vue « Cloud Manager », ou console du contrôleur) 
 
 Exemple (scénario `cloudScenario`) : SW1 (gestion 192.168.10.2) joint CLOUD (198.51.100.10) à travers FW1, qui le traduit en 203.0.113.2. Revendiqué dans « Lyon » avec ge4 en VLAN 20, il applique cette configuration : PC3 (ge4) devient injoignable depuis PC1. Câble CLOUD–R2 coupé : SW1 déclare le contrôleur injoignable à 40 s, le contrôleur le voit hors ligne à 40 s, et PC3 reste isolé.
 
+## État des ports et PoE (tranche 3a)
+
+Références consultées le 2026-11-15 : article « Power over Ethernet » de Wikipédia (https://en.wikipedia.org/wiki/Power_over_Ethernet). Il cite IEEE 802.3-2018 table 33-9 pour les classes et la règle « la source ne reprend pas une puissance déjà accordée ». La norme IEEE, payante, n'a pas été consultée directement.
+
+- **Ports désactivés** : le Cloud Manager peut désactiver un port d'un équipement revendiqué.
+  - L'équipement l'applique une fois adopté. Le lien tombe aux deux extrémités : la table MAC oublie les adresses du port, le Spanning Tree est recalculé, les protocoles voisins voient l'interface tomber.
+  - Comme toute configuration, un port n'est réactivé qu'après réinitialisation de la simulation.
+- **Source PoE** : le switch géré SC-24P fournit 60 W au total. C'est une valeur du modèle NetForge, fictif, et non celle d'un produit.
+  - Le PoE est activé par défaut sur tous ses ports ; le Cloud Manager peut le couper port par port.
+- **Équipement alimenté** : le point d'accès AP-1 annonce la classe 4. Sa source lui réserve donc 30 W, la puissance maximale de la classe (classes 0 à 4 : 15,4 ; 4 ; 7 ; 15,4 ; 30 W).
+- **Répartition** (choix NetForge, la norme ne la fixant pas), recalculée au démarrage, à chaque câble coupé ou rétabli et à chaque configuration appliquée :
+  - un point d'accès est alimenté si son câble est en place, le port de la source actif, son PoE activé et le budget restant suffisant ;
+  - les équipements déjà alimentés passent d'abord : la source ne retire jamais une puissance accordée ;
+  - les autres sont servis dans l'ordre des ports de la source.
+- **Sans courant**, un point d'accès est éteint :
+  - ni interface de gestion, ni SSID ; ses ports sont inactifs aux deux bouts du câble ;
+  - les trames qui lui parviennent sont perdues, y compris celles déjà en route ;
+  - à l'extinction, ses clients perdent leur association, et il oublie bail, tables et configuration reçue ;
+  - au retour du courant, il redémarre aussitôt (pas de durée de démarrage simulée) et redemande sa configuration au contrôleur.
+- **Causes affichées** : aucun câble, câble coupé, pas de PoE en face (switch non géré, routeur…), port désactivé, PoE coupé, budget insuffisant.
+- **Affichage** : vue Simulation (section « PoE » de la source et du point d'accès), `show poe`, formulaire « État des ports » du Cloud Manager.
+
 ## Simplifications et limites
 
 - Protocole de gestion propre à NetForge, en clair, sans authentification de l'équipement ni du contrôleur.
@@ -82,3 +104,10 @@ Exemple (scénario `cloudScenario`) : SW1 (gestion 192.168.10.2) joint CLOUD (19
 - `packages/project/src/cloud.test.ts` : numéros de série, ports locaux refusés, version de configuration, organisation, sites, inventaire, refus, adressage de gestion pris en compte, console équivalente et rejouable, migration v25 → v26.
 - `apps/web/src/i18n/simulation.test.ts` : chaque code expliqué aux deux niveaux sur des traces réelles, message de gestion dans l'inspecteur.
 - `apps/web/e2e/cloud.spec.ts` : vue Cloud Manager, adoption pendant la simulation, effet sur le ping, `show cloud`, formulaires et console équivalents.
+- `packages/engine/src/poe.test.ts` (scénario `wifiScenario`, options `thirdAp`, `poeOff`, `disabled`) :
+  - budget épuisé (AP3 éteint, invisible du contrôleur) ;
+  - câble coupé : client perdu, budget libéré pour AP3 ; câble rétabli sans reprise de puissance ;
+  - PoE coupé et port désactivé appliqués à l'adoption ;
+  - point d'accès sur un switch sans PoE.
+- `packages/project/src/poe.test.ts` : modèles et classes, état des ports (ordre, refus), console équivalente et rejouable, `show poe`, migration v27 → v28.
+- `apps/web/e2e/wifi.spec.ts` (PoE) : budget et classe dans les propriétés, source et point d'accès dans la vue Simulation, PoE coupé au formulaire, point d'accès éteint après réinitialisation.

@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 27,
+  "schemaVersion": 28,
   "models": {
-    "catalog": 6
+    "catalog": 7
   },
   "metadata": {
     "id": "cloud",
@@ -430,7 +430,9 @@
             "mode": "access",
             "vlan": 20
           }
-        }
+        },
+        "disabledPorts": [],
+        "poeOff": []
       }
     ],
     "users": []

@@ -10,7 +10,7 @@
  * Version 5 : ajout du contrôleur CLOUD-1 et du switch géré SC-24P (aucun modèle existant modifié).
  * Version 6 : ajout du point d'accès AP-1 et du portable LAPTOP-1 (aucun modèle existant modifié).
  */
-export const CATALOG_VERSION = 6;
+export const CATALOG_VERSION = 7;
 
 export type DeviceKind = "pc" | "cloud" | "switch" | "ap" | "router" | "firewall" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
 
@@ -58,6 +58,25 @@ export interface DeviceModelSpec {
   optical?: OpticalProfileId;
   /** Géré par le Cloud Manager : interface de gestion « mgmt » intégrée et numéro de série NetForge. */
   managed?: boolean;
+  /** Source PoE (v28) : puissance totale que l'équipement peut fournir sur ses ports, en watts (valeur du modèle NetForge). */
+  poeBudgetW?: number;
+  /** Équipement alimenté par PoE (v28) : classe IEEE 802.3 annoncée. */
+  poeClass?: PoeClass;
+}
+
+export type PoeClass = 0 | 1 | 2 | 3 | 4;
+
+/**
+ * Puissance réservée au port de la source pour chaque classe PoE, en watts
+ * (IEEE 802.3-2018 table 33-9, citée par Wikipédia « Power over Ethernet »,
+ * consulté le 2026-11-15). La source réserve la puissance maximale de la classe.
+ */
+export const POE_CLASS_PSE_W: Readonly<Record<PoeClass, number>> = { 0: 15.4, 1: 4, 2: 7, 3: 15.4, 4: 30 };
+
+/** Puissance qu'un équipement alimenté demande à sa source (null : pas alimenté par PoE). */
+export function poeDemandW(modelId: DeviceModelId): number | null {
+  const poeClass = getModel(modelId).poeClass;
+  return poeClass === undefined ? null : POE_CLASS_PSE_W[poeClass];
 }
 
 function rj45Ports(prefix: string, from: number, to: number): PortSpec[] {
@@ -105,8 +124,8 @@ export const DEVICE_MODELS = {
   PC: { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0) },
   "CLOUD-1": { kind: "cloud", namePrefix: "CLOUD", ipCapable: true, ports: rj45Ports("eth", 0, 0) },
   "S-24": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24) },
-  "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24), managed: true },
-  "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0), managed: true },
+  "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24), managed: true, poeBudgetW: 60 },
+  "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0), managed: true, poeClass: 4 },
   "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
   "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3) },
   "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5) },

@@ -35,6 +35,7 @@ import {
 import { addStaticRoute, disconnect, setDefaultGateway, setDnsServer, setFirewallPolicy, setInterfaceIpv4, setListeningPort, setSwitchport, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { firewallLogText } from "./firewall";
+import { showPoe } from "./poe";
 import {
   buildNameIndex,
   connectionOutcome,
@@ -1294,7 +1295,7 @@ describe("Wi-Fi : textes", () => {
       }
     }
     // « wifi.not-associated » est un garde-fou (comme « eth.no-link ») : tout émetteur vérifie d'abord que l'interface est active.
-    for (const code of TRACE_CODES.filter((item) => (item.startsWith("wifi.") || item.startsWith("command.wifi-")) && item !== "wifi.not-associated")) expect(seen, code).toContain(code);
+    for (const code of TRACE_CODES.filter((item) => (item.startsWith("wifi.") || item.startsWith("command.wifi-")) && item !== "wifi.not-associated" && item !== "wifi.ap-lost")) expect(seen, code).toContain(code);
     expect([traceCategory("wifi.associated"), traceCategory("command.wifi-connect")]).toEqual(["wifi", "wifi"]);
   });
 
@@ -1319,5 +1320,56 @@ describe("Wi-Fi : textes", () => {
   it("explique les refus de commande Wi-Fi", () => {
     expect(formatCommandError("command.not-wireless", { deviceId: "pc1", deviceName: "PC1" })).toBe("PC1 n'a pas d'interface Wi-Fi : utilisez un portable.");
     expect(formatCommandError("command.no-portal", { deviceId: "lap1", deviceName: "LAP1" })).toBe("LAP1 n'a aucun portail captif à accepter.");
+  });
+});
+
+describe("PoE : textes", () => {
+  function poeRun(options: Parameters<typeof wifiScenario>[0], steps: readonly SimCommand[]) {
+    const created = createSimulation(wifiScenario(options));
+    if (!created.ok) throw new Error("document refusé");
+    const sim = created.simulation;
+    const trace: TraceEntry[] = [...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace];
+    for (const step of steps) {
+      if (!sim.enqueue(step).ok) throw new Error(`commande refusée : ${step.type}`);
+      trace.push(...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace);
+    }
+    return { trace, snapshot: sim.snapshot() };
+  }
+  const cut = poeRun({ secondAp: true, thirdAp: true }, [
+    { type: "wifi-connect", deviceId: "lap1", ssid: "Eleves", passphrase: "phrase-eleves", identity: null, password: null },
+    { type: "set-link", linkId: "l4", up: false },
+    { type: "set-link", linkId: "l4", up: true },
+  ]);
+  const configured = poeRun({ secondAp: true, thirdAp: true, poeOff: ["ge2"], disabled: ["ge3"] }, []);
+
+  it("explique alimentation, refus, extinction et ports désactivés aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const { trace, snapshot } of [cut, configured]) {
+      const names = buildNameIndex(snapshot.devices);
+      for (const entry of trace) {
+        if (!entry.code.startsWith("poe.") && entry.code !== "switch.port-disabled" && entry.code !== "wifi.ap-lost") continue;
+        seen.add(entry.code);
+        for (const level of ["beginner", "technical"] as const) {
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+        }
+      }
+    }
+    for (const code of TRACE_CODES.filter((item) => item.startsWith("poe.") || item === "switch.port-disabled" || item === "wifi.ap-lost")) expect(seen, code).toContain(code);
+    expect(traceCategory("poe.powered")).toBe("link");
+  });
+
+  it("formule le budget épuisé et la coupure ; « show poe » liste les ports qui alimentent", () => {
+    const names = buildNameIndex(cut.snapshot.devices);
+    const text = (code: string, deviceId: string) => {
+      const entry = cut.trace.find((item) => item.code === code && item.deviceId === deviceId);
+      return entry ? formatTrace(entry, names) : "";
+    };
+    expect(text("poe.denied", "ap3")).toBe("AP3 reste éteint : budget PoE de SW1 insuffisant (60 W sur 60 W déjà réservés, 30 W demandés).");
+    expect(text("poe.power-lost", "ap1")).toBe("AP1 s'éteint : câble coupé.");
+    expect(text("wifi.ap-lost", "lap1")).toBe("LAP1 perd sa connexion au SSID Eleves : AP1 s'est éteint.");
+    const sw1 = cut.snapshot.devices.find((device) => device.deviceId === "sw1");
+    expect(showPoe(sw1?.poe ?? null, names)).toEqual(["Budget 60 W · 60 W réservés", "ge2 · refusé · AP1", "ge4 · alimente · AP2 · 30 W", "ge5 · alimente · AP3 · 30 W"]);
+    const ap1 = cut.snapshot.devices.find((device) => device.deviceId === "ap1");
+    expect(showPoe(ap1?.poe ?? null, names)).toEqual(["Éteint : budget PoE de SW1 insuffisant (30 W demandés)"]);
   });
 });

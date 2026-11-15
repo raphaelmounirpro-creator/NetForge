@@ -100,9 +100,15 @@ function stable(value: unknown): string {
  * identiques ont la même version ; l'équipement compare la sienne à celle du
  * contrôleur pour savoir s'il doit appliquer la nouvelle.
  */
-export function cloudConfigVersion(entry: { readonly site: string; readonly ports: Readonly<Record<string, Switchport>>; readonly ssids?: unknown }): string {
+export function cloudConfigVersion(entry: {
+  readonly site: string;
+  readonly ports: Readonly<Record<string, Switchport>>;
+  readonly disabledPorts?: readonly string[];
+  readonly poeOff?: readonly string[];
+  readonly ssids?: unknown;
+}): string {
   let hash = 0x811c9dc5;
-  for (const char of stable({ site: entry.site, ports: entry.ports, ssids: entry.ssids ?? [] })) {
+  for (const char of stable({ site: entry.site, ports: entry.ports, disabledPorts: entry.disabledPorts ?? [], poeOff: entry.poeOff ?? [], ssids: entry.ssids ?? [] })) {
     hash ^= char.charCodeAt(0);
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }

@@ -17,7 +17,7 @@ import {
   type UnassignableReason,
 } from "./ipv4.js";
 import { LIMITS, type Device, type FaultKind, type Link, type NfgDocument, type StaticRoute } from "./schema.js";
-import { parseSubinterface, switchportOf } from "./vlan.js";
+import { parseSubinterface, switchportOf, type Switchport } from "./vlan.js";
 
 /**
  * Validation sémantique d'un document déjà conforme au schéma.
@@ -83,7 +83,8 @@ function checkCloud(doc: NfgDocument): Issue[] {
       issues.push(warning("cloud.serial-unknown", { serial: entry.serial }));
       continue;
     }
-    for (const portId of Object.keys(entry.ports)) {
+    if (entry.poeOff.length > 0 && getModel(device.model).poeBudgetW === undefined) issues.push(error("poe.not-supported", { deviceId: device.id, deviceName: device.name }));
+    for (const portId of [...Object.keys(entry.ports), ...entry.disabledPorts, ...entry.poeOff]) {
       if (!findPort(device.model, portId)) issues.push(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId }));
     }
   }
@@ -448,8 +449,8 @@ function checkVlans(doc: NfgDocument): Issue[] {
     const deviceB = devices.get(b.deviceId);
     if (!deviceA || !deviceB) continue;
     if (kindOf(a.deviceId) === "switch" && kindOf(b.deviceId) === "switch") {
-      const portA = switchportOf(doc.configurations[a.deviceId]?.switchports, a.portId);
-      const portB = switchportOf(doc.configurations[b.deviceId]?.switchports, b.portId);
+      const portA = intendedSwitchport(doc, a.deviceId, a.portId);
+      const portB = intendedSwitchport(doc, b.deviceId, b.portId);
       const params = { linkId: link.id, deviceId: deviceA.id, deviceName: deviceA.name, portId: a.portId, otherDeviceId: deviceB.id, otherDeviceName: deviceB.name, otherPortId: b.portId };
       if (portA.mode !== portB.mode) issues.push(warning("vlan.mode-mismatch", params));
       else if (portA.mode === "trunk" && portB.mode === "trunk" && portA.nativeVlan !== portB.nativeVlan) {
@@ -466,12 +467,22 @@ function checkVlans(doc: NfgDocument): Issue[] {
       const hasSubinterfaces = Object.keys(interfaces).some((id) => parseSubinterface(id)?.parent === router.portId);
       const switchDevice = devices.get(sw.deviceId);
       const routerDevice = devices.get(router.deviceId);
-      if (hasSubinterfaces && switchDevice && routerDevice && switchportOf(doc.configurations[sw.deviceId]?.switchports, sw.portId).mode === "access") {
+      if (hasSubinterfaces && switchDevice && routerDevice && intendedSwitchport(doc, sw.deviceId, sw.portId).mode === "access") {
         issues.push(warning("vlan.subinterfaces-on-access-port", { deviceId: routerDevice.id, deviceName: routerDevice.name, portId: router.portId, otherDeviceId: switchDevice.id, otherDeviceName: switchDevice.name, otherPortId: sw.portId }));
       }
     }
   }
   return issues;
+}
+
+/**
+ * Configuration voulue d'un port de switch : celle du Cloud Manager pour un
+ * switch géré revendiqué (appliquée une fois adopté), sinon la configuration locale.
+ */
+function intendedSwitchport(doc: NfgDocument, deviceId: string, portId: string): Switchport {
+  const config = doc.configurations[deviceId];
+  const entry = config?.serialNumber ? doc.cloud?.inventory.find((item) => item.serial === config.serialNumber) : undefined;
+  return switchportOf(entry ? entry.ports : config?.switchports, portId);
 }
 
 /**

@@ -228,6 +228,7 @@ export const ISSUE_CODES = [
   "cloud.managed-device",
   "cloud.not-managed",
   "cloud.too-many",
+  "poe.not-supported",
   "wifi.invalid-ssid",
   "wifi.duplicate-ssid",
   "wifi.unknown-ssid",

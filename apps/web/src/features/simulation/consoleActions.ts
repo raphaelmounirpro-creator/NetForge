@@ -4,6 +4,7 @@ import { formatCliError, helpLines, ipconfig, netstat, showArp, showDhcp, showDn
 import { firewallHitLines, firewallLogText, firewallObjectLines, firewallSessionText, controllerLines, haLines, managedLines, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
 import { formatCommandError } from "../../i18n/simulation";
 import { showWifi } from "../../i18n/wifi";
+import { showPoe } from "../../i18n/poe";
 import { useLabStore } from "../lab/store";
 import { consoleKey, EMPTY_CONSOLE, useConsoleStore } from "./consoleStore";
 import { networkFingerprint } from "./fingerprint";
@@ -169,6 +170,9 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
       return;
     case "show-wifi":
       runtime(() => (view ? showWifi(view) : []));
+      return;
+    case "show-poe":
+      runtime((names) => (view ? showPoe(view.poe, names) : []));
       return;
     case "wifi-connect": {
       const reply = await simulation.wifiConnect(deviceId, request.ssid, request.passphrase, request.identity, request.password);

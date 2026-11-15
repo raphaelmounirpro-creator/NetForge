@@ -38,6 +38,7 @@ import {
   setCloudPort,
   setCloudSsid,
   setCloudUser,
+  setCloudPortState,
   MANAGEMENT_INTERFACE,
   type SsidSecurity,
   type Switchport,
@@ -321,9 +322,12 @@ export function cloudScenario(options: { claimed?: boolean; dhcp?: boolean; http
  * captif), Profs (802.1X, VLAN 20) ; compte alice / Prof-2026.
  * Câbles : l1 CLOUD–R2, l2 R2–R1, l3 R1–SW1, l4 SW1–AP1, l5 SW1–PC1.
  * Options : AP1 non revendiqué ; second point d'accès AP2 (gestion
- * 192.168.10.4, sur SW1 ge4 en trunk), plus proche de LAP2.
+ * 192.168.10.4, sur SW1 ge4 en trunk), plus proche de LAP2 ; troisième AP3
+ * (gestion 192.168.10.5, sur SW1 ge5 en trunk). SW1 alimente ses points
+ * d'accès en PoE (60 W, 30 W chacun) : AP3 n'a plus de budget avec AP1 et
+ * AP2. Ports de SW1 au PoE coupé ou désactivés par le Cloud Manager.
  */
-export function wifiScenario(options: { claimed?: boolean; secondAp?: boolean } = {}): NfgDocument {
+export function wifiScenario(options: { claimed?: boolean; secondAp?: boolean; thirdAp?: boolean; poeOff?: readonly string[]; disabled?: readonly string[] } = {}): NfgDocument {
   const trunk: Switchport = { mode: "trunk", nativeVlan: 1, allowedVlans: "all" };
   const builder = new ScenarioBuilder("wifi", "Wi-Fi : SSID, 802.1X et portail captif")
     .device("cloud", "CLOUD-1", 900, 220).device("r2", "R-200", 700, 220).device("r1", "R-200", 500, 220)
@@ -342,15 +346,19 @@ export function wifiScenario(options: { claimed?: boolean; secondAp?: boolean } 
     .ip("pc1", "eth0", "192.168.20.10/24").gateway("pc1", "192.168.20.1")
     .dhcpClient("lap1", "wlan0").dhcpClient("lap2", "wlan0");
   if (options.secondAp === true) builder.device("ap2", "AP-1", 140, 380).link("sw1", "ge4", "ap2", "eth0").management("ap2", "192.168.10.4/24", "192.168.10.1");
+  if (options.thirdAp === true) builder.device("ap3", "AP-1", 300, 60).link("sw1", "ge5", "ap3", "eth0").management("ap3", "192.168.10.5/24", "192.168.10.1");
   builder
     .cloud("Lycée Pasteur", "cloud", ["Lyon"])
     .ssid("Lyon", "Eleves", "wpa2-psk", "phrase-eleves", 20)
     .ssid("Lyon", "Invites", "open", null, 30, true)
     .ssid("Lyon", "Profs", "wpa2-enterprise", null, 20)
     .wifiUser("alice", "Prof-2026")
-    .claim("sw1", "Lyon", { ge1: trunk, ge2: trunk, ge3: { mode: "access", vlan: 20 }, ...(options.secondAp === true ? { ge4: trunk } : {}) });
+    .claim("sw1", "Lyon", { ge1: trunk, ge2: trunk, ge3: { mode: "access", vlan: 20 }, ...(options.secondAp === true ? { ge4: trunk } : {}), ...(options.thirdAp === true ? { ge5: trunk } : {}) });
+  for (const port of options.poeOff ?? []) builder.portState("sw1", port, { poe: false });
+  for (const port of options.disabled ?? []) builder.portState("sw1", port, { enabled: false });
   if (options.claimed !== false) builder.claim("ap1", "Lyon");
   if (options.secondAp === true) builder.claim("ap2", "Lyon");
+  if (options.thirdAp === true) builder.claim("ap3", "Lyon");
   return builder.build();
 }
 
@@ -921,6 +929,14 @@ export class ScenarioBuilder {
   /** SSID d'un site (phrase pour un SSID personnel). */
   ssid(site: string, name: string, security: SsidSecurity, passphrase: string | null, vlan: number, captivePortal = false): this {
     this.doc = ok(setCloudSsid(this.doc, { site, name, value: { security, passphrase, vlan, captivePortal } }));
+    return this;
+  }
+
+  /** État d'un port d'un équipement revendiqué : activé ou non, PoE activé ou coupé. */
+  portState(deviceId: string, portId: string, state: { enabled?: boolean; poe?: boolean }): this {
+    const serial = this.doc.configurations[deviceId]?.serialNumber;
+    if (!serial) throw new Error(`numéro de série attendu pour ${deviceId}`);
+    this.doc = ok(setCloudPortState(this.doc, { serial, portId, ...state }));
     return this;
   }
 

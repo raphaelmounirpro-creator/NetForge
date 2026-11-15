@@ -30,6 +30,7 @@ import {
   MANAGEMENT_INTERFACE,
   CLOUD_LIMITS,
   credentialDigest,
+  poeDemandW,
   type SsidSecurity,
 } from "@netforge/project";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
@@ -148,6 +149,10 @@ export interface RuntimeDevice {
   /** Équipement géré par le Cloud Manager (v26) : numéro de série d'usine ; null ailleurs. */
   readonly serial: string | null;
   readonly model: string;
+  /** Source PoE (v28) : budget total en watts ; null ailleurs. */
+  readonly poeBudgetW: number | null;
+  /** Équipement alimenté par PoE (v28) : puissance réservée à sa source, en watts ; null ailleurs. */
+  readonly poeDemandW: number | null;
 }
 
 /** Politique compilée : ensembles d'adresses et de services résolus une fois pour toutes. */
@@ -228,7 +233,17 @@ export interface RuntimeNetwork {
   readonly cloud: {
     readonly organization: string;
     readonly controller: string | null;
-    readonly inventory: ReadonlyMap<string, { readonly site: string; readonly version: string; readonly ports: ReadonlyArray<{ readonly port: string; readonly switchport: Switchport }>; readonly ssids: readonly RuntimeSsid[] | null }>;
+    readonly inventory: ReadonlyMap<
+      string,
+      {
+        readonly site: string;
+        readonly version: string;
+        readonly ports: ReadonlyArray<{ readonly port: string; readonly switchport: Switchport }>;
+        readonly disabledPorts: readonly string[];
+        readonly poeOff: readonly string[];
+        readonly ssids: readonly RuntimeSsid[] | null;
+      }
+    >;
     /** Comptes 802.1X : identité → empreinte de l'identité et du mot de passe. */
     readonly users: ReadonlyMap<string, string>;
   } | null;
@@ -388,6 +403,8 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       firewall: model.kind === "firewall" && config?.firewall ? compileFirewall(config.firewall) : null,
       serial: isManagedModel(device.model) ? (config?.serialNumber ?? null) : null,
       model: device.model,
+      poeBudgetW: model.poeBudgetW ?? null,
+      poeDemandW: poeDemandW(device.model),
     });
   }
   // Modèle de chaque numéro de série : seul un point d'accès reçoit les SSID de son site.
@@ -410,6 +427,8 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
                 site: entry.site,
                 version: cloudConfigVersion(ssids === null ? entry : { ...entry, ssids }),
                 ports: Object.entries(entry.ports).sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true })).map(([port, switchport]) => ({ port, switchport })),
+                disabledPorts: entry.disabledPorts,
+                poeOff: entry.poeOff,
                 ssids:
                   ssids?.map((ssid) => ({
                     name: ssid.name,

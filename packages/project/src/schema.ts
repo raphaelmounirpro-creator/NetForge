@@ -29,7 +29,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 27;
+export const CURRENT_SCHEMA_VERSION = 28;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -479,7 +479,17 @@ export const nfgDocumentSchema = z.strictObject({
       /** Comptes 802.1X pédagogiques (v27), vérifiés par le contrôleur. */
       users: z.array(z.strictObject({ identity: z.string().regex(IDENTITY_PATTERN), password: z.string().regex(USER_PASSWORD_PATTERN) })).max(CLOUD_LIMITS.users),
       inventory: z
-        .array(z.strictObject({ serial: cloudSerialSchema, site: z.string().regex(CLOUD_SITE_PATTERN), ports: z.record(portIdSchema, switchportSchema) }))
+        .array(
+          z.strictObject({
+            serial: cloudSerialSchema,
+            site: z.string().regex(CLOUD_SITE_PATTERN),
+            ports: z.record(portIdSchema, switchportSchema),
+            /** Ports désactivés à distance (v28), appliqués une fois l'équipement adopté. */
+            disabledPorts: z.array(portIdSchema).max(64),
+            /** Ports dont le PoE est coupé (v28) ; activé par défaut sur une source PoE. */
+            poeOff: z.array(portIdSchema).max(64),
+          }),
+        )
         .max(CLOUD_LIMITS.inventory),
     })
     .nullable(),

@@ -16,12 +16,13 @@ import {
   validateDocument,
   type Device,
   type Issue,
-  type NfgDocument, isManagedModel, MANAGEMENT_INTERFACE, formatVlanList, type NfgDocument as CloudDocument } from "@netforge/project";
+  type NfgDocument, isManagedModel, MANAGEMENT_INTERFACE, formatVlanList, POE_CLASS_PSE_W, type NfgDocument as CloudDocument } from "@netforge/project";
 import { useMemo, useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { Notice } from "../../../components/ui/Notice";
 import { Tabs } from "../../../components/ui/Tabs";
 import { fill, formatIssue, messages } from "../../../i18n";
+import { formatWatts } from "../../../i18n/simulation";
 import { useLabStore, type OpenProject } from "../store";
 import { ConnectForm } from "./ConnectForm";
 import { FiberForm } from "./FiberForm";
@@ -110,6 +111,18 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
         <dd className="text-text">{t.kind[model.kind]}</dd>
         <dt className="text-text-muted">{t.portsLabel}</dt>
         <dd className="text-text">{fill(isOptical(model.kind) ? t.portsFiber : model.ports.every((port) => port.medium === "wifi") ? t.portsWifi : t.ports, { count: model.ports.length })}</dd>
+        {model.poeBudgetW !== undefined && (
+          <>
+            <dt className="text-text-muted">{t.poeBudget}</dt>
+            <dd className="text-text">{fill(t.poeBudgetValue, { watts: model.poeBudgetW })}</dd>
+          </>
+        )}
+        {model.poeClass !== undefined && (
+          <>
+            <dt className="text-text-muted">{t.poeDemand}</dt>
+            <dd className="text-text">{fill(t.poeDemandValue, { class: model.poeClass, watts: formatWatts(POE_CLASS_PSE_W[model.poeClass]) })}</dd>
+          </>
+        )}
         {technology && (
           <>
             <dt className="text-text-muted">{t.technology}</dt>

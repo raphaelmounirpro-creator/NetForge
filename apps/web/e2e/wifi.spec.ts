@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { propertiesPanel, selectDevice } from "./helpers";
 
 /*
  * Wi-Fi pédagogique (phase 11, tranche 2) sur le projet wifi.nfg.json : AP1
@@ -73,6 +74,45 @@ test("Wi-Fi : SSID du Cloud Manager, association WPA2 par le formulaire, client 
   await expect(clients).toContainText("Eleves · 192.168.20.100");
   await expect(clients).toContainText("point d'accès AP1");
   await page.screenshot({ path: "test-results/wifi-cloud-manager-1440.png" });
+});
+
+test("PoE : SW1 alimente AP1 ; PoE coupé dans le Cloud Manager, AP1 reste éteint après réinitialisation", async ({ page }) => {
+  await load(page);
+  await selectDevice(page, "SW1");
+  await propertiesPanel(page).getByRole("tab", { name: "Général", exact: true }).click();
+  await expect(propertiesPanel(page)).toContainText("60 W sur l'ensemble des ports");
+  await expect(propertiesPanel(page)).not.toContainText("est un port d'accès");
+  await selectDevice(page, "AP1");
+  await propertiesPanel(page).getByRole("tab", { name: "Général", exact: true }).click();
+  await expect(propertiesPanel(page)).toContainText("PoE classe 4 (30 W réservés à la source)");
+
+  await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();
+  await expect(actions(page).getByRole("button", { name: "Lancer le ping" })).toBeEnabled();
+  await finish(page);
+  await runtime(page).getByLabel("Équipement inspecté").selectOption({ label: "SW1" });
+  const poe = runtime(page).getByRole("region", { name: "PoE", exact: true });
+  await expect(poe).toContainText("Budget 60 W · 30 W réservés");
+  await expect(poe).toContainText("ge2 · alimente");
+  await runtime(page).getByLabel("Équipement inspecté").selectOption({ label: "AP1" });
+  await expect(poe).toContainText("Alimenté par SW1 ge2 (30 W)");
+
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  const form = page.getByRole("form", { name: "État des ports", exact: true });
+  await form.getByLabel("Port", { exact: true }).selectOption("ge2");
+  await form.getByLabel("PoE activé", { exact: true }).uncheck();
+  await form.getByRole("button", { name: "Appliquer l'état", exact: true }).click();
+  await expect(page.getByRole("list", { name: "État des ports de SW1", exact: true })).toContainText("ge2 · PoE coupé");
+
+  await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();
+  await page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration" }).click();
+  await expect(actions(page).getByRole("button", { name: "Lancer le ping" })).toBeEnabled();
+  await finish(page);
+  await consoleOf(page, "AP1");
+  await line(page, "show poe");
+  await expect(log(page)).toContainText("Éteint : PoE coupé sur SW1 ge2");
+  await runtime(page).getByLabel("Équipement inspecté").selectOption({ label: "AP1" });
+  await expect(runtime(page).getByRole("region", { name: "Point d'accès", exact: true })).toContainText("Aucun SSID diffusé");
+  await page.screenshot({ path: "test-results/poe-1440.png" });
 });
 
 test("Wi-Fi : console du portable, 802.1X refusé, portail captif ; SSID ajouté par le formulaire et la console", async ({ page }) => {

@@ -196,6 +196,9 @@ export interface CloudMessage {
   readonly site: string | null;
   /** Configuration de ports envoyée (type « config ») ; null sinon. */
   readonly ports: ReadonlyArray<{ readonly port: string; readonly switchport: Switchport }> | null;
+  /** État des ports envoyé (type « config », v28) : ports désactivés, ports au PoE coupé. */
+  readonly disabledPorts?: readonly string[];
+  readonly poeOff?: readonly string[];
   /** Point d'accès : SSID envoyés (type « config »), empreintes des phrases seulement. */
   readonly ssids?: ReadonlyArray<{ readonly name: string; readonly security: SsidSecurity; readonly keyDigest: string | null; readonly vlan: number; readonly captivePortal: boolean }>;
   /** Point d'accès : clients associés, rapportés à chaque rendez-vous. */
@@ -690,7 +693,7 @@ export function ripBytes(message: RipMessage): number {
 
 export function udpBytes(datagram: UdpDatagram): number {
   const payload = datagram.payload;
-  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) + 48 * (payload.ssids?.length ?? 0) + 32 * (payload.clients?.length ?? 0) + (payload.auth ? 48 : 0) : dhcpBytes(payload));
+  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) + 4 * ((payload.disabledPorts?.length ?? 0) + (payload.poeOff?.length ?? 0)) + 48 * (payload.ssids?.length ?? 0) + 32 * (payload.clients?.length ?? 0) + (payload.auth ? 48 : 0) : dhcpBytes(payload));
 }
 
 export function icmpBytes(message: IcmpMessage): number {

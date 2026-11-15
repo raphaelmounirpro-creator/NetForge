@@ -39,7 +39,7 @@ import {
 } from "@netforge/project";
 import type { CommandErrorCode, CommandOutcome, SimCommand } from "./commands.js";
 import { BROADCAST_MAC, isGroupMac, multicastMac, vrrpMac, type MacAddress } from "./mac.js";
-import { buildNetwork, isPortUp, peerOf, runtimeAddress, ssidPortId, type RuntimeDevice, type RuntimeDhcpPool, type RuntimeNetwork, type RuntimePort, type RuntimeSsid, type RuntimeTunnel } from "./network.js";
+import { buildNetwork, isPortUp, peerOf, runtimeAddress, ssidPortId, type RuntimeDevice, type RuntimeDhcpPool, type RuntimeLink, type RuntimeNetwork, type RuntimePort, type RuntimeSsid, type RuntimeTunnel } from "./network.js";
 import { DEFAULT_PARAMETERS, PING_DEFAULTS, type SimulationLimits, type SimulationParameters } from "./parameters.js";
 import {
   DHCP_CLIENT_PORT,
@@ -145,6 +145,8 @@ import type {
   WifiClientView,
   WifiPortalState,
   WifiReason,
+  PoeReason,
+  PoeView,
 } from "./views.js";
 
 // ---------------------------------------------------------------- Événements
@@ -186,6 +188,7 @@ type EventValue =
   | { readonly type: "mgmt-in"; readonly deviceId: string; readonly frame: EthernetFrame; readonly exchange: string | null }
   | { readonly type: "mgmt-out"; readonly deviceId: string; readonly frame: EthernetFrame; readonly exchange: string | null }
   | { readonly type: "cloud-tick"; readonly deviceId: string }
+  | { readonly type: "poe-start" }
   | {
       readonly type: "wifi-assoc";
       readonly deviceId: string;
@@ -479,8 +482,15 @@ interface TunnelState {
 }
 
 /** Agent de gestion d'un équipement géré : état vis-à-vis du contrôleur, configuration appliquée. */
+/** Alimentation PoE d'un équipement alimenté : source, ou cause du refus. */
+interface PowerState {
+  powered: boolean;
+  source: { readonly deviceId: string; readonly portId: string } | null;
+  reason: PoeReason | null;
+}
+
 interface ManagedState {
-  status: "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
+  status: "off" | "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
   site: string | null;
   appliedVersion: string | null;
   lastContact: SimTime | null;
@@ -1018,6 +1028,10 @@ export class Simulation {
   private readonly cloudSsids = new Map<string, readonly RuntimeSsid[]>();
   private readonly apClients = new Map<string, Map<MacAddress, ApClient>>();
   private readonly pendingAuth = new Map<string, Map<MacAddress, PendingAuth>>();
+  /** Ports désactivés et ports au PoE coupé reçus du contrôleur, par équipement ; alimentation des équipements PoE. */
+  private readonly portDisabled = new Map<string, ReadonlySet<string>>();
+  private readonly poeOffPorts = new Map<string, ReadonlySet<string>>();
+  private readonly power = new Map<string, PowerState>();
   /** Postes de l'accès distant, par pare-feu puis par adresse attribuée. */
   private readonly remoteClients = new Map<string, Map<string, RemoteClientState>>();
 
@@ -1040,6 +1054,12 @@ export class Simulation {
         dnsNameErrors: 0,
       });
     }
+    // PoE : alimentation au démarrage (PoE d'usine activé), avant l'arbre et les clients DHCP.
+    for (const device of this.network.devices.values()) {
+      if (device.poeDemandW !== null) this.power.set(device.id, { powered: false, source: null, reason: null });
+    }
+    for (const [deviceId, state] of this.computePower()) this.power.set(deviceId, state);
+    if (this.power.size > 0) this.schedule(0, { type: "poe-start" });
     this.tree = computeSpanningTree(this.network, this.isUp);
     this.initStp();
     // Les postes en DHCP demandent une adresse dès le démarrage (sans l'attente aléatoire de 1 à 10 s).
@@ -1058,7 +1078,7 @@ export class Simulation {
           offer: null,
           lease: null,
         });
-        if (port.role !== "wireless") this.schedule(0, { type: "dhcp-start", deviceId: device.id, portId: port.portId });
+        if (port.role !== "wireless" && this.powered(device.id)) this.schedule(0, { type: "dhcp-start", deviceId: device.id, portId: port.portId });
       }
     }
     // RIP : table initiale des réseaux locaux, demande de table complète au démarrage, annonces toutes les 30 s.
@@ -1164,7 +1184,7 @@ export class Simulation {
     // Cloud Manager : premier rendez-vous à 0 s (échange), puis toutes les 10 s ; le contrôleur vérifie les absences toutes les 10 s.
     for (const device of this.network.devices.values()) {
       if (device.serial === null) continue;
-      this.managed.set(device.id, { status: "no-address", site: null, appliedVersion: null, lastContact: null, pending: false, missed: 0, sequence: 0 });
+      this.managed.set(device.id, { status: this.powered(device.id) ? "no-address" : "off", site: null, appliedVersion: null, lastContact: null, pending: false, missed: 0, sequence: 0 });
       this.schedule(0, { type: "cloud-tick", deviceId: device.id });
     }
     const controllerId = this.network.cloud?.controller ?? null;
@@ -1586,6 +1606,14 @@ export class Simulation {
   }
 
   private handle(value: EventValue): void {
+    // Équipement éteint (PoE) : ce qui lui parvient est perdu, y compris ce qui était déjà en route.
+    if ((value.type === "frame" || value.type === "wifi-frame" || value.type === "mgmt-in" || value.type === "mgmt-out" || value.type === "loopback") && !this.powered(value.deviceId)) {
+      if (value.type !== "loopback") {
+        const device = this.device(value.deviceId);
+        this.emit("poe.frame-lost", {}, { device, port: "portId" in value ? device.portById.get(value.portId) : undefined, exchange: value.exchange, pdu: value.frame });
+      }
+      return;
+    }
     switch (value.type) {
       case "command":
         this.applyCommand(value.command, value.sessionId);
@@ -1661,6 +1689,9 @@ export class Simulation {
         return;
       case "cloud-tick":
         this.onCloudTick(value.deviceId);
+        return;
+      case "poe-start":
+        this.onPoeStart();
         return;
       case "wifi-assoc":
         this.onWifiAssoc(value);
@@ -1774,10 +1805,26 @@ export class Simulation {
 
   /** Port SSID : actif quand le SSID est diffusé ; interface sans fil : active une fois associée. */
   private isUp = (port: RuntimePort): boolean => {
+    if (!this.powered(port.deviceId)) return false;
     if (port.role === "ssid") return this.ssidOfPort(port) !== null;
     if (port.role === "wireless") return this.wifiClients.get(port.deviceId)?.status === "associated";
-    return isPortUp(this.network, port);
+    if (!isPortUp(this.network, port)) return false;
+    if (this.portDisabled.size === 0 && this.power.size === 0) return true;
+    // Port désactivé ou équipement éteint à l'une des extrémités : plus de lien.
+    if (this.portOff(port.deviceId, port.parent ?? port.portId)) return false;
+    const link = port.linkId === null ? undefined : this.network.links.get(port.linkId);
+    const peer = link ? peerOf(link, port.deviceId, port.parent ?? port.portId) : null;
+    return peer === null || (this.powered(peer.deviceId) && !this.portOff(peer.deviceId, peer.portId));
   };
+
+  private powered(deviceId: string): boolean {
+    return this.power.get(deviceId)?.powered ?? true;
+  }
+
+  /** Port désactivé à distance (Cloud Manager). */
+  private portOff(deviceId: string, portId: string): boolean {
+    return this.portDisabled.get(deviceId)?.has(portId) === true;
+  }
 
   private routes(device: RuntimeDevice): Route[] {
     return routingTable(device, this.isUp, [...this.sdwanRoutes(device), ...this.vpnRoutes(device), ...this.bgpRoutes(device), ...this.ospfRoutes(device), ...this.ripRoutes(device)]);
@@ -1966,6 +2013,10 @@ export class Simulation {
     const device = this.device(deviceId);
     const state = this.managed.get(deviceId);
     if (!state) return;
+    if (!this.powered(deviceId)) {
+      this.schedule(this.clock + fromSeconds(CLOUD_CHECKIN_SECONDS), { type: "cloud-tick", deviceId }, true);
+      return;
+    }
     if (state.pending) {
       state.missed += 1;
       if (state.missed >= CLOUD_MISSED_CHECKINS && state.status !== "lost" && state.status !== "no-address") {
@@ -2052,7 +2103,19 @@ export class Simulation {
       ? { kind: "cloud", type: "unclaimed", serial: message.serial, model: null, version: null, managementAddress: null, site: null, ports: null }
       : message.version === entry.version
         ? { kind: "cloud", type: "current", serial: message.serial, model: null, version: entry.version, managementAddress: null, site: entry.site, ports: null }
-        : { kind: "cloud", type: "config", serial: message.serial, model: null, version: entry.version, managementAddress: null, site: entry.site, ports: entry.ports, ...(entry.ssids ? { ssids: entry.ssids } : {}) };
+        : {
+            kind: "cloud",
+            type: "config",
+            serial: message.serial,
+            model: null,
+            version: entry.version,
+            managementAddress: null,
+            site: entry.site,
+            ports: entry.ports,
+            disabledPorts: entry.disabledPorts,
+            poeOff: entry.poeOff,
+            ...(entry.ssids ? { ssids: entry.ssids } : {}),
+          };
     if (reply.type === "config") this.emit("cloud.config-sent", { serial: message.serial, version: entry?.version ?? null, site: entry?.site ?? null, ports: entry?.ports.length ?? 0, to: packet.source }, { device, exchange, pdu: reply });
     this.sendLocal(device, { source: packet.destination, destination: packet.source, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: CLOUD_PORT, destinationPort: datagram.sourcePort, payload: reply } }, { kind: "local" }, exchange);
   }
@@ -2076,8 +2139,9 @@ export class Simulation {
     this.cloudPorts.set(device.id, new Map(message.ports.map((item) => [item.port, item.switchport])));
     state.appliedVersion = message.version;
     this.emit("cloud.config-applied", { serial: device.serial, version: message.version, site: message.site, ports: message.ports.length, ssids: message.ssids?.length ?? null }, { device, port: port ?? undefined, exchange, pdu: message });
-    // Point d'accès : SSID diffusés. La configuration est figée pendant une simulation (D-022) : elle n'arrive qu'une fois.
+    // Point d'accès : SSID diffusés. La configuration est figée pendant une simulation (D-022) : elle n'arrive qu'une fois par démarrage.
     if (message.ssids) this.cloudSsids.set(device.id, message.ssids);
+    this.applyPortStates(device, message.disabledPorts ?? [], message.poeOff ?? [], exchange);
   }
 
   /** Contrôleur : un équipement sans rendez-vous depuis 30 s passe hors ligne. */
@@ -2093,6 +2157,205 @@ export class Simulation {
     }
     this.schedule(this.clock + fromSeconds(CLOUD_CHECKIN_SECONDS), { type: "controller-tick", deviceId }, true);
   }
+
+  // ------------------------------------------------------------ PoE et état des ports (v28)
+
+  /**
+   * Alimentation PoE : chaque équipement alimenté demande la puissance de sa
+   * classe au port auquel il est relié. La source la réserve si le câble est
+   * en place, le port actif, son PoE activé et le budget suffisant. Elle ne
+   * retire jamais une puissance déjà accordée : les équipements alimentés
+   * passent d'abord, puis les autres dans l'ordre des ports de la source.
+   */
+  private computePower(): Map<string, PowerState> {
+    const result = new Map<string, PowerState>();
+    const used = new Map<string, number>();
+    const candidates = [...this.power.keys()].map((deviceId) => {
+      const device = this.device(deviceId);
+      const port = device.ports.find((item) => item.role === "physical" && item.linkId !== null);
+      const link = port?.linkId ? this.network.links.get(port.linkId) : undefined;
+      const peer = link && port ? peerOf(link, deviceId, port.portId) : null;
+      const pse = peer ? this.network.devices.get(peer.deviceId) : undefined;
+      const order = pse && peer ? pse.ports.findIndex((item) => item.portId === peer.portId) : -1;
+      return { device, link, peer, pse, order, wasPowered: this.power.get(deviceId)?.powered === true };
+    });
+    candidates.sort((a, b) => Number(b.wasPowered) - Number(a.wasPowered) || (a.pse?.id ?? "").localeCompare(b.pse?.id ?? "") || a.order - b.order || a.device.id.localeCompare(b.device.id));
+    for (const { device, link, peer, pse } of candidates) {
+      const demand = device.poeDemandW ?? 0;
+      const budget = pse?.poeBudgetW ?? null;
+      const reason: PoeReason | null =
+        !link || !peer
+          ? "no-link"
+          : !link.up
+            ? "link-down"
+            : !pse || budget === null
+              ? "no-pse"
+              : this.portOff(pse.id, peer.portId)
+                ? "port-disabled"
+                : this.poeOffPorts.get(pse.id)?.has(peer.portId) === true
+                  ? "poe-off"
+                  : (used.get(pse.id) ?? 0) + demand > budget + 1e-9
+                    ? "budget"
+                    : null;
+      const source = pse && peer && budget !== null ? { deviceId: pse.id, portId: peer.portId } : null;
+      if (reason === null && pse) used.set(pse.id, (used.get(pse.id) ?? 0) + demand);
+      result.set(device.id, { powered: reason === null, source, reason });
+    }
+    return result;
+  }
+
+  /** Puissance réservée sur une source PoE. */
+  private poeUsed(pseId: string): number {
+    let used = 0;
+    for (const [deviceId, state] of this.power) if (state.powered && state.source?.deviceId === pseId) used += this.device(deviceId).poeDemandW ?? 0;
+    return used;
+  }
+
+  private poeParams(device: RuntimeDevice, state: PowerState): TraceParams {
+    const pse = state.source ? this.network.devices.get(state.source.deviceId) : undefined;
+    return {
+      reason: state.reason,
+      demandW: device.poeDemandW,
+      toDeviceId: state.source?.deviceId ?? null,
+      toPortId: state.source?.portId ?? null,
+      usedW: pse ? this.poeUsed(pse.id) : null,
+      budgetW: pse?.poeBudgetW ?? null,
+    };
+  }
+
+  /** État initial, expliqué à 0 s : équipements alimentés ou restés éteints. */
+  private onPoeStart(): void {
+    for (const [deviceId, state] of this.power) {
+      const device = this.device(deviceId);
+      this.emit(state.powered ? "poe.powered" : "poe.denied", this.poeParams(device, state), { device });
+    }
+  }
+
+  /** Nouvelle répartition après un changement (câble, port, PoE) : équipements éteints ou rallumés. */
+  private updatePower(exchange: string | null): void {
+    if (this.power.size === 0) return;
+    for (const [deviceId, state] of this.computePower()) {
+      const previous = this.power.get(deviceId);
+      this.power.set(deviceId, state);
+      const device = this.device(deviceId);
+      if (state.source) this.dirtyDevices.add(state.source.deviceId);
+      if (previous?.source) this.dirtyDevices.add(previous.source.deviceId);
+      if (previous?.powered === true && !state.powered) this.powerDown(device, state, exchange);
+      else if (previous?.powered !== true && state.powered) this.powerUp(device, state, exchange);
+      else if (!state.powered && previous?.reason !== state.reason) this.emit("poe.denied", this.poeParams(device, state), { device, exchange });
+    }
+  }
+
+  /**
+   * Équipement privé de courant : il s'éteint. Ses clients sans fil perdent
+   * leur association, et il oublie configuration reçue, bail et tables. Au
+   * retour du courant, il redemande sa configuration au contrôleur.
+   */
+  private powerDown(device: RuntimeDevice, state: PowerState, exchange: string | null): void {
+    this.emit("poe.power-lost", this.poeParams(device, state), { device, exchange });
+    for (const entry of this.apClients.get(device.id)?.values() ?? []) {
+      const laptop = this.network.devices.get(entry.deviceId);
+      const port = laptop ? this.wirelessPort(laptop) : undefined;
+      const client = this.wifiClients.get(entry.deviceId);
+      if (!laptop || !port || client?.apId !== device.id || client.generation !== entry.generation || client.status !== "associated") continue;
+      client.status = "disconnected";
+      client.reason = "ap-lost";
+      client.portal = "none";
+      this.emit("wifi.ap-lost", { ssid: client.ssid, ap: device.name }, { device: laptop, port, exchange });
+      this.resetWireless(laptop, port);
+    }
+    this.apClients.delete(device.id);
+    // Vérifications 802.1X en cours : le poste apprend l'échec.
+    for (const pending of this.pendingAuth.get(device.id)?.values() ?? []) {
+      this.cancel(pending.timer);
+      this.schedule(this.clock + this.airDelay(), { type: "wifi-reply", deviceId: pending.deviceId, apId: device.id, ssid: null, reason: "ap-lost", generation: pending.generation, exchange: pending.exchange });
+    }
+    this.pendingAuth.delete(device.id);
+    this.cloudSsids.delete(device.id);
+    this.cloudPorts.delete(device.id);
+    this.portDisabled.delete(device.id);
+    this.poeOffPorts.delete(device.id);
+    const managed = this.managed.get(device.id);
+    if (managed) Object.assign(managed, { status: "off", site: null, appliedVersion: null, lastContact: null, pending: false, missed: 0 });
+    for (const port of device.ports) {
+      const client = this.dhcpClients.get(dhcpClientKey(device.id, port.portId));
+      if (!client) continue;
+      this.cancel(client.retrySeq);
+      client.generation += 1;
+      client.phase = "init";
+      client.offer = null;
+      client.attempts = 0;
+      this.dropLease(client, device, port);
+    }
+    const tables = this.state(device.id);
+    tables.arp.clear();
+    tables.pending.clear();
+    tables.macTable.clear();
+    this.dirtyDevices.add(device.id);
+    const link = this.poweredLink(device);
+    if (link?.up) this.linkStateChanged(link, false);
+  }
+
+  private powerUp(device: RuntimeDevice, state: PowerState, exchange: string | null): void {
+    this.emit("poe.powered", this.poeParams(device, state), { device, exchange });
+    const managed = this.managed.get(device.id);
+    if (managed) managed.status = "no-address";
+    this.dirtyDevices.add(device.id);
+    const link = this.poweredLink(device);
+    if (link?.up) this.linkStateChanged(link, true);
+    // Démarrage : client DHCP de l'interface de gestion, ou rendez-vous immédiat avec une adresse fixe.
+    for (const port of device.ports) {
+      const client = this.dhcpClients.get(dhcpClientKey(device.id, port.portId));
+      if (client) this.startDiscover(client);
+    }
+    if (managed) this.cloudCheckin(device, managed);
+  }
+
+  /** Câble par lequel un équipement alimenté reçoit son courant. */
+  private poweredLink(device: RuntimeDevice): RuntimeLink | undefined {
+    const port = device.ports.find((item) => item.role === "physical" && item.linkId !== null);
+    return port?.linkId ? this.network.links.get(port.linkId) : undefined;
+  }
+
+  /** État des ports reçu du contrôleur : ports désactivés (lien coupé aux deux bouts) et PoE ; puis nouvelle répartition du courant. */
+  private applyPortStates(device: RuntimeDevice, disabled: readonly string[], poeOff: readonly string[], exchange: string | null): void {
+    const before = this.portDisabled.get(device.id) ?? new Set<string>();
+    const after = new Set(disabled);
+    this.portDisabled.set(device.id, after);
+    if (device.poeBudgetW !== null) this.poeOffPorts.set(device.id, new Set(poeOff));
+    // La configuration n'arrive qu'une fois par démarrage : seuls des ports passent de actif à désactivé.
+    for (const port of device.ports) {
+      if (port.role !== "physical" || port.parent !== null || before.has(port.portId) || !after.has(port.portId)) continue;
+      this.emit("switch.port-disabled", {}, { device, port, exchange });
+      const link = port.linkId === null ? undefined : this.network.links.get(port.linkId);
+      if (link?.up) this.linkStateChanged(link, false);
+    }
+    this.dirtyDevices.add(device.id);
+    this.updatePower(exchange);
+  }
+
+  private poeView(device: RuntimeDevice): PoeView | null {
+    if (device.poeDemandW !== null) {
+      const state = this.power.get(device.id);
+      return { role: "pd", powered: state?.powered ?? false, demandW: device.poeDemandW, source: state?.source ?? null, reason: state?.reason ?? null };
+    }
+    if (device.poeBudgetW === null) return null;
+    const ports: Array<{ portId: string; poe: boolean; deviceId: string | null; powerW: number; status: "powered" | "denied" | "off" }> = [];
+    for (const port of device.ports) {
+      if (port.role !== "physical") continue;
+      const poe = this.poeOffPorts.get(device.id)?.has(port.portId) !== true;
+      const link = port.linkId === null ? undefined : this.network.links.get(port.linkId);
+      const peer = link ? peerOf(link, device.id, port.portId) : null;
+      const pd = peer ? this.network.devices.get(peer.deviceId) : undefined;
+      const demand = pd?.poeDemandW ?? null;
+      if (demand === null && poe) continue;
+      const state = pd ? this.power.get(pd.id) : undefined;
+      const fed = state?.powered === true && state.source?.deviceId === device.id && state.source.portId === port.portId;
+      ports.push({ portId: port.portId, poe, deviceId: demand === null || !pd ? null : pd.id, powerW: fed ? (demand ?? 0) : 0, status: fed ? "powered" : !poe ? "off" : "denied" });
+    }
+    return { role: "pse", budgetW: device.poeBudgetW, usedW: this.poeUsed(device.id), ports };
+  }
+
 
   // ------------------------------------------------------------ Wi-Fi pédagogique (v27)
   // Sans modèle radio : un poste s'associe au point d'accès le plus proche sur le canevas qui diffuse
@@ -2264,6 +2527,11 @@ export class Simulation {
     const client = this.network.devices.get(value.clientId);
     const clientPort = client ? this.wirelessPort(client) : undefined;
     if (!client || !clientPort) return;
+    // Point d'accès éteint pendant le trajet de la demande : aucune réponse utile, échec immédiat (simplification).
+    if (!this.powered(device.id)) {
+      this.schedule(this.clock + this.airDelay(), { type: "wifi-reply", deviceId: client.id, apId: device.id, ssid: null, reason: "ap-lost", generation: value.generation, exchange: value.exchange });
+      return;
+    }
     const found = this.ssidPort(device, value.ssid);
     const where = { device, port: found?.port, exchange: value.exchange };
     if (!found) {
@@ -3340,6 +3608,16 @@ export class Simulation {
     this.emit(up ? "command.link-up" : "command.link-down", { linkId, changed });
     if (!changed) return;
     this.dirtyLinks.add(linkId);
+    this.linkStateChanged(link, up);
+    // PoE : un câble coupé prive de courant l'équipement qu'il alimentait (et libère son budget).
+    this.updatePower(null);
+  }
+
+  /**
+   * Réactions au changement d'état d'un lien (coupure, port désactivé,
+   * équipement éteint ou rallumé) : tables MAC, arbre, protocoles.
+   */
+  private linkStateChanged(link: RuntimeLink, up: boolean): void {
     for (const end of link.ends) {
       this.dirtyDevices.add(end.deviceId);
       const device = this.device(end.deviceId);
@@ -7794,6 +8072,7 @@ export class Simulation {
     return {
       sockets: this.socketsOf(device),
       firewall: this.firewallView(device),
+      poe: this.poeView(device),
       wifi: this.wifiView(device),
       accessPoint: this.accessPointView(device),
       managed: (() => {
@@ -7856,6 +8135,7 @@ export class Simulation {
         up: this.isUp(port),
         vlan: port.vlan,
         dhcp: port.dhcp,
+        disabled: this.portOff(device.id, port.parent ?? port.portId),
       })),
       macTable: [...state.macTable.values()]
         .map((entry) => ({ vlan: entry.vlan, mac: entry.mac, portId: entry.portId, updatedAt: entry.updatedAt, expiresAt: entry.updatedAt + aging }))

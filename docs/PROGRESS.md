@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 11 — Cloud Manager simulé
 
-**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption) et 2 (Wi-Fi pédagogique) terminées et vérifiées le 2026-11-15.
+**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique) et 3a (état des ports et PoE) terminées et vérifiées le 2026-11-15.
 
 ### Périmètre retenu
 
@@ -33,7 +33,9 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 - Inclus, dans l'ordre :
   1. **Plan de gestion et adoption** : contrôleur de gestion simulé (équipement sur le réseau) ; switch géré avec interface de gestion intégrée (DHCP ou adresse fixe) et numéro de série ; organisation, sites et inventaire dans le projet ; revendication par numéro de série ; canal de gestion simulé ; adoption, état en ligne ou hors ligne, adresse publique vue par le contrôleur ; configuration des ports définie dans le Cloud Manager, appliquée par l'équipement à l'exécution, sans configuration locale ; perte du contrôleur sans arrêt du plan de données ; vue « Cloud Manager ».
   2. **Wi-Fi pédagogique** : point d'accès géré ; postes sans fil associés à un SSID (sans modèle radio) ; SSID ouvert, WPA2 et WPA3 personnels (phrase comparée, aucune cryptographie), 802.1X pédagogique (identifiants vérifiés par le contrôleur) ; VLAN par SSID ; portail captif ; liste des clients MAC, IP et SSID.
-  3. **Ports, PoE et politiques de groupe** : gestion des ports (activation, VLAN, PoE) ; budget PoE (point d'accès alimenté par le switch) ; politiques de groupe (catégories de sites bloquées, limite de débit pédagogique) ; catégories de trafic simulées par client.
+  3. **Ports, PoE et politiques de groupe**, découpée (D-077) :
+     - 3a : gestion des ports (activation, VLAN, PoE) ; budget PoE (point d'accès alimenté par le switch) ;
+     - 3b : politiques de groupe (catégories de sites bloquées, limite de débit pédagogique) ; catégories de trafic simulées par client.
   4. **Exploitation** : alertes ; journal des événements ; mises à jour fictives (version, redémarrage) ; outils de diagnostic (ping depuis l'équipement, état des ports) ; rôles (administration, lecture seule) dans le Cloud Manager du projet.
   5. **Plusieurs sites** : modèles de configuration appliqués à plusieurs sites ; carte schématique des sites (sans service de cartes externe) ; topologie d'un site ; VPN intersites établi automatiquement entre les pare-feux des sites.
 - Exclus (restent dans la feuille de route) : propagation radio, puissance, canaux et itinérance ; cryptographie réelle (WPA, 802.1X, TLS) ; service cloud réel, compte ou API externes (tout reste local au projet) ; fonds de carte externes ; micrologiciels réels ; rôles liés aux comptes réels (phase 17).
@@ -45,9 +47,29 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 |---|---|---|
 | Adoption | Un switch revendiqué par son numéro de série et joignant le contrôleur est adopté et applique la configuration de ports du Cloud Manager sans configuration locale ; non revendiqué, il reste en attente ; perte du contrôleur : plan de données inchangé, équipement hors ligne après le délai ; navigateur, application et connectivité simulée distingués | atteint : `engine/cloud-manager.test.ts` (adoption à travers le NAT, adresse publique vue, VLAN appliqué au plan de données, non revendiqué, DHCP, perte et retour du contrôleur avec plan de données conservé, canal bloqué par un pare-feu, déterminisme), `project/cloud.test.ts`, `i18n/simulation.test.ts`, `cloud.spec.ts` (vue Cloud Manager avec les trois états, adoption, effet sur le ping) ; [fiche](protocols/cloud-manager.md) |
 | Wi-Fi | Association selon la sécurité du SSID (phrase ou identifiants faux refusés), VLAN par SSID, portail captif bloquant avant acceptation, liste des clients cohérente avec le moteur | atteint : `engine/wifi.test.ts` (SSID reçus à l'adoption sans phrase transmise, point d'accès non revendiqué, WPA2 juste et faux, bail et ping dans le VLAN du SSID, relais entre portables, 802.1X accepté, refusé et contrôleur injoignable à 5 s, portail captif, dissociation, point d'accès le plus proche), `project/wifi.test.ts`, `i18n/simulation.test.ts`, `fingerprint.test.ts`, `wifi.spec.ts` (association au formulaire, clients du point d'accès et du Cloud Manager, 802.1X refusé et portail captif à la console) ; [fiche](protocols/wifi.md) |
-| PoE et politiques | Point d'accès sans budget PoE non démarré ; port désactivé observable ; politique de groupe bloquant une catégorie | à faire |
+| PoE et ports | Point d'accès sans budget PoE non démarré ; port désactivé observable | atteint : `engine/poe.test.ts` (budget épuisé, AP éteint invisible du contrôleur, câble coupé puis rétabli sans reprise de puissance, PoE coupé et port désactivé appliqués à l'adoption, switch sans PoE), `project/poe.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (PoE coupé au formulaire, point d'accès éteint) ; [fiche](protocols/cloud-manager.md) |
+| Politiques | Politique de groupe bloquant une catégorie ; limite de débit observable ; trafic par catégorie et par client | à faire |
 | Exploitation | Alerte à la perte d'un équipement ; mise à jour fictive observable (redémarrage, hors ligne pendant ce temps) ; rôle en lecture seule sans modification possible | à faire |
 | Plusieurs sites | Modèle appliqué à deux sites ; VPN intersites établi automatiquement et traversé ; carte et topologie cohérentes | à faire |
+
+### Vérifications de la tranche état des ports et PoE (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche Wi-Fi commitée (`ff1903d`).
+- Référence consultée le 2026-11-15 : Wikipédia, « Power over Ethernet » (classes d'après IEEE 802.3-2018 table 33-9, non consultée directement). Budget de 60 W propre au modèle NetForge (D-077).
+- Aucune modification de comportement sans source ni équipement PoE : les 331 tests du moteur antérieurs passent sans modification.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **814 tests : format 277, moteur 336, interface 146, contrats 2, API 53 sur PostgreSQL réel** ;
+  - bundle principal 1 746 kB (491 kB gzip), Worker 457 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **67 parcours** réussis, dont les 3 de `wifi.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15). Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : point d'accès éteint (gestion « éteint », section PoE « Éteint : PoE coupé sur SW1 ge2 », aucun SSID), `show poe`.
+- Défauts trouvés et corrigés en route :
+  - une trame déjà en route (réponse du contrôleur) remettait « adopté » un point d'accès qui venait de s'éteindre : tout ce qui parvient à un équipement éteint est désormais perdu et expliqué (`poe.frame-lost`) ;
+  - avertissement erroné « port d'accès » face aux sous-interfaces d'un routeur pour un switch géré dont le Cloud Manager configure le port en trunk (défaut de la tranche 1 ; test ajouté) ;
+  - texte « ( W sur  W déjà réservés…) » pour un point d'accès sans budget, repéré dans un test qui le figeait : texte dédié ;
+  - sélecteur d'un parcours rendu ambigu par le nouveau formulaire « État des ports » : nom exact.
+- Format **v28**, catalogue **7**, moteur **0.26.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche Wi-Fi pédagogique (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 
