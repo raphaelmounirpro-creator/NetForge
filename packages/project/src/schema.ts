@@ -7,7 +7,7 @@ import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
 import { DNS_MAX_RECORDS, normalizeDnsName } from "./dns.js";
 import { BGP_AS_MAX, BGP_AS_MIN, BGP_MAX_NEIGHBORS, BGP_MAX_NETWORKS } from "./bgp.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_MODES, OSPF_PRIORITY_MAX, parseOspfArea } from "./ospf.js";
-import { CLOUD_LIMITS, CLOUD_POLICY_PATTERN, CLOUD_SERIAL_PATTERN, CLOUD_SITE_PATTERN, IDENTITY_PATTERN, PASSPHRASE_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, SSID_PATTERN, SSID_SECURITIES, USER_PASSWORD_PATTERN } from "./cloud.js";
+import { CLOUD_LIMITS, CLOUD_ROLES, CLOUD_POLICY_PATTERN, CLOUD_SERIAL_PATTERN, CLOUD_SITE_PATTERN, IDENTITY_PATTERN, PASSPHRASE_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, SSID_PATTERN, SSID_SECURITIES, USER_PASSWORD_PATTERN } from "./cloud.js";
 import { normalizeServices, ONU_ID_MAX, PON_MAX_AUTHORIZATIONS, PON_RATE_MAX_KBPS, PON_SERIAL_PATTERN, PON_SERVICES } from "./pon.js";
 import { RIP_MODES } from "./rip.js";
 import { isIpv4Address } from "./ipv4.js";
@@ -29,7 +29,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 30;
+export const CURRENT_SCHEMA_VERSION = 31;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -490,6 +490,8 @@ export const nfgDocumentSchema = z.strictObject({
         .max(CLOUD_LIMITS.policies),
       /** Micrologiciel cible par modèle géré (v30) : le contrôleur fait mettre à jour les équipements qui en ont un autre. */
       firmware: z.partialRecord(z.enum(DEVICE_MODEL_IDS), z.string().regex(/^\d{1,2}\.\d{1,2}\.\d{1,2}$/)),
+      /** Opérateurs du Cloud Manager du projet (v31) : administration ou lecture seule ; aucun = tout le monde administre. */
+      operators: z.array(z.strictObject({ name: z.string().regex(IDENTITY_PATTERN), role: z.enum(CLOUD_ROLES) })).max(CLOUD_LIMITS.operators),
       /** Comptes 802.1X pédagogiques (v27), vérifiés par le contrôleur. */
       users: z.array(z.strictObject({ identity: z.string().regex(IDENTITY_PATTERN), password: z.string().regex(USER_PASSWORD_PATTERN) })).max(CLOUD_LIMITS.users),
       inventory: z

@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 11 — Cloud Manager simulé
 
-**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client) et 4a (micrologiciels, alertes, journal) terminées et vérifiées le 2026-11-15.
+**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client), 4a (micrologiciels, alertes, journal) et 4b (diagnostic et rôles) terminées et vérifiées le 2026-11-15.
 
 ### Périmètre retenu
 
@@ -52,8 +52,23 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 | PoE et ports | Point d'accès sans budget PoE non démarré ; port désactivé observable | atteint : `engine/poe.test.ts` (budget épuisé, AP éteint invisible du contrôleur, câble coupé puis rétabli sans reprise de puissance, PoE coupé et port désactivé appliqués à l'adoption, switch sans PoE), `project/poe.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (PoE coupé au formulaire, point d'accès éteint) ; [fiche](protocols/cloud-manager.md) |
 | Politiques | Politique de groupe bloquant une catégorie ; limite de débit observable ; trafic par catégorie et par client | atteint : `engine/wifi-policy.test.ts` (page 403 du point d'accès en HTTP, réinitialisation en HTTPS, serveur jamais atteint, SSID sans politique, sérialisation à 10 Mb/s contre 300, trafic classé et rapporté au contrôleur), `project/policy.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (blocage à la console, trafic du client, politique créée et refusée au formulaire) ; [fiche](protocols/wifi.md) |
 | Exploitation | Alerte à la perte d'un équipement ; mise à jour fictive observable (redémarrage, hors ligne pendant ce temps) | atteint : `engine/cloud-operations.test.ts` (mise à jour d'AP1 et de SW1 : téléchargement en service, redémarrage hors service, réseau et PoE coupés, alertes, journal, retour avec la nouvelle version ; alerte à la perte et levée), `project/firmware.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (version cible au formulaire, journal, alerte en lecture accélérée) ; [fiche](protocols/cloud-manager.md) |
-| Diagnostic et rôles | Ping depuis un équipement géré et état de ses ports dans le Cloud Manager ; rôle en lecture seule sans modification possible | à faire |
+| Diagnostic et rôles | Ping depuis un équipement géré et état de ses ports dans le Cloud Manager ; rôle en lecture seule sans modification possible | atteint : `engine/cloud-operations.test.ts` (ping depuis SW1 et le contrôleur, refus pour un routeur, ports rapportés), `project/operators.test.ts` (règle d'édition, dernier administrateur, console), `wifi.spec.ts` (formulaires désactivés en lecture seule, ping depuis SW1 et ports dans le Cloud Manager) ; [fiche](protocols/cloud-manager.md) |
 | Plusieurs sites | Modèle appliqué à deux sites ; VPN intersites établi automatiquement et traversé ; carte et topologie cohérentes | à faire |
+
+### Vérifications de la tranche diagnostic et rôles (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 4a commitée (`489561c`).
+- Aucune source : choix NetForge documentés (D-080).
+- Les 343 tests du moteur antérieurs passent, après une seule attente enrichie : la vue du contrôleur porte désormais les ports rapportés.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **836 tests : format 287, moteur 345, interface 149, contrats 2, API 53 sur PostgreSQL réel** ;
+  - bundle principal 1 779 kB (499 kB gzip), Worker 469 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **70 parcours** réussis, dont les 6 de `wifi.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15). Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : opérateur actif en tête de la vue, formulaires désactivés en lecture seule.
+- Défaut trouvé et corrigé : le résultat du diagnostic disparaissait en changeant de vue (identifiant du ping gardé dans l'état du composant) ; il est désormais lu dans la session de simulation.
+- Format **v31**, catalogue **8**, moteur **0.29.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche micrologiciels, alertes et journal (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

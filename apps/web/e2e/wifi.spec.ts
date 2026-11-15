@@ -186,6 +186,48 @@ test("Exploitation : micrologiciel d'AP1 mis à jour (journal du contrôleur), a
   await page.screenshot({ path: "test-results/cloud-operations-1440.png" });
 });
 
+test("Rôles : un opérateur en lecture seule ne peut rien modifier ; diagnostic : ping depuis SW1 et ports rapportés", async ({ page }) => {
+  await load(page);
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  const operators = page.getByRole("form", { name: "Opérateurs", exact: true });
+  await operators.getByLabel("Nom de l'opérateur", { exact: true }).fill("stagiaire");
+  await operators.getByLabel("Rôle", { exact: true }).selectOption({ label: "lecture seule" });
+  await operators.getByRole("button", { name: "Enregistrer l'opérateur", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("au moins un administrateur");
+  await operators.getByLabel("Nom de l'opérateur", { exact: true }).fill("mme.martin");
+  await operators.getByLabel("Rôle", { exact: true }).selectOption({ label: "administration" });
+  await operators.getByRole("button", { name: "Enregistrer l'opérateur", exact: true }).click();
+  await operators.getByLabel("Nom de l'opérateur", { exact: true }).fill("stagiaire");
+  await operators.getByLabel("Rôle", { exact: true }).selectOption({ label: "lecture seule" });
+  await operators.getByRole("button", { name: "Enregistrer l'opérateur", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Opérateurs du Cloud Manager", exact: true })).toContainText("stagiaire · lecture seule");
+
+  await page.getByLabel("Opérateur actif", { exact: true }).selectOption({ label: "stagiaire · lecture seule" });
+  await expect(page.getByRole("status").filter({ hasText: "Lecture seule" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Réseaux Wi-Fi (SSID)", exact: true }).getByRole("button", { name: "Enregistrer le SSID", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Retirer le site Lyon", exact: true })).toBeDisabled();
+  await page.getByLabel("Opérateur actif", { exact: true }).selectOption({ label: "mme.martin · administration" });
+  await expect(page.getByRole("button", { name: "Retirer le site Lyon", exact: true })).toBeEnabled();
+
+  await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();
+  const reset = page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration" });
+  const pingButton = actions(page).getByRole("button", { name: "Lancer le ping" });
+  await expect(reset.or(pingButton)).toBeVisible();
+  if (await reset.isVisible()) await reset.click();
+  await expect(pingButton).toBeEnabled();
+  await finish(page);
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  const diagnostic = page.getByRole("region", { name: "Diagnostic", exact: true });
+  await diagnostic.getByLabel("Adresse à joindre", { exact: true }).fill("192.168.20.10");
+  await diagnostic.getByRole("button", { name: "Ping depuis l'équipement", exact: true }).click();
+  await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();
+  await finish(page);
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  await expect(diagnostic).toContainText("2 envoyé(s), 2 reçu(s)");
+  await expect(diagnostic).toContainText("Ports actifs au dernier rendez-vous : ge1, ge2, ge3");
+  await page.screenshot({ path: "test-results/cloud-roles-1440.png" });
+});
+
 test("Wi-Fi : console du portable, 802.1X refusé, portail captif ; SSID ajouté par le formulaire et la console", async ({ page }) => {
   await load(page);
   await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();

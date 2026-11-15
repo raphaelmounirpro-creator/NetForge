@@ -77,3 +77,23 @@ describe("Alertes et journal du contrôleur", () => {
     expect(eventsOf(sim, "NFS-0000-0002").map(([kind]) => kind)).toEqual(["online", "config", "offline", "online", "config"]);
   });
 });
+
+describe("Diagnostic à distance", () => {
+  it("ping depuis l'interface de gestion de SW1 et depuis le contrôleur ; un routeur ne peut pas lancer ce diagnostic", () => {
+    const sim = start(wifiScenario());
+    settle(sim);
+    const fromSwitch = ping(sim, "sw1", "192.168.20.10");
+    const fromController = ping(sim, "cloud", "192.168.10.3");
+    settle(sim);
+    expect([fromSwitch()?.attempts[0]?.status, fromController()?.attempts[0]?.status]).toEqual(["reply", "reply"]);
+    expect(sim.enqueue({ type: "ping", deviceId: "r1", destination: "192.168.10.2", count: 1 })).toMatchObject({ ok: false, code: "command.not-a-pc" });
+  });
+
+  it("les ports actifs sont rapportés à chaque rendez-vous : un port désactivé n'y figure plus", () => {
+    const sim = start(wifiScenario({ disabled: ["ge3"] }));
+    settle(sim);
+    advanceTo(sim, sim.snapshot().time + fromSeconds(11));
+    const reported = controllerOf(sim)?.devices.find((device) => device.serial === "NFS-0000-0001")?.portsUp;
+    expect(reported).toEqual(["ge1", "ge2"]);
+  });
+});

@@ -74,6 +74,9 @@ function checkCloud(doc: NfgDocument): Issue[] {
     const firmware = firmwareOf(model as DeviceModelId);
     if (!firmware?.available.includes(version)) issues.push(error("firmware.invalid", { model, version, versions: firmware?.available.join(", ") ?? "" }));
   }
+  const operatorNames = cloud.operators.map((item) => item.name);
+  for (const name of operatorNames.filter((item, index) => operatorNames.indexOf(item) !== index)) issues.push(error("operator.invalid", { name }));
+  if (cloud.operators.length > 0 && !cloud.operators.some((item) => item.role === "admin")) issues.push(error("operator.last-admin", { name: "" }));
   const policyNames = cloud.policies.map((policy) => policy.name);
   for (const name of policyNames.filter((item, index) => policyNames.indexOf(item) !== index)) issues.push(error("policy.invalid", { name, min: 1, max: 1000 }));
   for (const site of cloud.sites) {

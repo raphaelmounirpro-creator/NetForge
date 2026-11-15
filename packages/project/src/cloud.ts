@@ -17,7 +17,24 @@ export const CLOUD_SERIAL_PATTERN = /^NFS-[0-9A-F]{4}-[0-9A-F]{4}$/;
 /** Nom de site : lettre initiale, puis lettres, chiffres, « _ », « . » ou « - » (32 caractères au plus). */
 export const CLOUD_SITE_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,31}$/;
 
-export const CLOUD_LIMITS = { organizationLength: 64, sites: 16, inventory: 64, ssidsPerSite: 4, users: 32, policies: 8 } as const;
+export const CLOUD_LIMITS = { organizationLength: 64, sites: 16, inventory: 64, ssidsPerSite: 4, users: 32, policies: 8, operators: 16 } as const;
+
+/** Rôles des opérateurs du Cloud Manager du projet (v31) : pédagogiques, sans lien avec les comptes NetForge. */
+export const CLOUD_ROLES = ["admin", "read-only"] as const;
+export type CloudRole = (typeof CLOUD_ROLES)[number];
+
+export function isCloudRole(value: string): value is CloudRole {
+  return (CLOUD_ROLES as readonly string[]).includes(value);
+}
+
+/**
+ * L'opérateur peut-il modifier le Cloud Manager ? Sans opérateur déclaré,
+ * tout le monde administre ; sinon seul un administrateur déclaré le peut.
+ */
+export function cloudCanEdit(cloud: { readonly operators: ReadonlyArray<{ readonly name: string; readonly role: CloudRole }> } | null, operator: string | null): boolean {
+  if (!cloud || cloud.operators.length === 0) return true;
+  return cloud.operators.some((item) => item.name === operator && item.role === "admin");
+}
 
 /** Politique de groupe (v29) : nom comme un site ; limite de débit par client, en Mb/s. */
 export const CLOUD_POLICY_PATTERN = CLOUD_SITE_PATTERN;

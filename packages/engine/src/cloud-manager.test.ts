@@ -38,6 +38,7 @@ describe("Cloud Manager : adoption par numéro de série", () => {
         expectedVersion,
         firmware: "1.0.0",
         targetFirmware: null,
+        portsUp: ["ge1", "ge2", "ge3", "ge4"],
       },
     ]);
   });

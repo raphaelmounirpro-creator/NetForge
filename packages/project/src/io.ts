@@ -418,6 +418,12 @@ function migrateV29toV30(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v30 → v31 : aucun opérateur déclaré (tout le monde administre, comme avant). */
+function migrateV30toV31(doc: Record<string, unknown>): Record<string, unknown> {
+  const cloud = doc["cloud"];
+  return { ...doc, schemaVersion: 31, cloud: isRecord(cloud) ? { ...cloud, operators: [] } : cloud };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -452,6 +458,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   27: migrateV27toV28,
   28: migrateV28toV29,
   29: migrateV29toV30,
+  30: migrateV30toV31,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

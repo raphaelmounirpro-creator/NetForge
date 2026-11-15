@@ -517,6 +517,8 @@ interface ControllerEntry {
   online: boolean;
   clients: readonly CloudClientReport[];
   firmware: string | null;
+  /** Ports actifs au dernier rendez-vous (diagnostic). */
+  portsUp: readonly string[] | null;
   /** Instant du passage hors ligne (alerte active). */
   offlineSince: SimTime | null;
   /** Version dont la mise à jour est déjà ordonnée (ordre répété sans être journalisé). */
@@ -1317,7 +1319,9 @@ export class Simulation {
       this.log.push({ time: this.clock, command: normalized });
       return { ok: true, sessionId: null };
     }
-    if (device.kind !== "pc") return reject("command.not-a-pc", { deviceId: device.id, deviceName: device.name });
+    // Diagnostic : un équipement géré (par son interface de gestion) ou le contrôleur peut aussi lancer un ping.
+    const diagnosticPing = command.type === "ping" && (device.serial !== null || device.kind === "cloud");
+    if (device.kind !== "pc" && !diagnosticPing) return reject("command.not-a-pc", { deviceId: device.id, deviceName: device.name });
     if (command.type === "wifi-connect" || command.type === "wifi-disconnect" || command.type === "wifi-accept") return this.enqueueWifi(device, command);
     if (command.type === "nslookup") {
       const name = normalizeDnsName(command.name);
@@ -2097,6 +2101,7 @@ export class Simulation {
       site: null,
       ports: null,
       firmware: state.firmware,
+      portsUp: device.ports.filter((item) => item.role === "physical" && item.parent === null && this.isUp(item)).map((item) => item.portId),
       ...(device.kind === "ap" ? { clients: this.clientReports(device.id) } : {}),
     };
     const exchange = `cloud-${device.id}#${String(state.sequence)}`;
@@ -2138,6 +2143,7 @@ export class Simulation {
       online: true,
       clients: message.clients ?? [],
       firmware: message.firmware ?? null,
+      portsUp: message.portsUp ?? null,
       offlineSince: null,
       upgradeOrdered: message.firmware !== undefined && known?.upgradeOrdered === message.firmware ? null : (known?.upgradeOrdered ?? null),
     });
@@ -8322,6 +8328,7 @@ export class Simulation {
                     reportedVersion: entry.reportedVersion,
                     expectedVersion: claim?.version ?? null,
                     firmware: entry.firmware,
+                    portsUp: entry.portsUp,
                     targetFirmware: entry.model === null ? null : (this.network.cloud?.firmware.get(entry.model) ?? null),
                   };
                 }),

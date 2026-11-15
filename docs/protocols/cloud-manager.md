@@ -98,6 +98,21 @@ Références consultées le 2026-11-15 : article « Power over Ethernet » de Wi
   - mise à jour ordonnée ;
   - micrologiciel installé (nouvelle version annoncée).
 
+## Diagnostic et rôles (tranche 4b)
+
+- **Ping depuis un équipement** :
+  - un équipement géré lance le ping depuis son interface de gestion, et le contrôleur depuis la sienne ;
+  - la section « Diagnostic » du Cloud Manager le demande à un équipement que le contrôleur voit en ligne, la console de l'équipement l'accepte aussi (`ping`) ;
+  - simplification : la demande ne transite pas par le canal de gestion, elle part de l'équipement lui-même.
+- **État des ports** : chaque rendez-vous rapporte les ports actifs de l'équipement ; le Cloud Manager affiche ceux du dernier rendez-vous (jusqu'à 10 s de retard).
+- **Opérateurs et rôles** (pédagogiques, sans lien avec les comptes NetForge, prévus en phase 17) :
+  - les opérateurs du Cloud Manager du projet sont « administration » ou « lecture seule » ;
+  - sans opérateur déclaré, tout le monde administre (projets antérieurs inchangés) ;
+  - dès qu'un opérateur existe, il reste au moins un administrateur ;
+  - l'opérateur actif se choisit en tête de la vue (connexion simulée, non enregistrée) ;
+  - en lecture seule, tous les formulaires sont désactivés et toute modification est refusée ; alertes, journal et diagnostic restent consultables ;
+  - la console du contrôleur est un accès local, hors de ces rôles.
+
 ## Simplifications et limites
 
 - Protocole de gestion propre à NetForge, en clair, sans authentification de l'équipement ni du contrôleur.
@@ -126,6 +141,8 @@ Références consultées le 2026-11-15 : article « Power over Ethernet » de Wi
 - `apps/web/src/i18n/simulation.test.ts` : chaque code expliqué aux deux niveaux sur des traces réelles, message de gestion dans l'inspecteur.
 - `apps/web/e2e/cloud.spec.ts` : vue Cloud Manager, adoption pendant la simulation, effet sur le ping, `show cloud`, formulaires et console équivalents.
 - `packages/engine/src/cloud-operations.test.ts` : mise à jour d'AP1 (téléchargement en service, redémarrage hors service, retour en 1.1.0 avec sa configuration, journal du contrôleur) ; redémarrage de SW1 (réseau et PoE coupés, alertes des deux équipements, retour) ; alerte à la perte d'un équipement, levée à son retour.
+- `packages/engine/src/cloud-operations.test.ts` (diagnostic) : ping depuis SW1 et depuis le contrôleur, refus pour un routeur, ports actifs rapportés (port désactivé absent).
+- `packages/project/src/operators.test.ts` : règle d'édition par rôle, dernier administrateur gardé, refus, console équivalente et rejouable, ping accepté par la console d'un équipement géré, migration v30 → v31.
 - `packages/project/src/firmware.test.ts` : versions du catalogue, version cible (refus), console équivalente et rejouable, migration v29 → v30.
 - `packages/engine/src/poe.test.ts` (scénario `wifiScenario`, options `thirdAp`, `poeOff`, `disabled`) :
   - budget épuisé (AP3 éteint, invisible du contrôleur) ;

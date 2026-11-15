@@ -107,6 +107,7 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `show poe` | tous (switch géré, point d'accès) | Budget PoE et ports qui alimentent un équipement, ou alimentation du point d'accès (état d'exécution) |
 | `show cloud` | tous (équipement géré, CLOUD-1) | État de la gestion d'un équipement géré, ou équipements vus par le contrôleur (état d'exécution) |
 | `ssid <site> <nom> open \| wpa2 <phrase> \| wpa3 <phrase> \| enterprise vlan <n> [portal] [policy <politique>]` / `ssid <site> <nom> delete` | configuration (CLOUD-1) | SSID d'un site : sécurité (phrase pédagogique de 8 à 63 caractères pour WPA2 et WPA3), VLAN, portail captif, politique de groupe |
+| `operator <nom> admin \| read-only` / `operator <nom> delete` | configuration (CLOUD-1) | Opérateur pédagogique du Cloud Manager du projet et son rôle (au moins un administrateur) |
 | `firmware <modèle> <version>` / `firmware <modèle> default` | configuration (CLOUD-1) | Version cible fictive du micrologiciel d'un modèle géré (1.0.0, 1.1.0, 1.2.0) |
 | `group-policy <nom> [block <catégorie>,…] [limit <Mb/s>]` / `group-policy <nom> delete` | configuration (CLOUD-1) | Politique de groupe : catégories web bloquées (news, finance, games, entertainment, social, malicious, unclassified), limite de débit par client (1 à 1 000 Mb/s) |
 | `user <identité> password <mot de passe>` / `user <identité> delete` | configuration (CLOUD-1) | Compte 802.1X pédagogique, vérifié par le contrôleur |
@@ -130,7 +131,7 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `ipconfig renew` / `ipconfig release` | Demande ou renouvelle / libère le bail DHCP |
 | `ipconfig dns <serveur>` / `ipconfig dns clear` | Définit / retire le serveur DNS interrogé (y compris en DHCP) |
 | `nslookup <nom>` | Résout un nom par le serveur DNS du poste : serveur, nom, adresse et TTL, ou cause de l'échec |
-| `ping <adresse\|nom> [-n <nombre>]` | Échos ICMP (4 par défaut, 20 au plus) ; un nom est d'abord résolu par DNS ; réponses affichées au fil du calcul |
+| `ping <adresse\|nom> [-n <nombre>]` | Échos ICMP (4 par défaut, 20 au plus) ; un nom est d'abord résolu par DNS ; réponses affichées au fil du calcul. Disponible aussi sur un équipement géré (depuis son interface de gestion) et sur le contrôleur CLOUD-1 |
 | `arp -a` / `arp -d` | Affiche / vide le cache ARP |
 | `connect <adresse\|nom> <port> [udp]` | Teste une connexion TCP (par défaut) ou UDP ; issue affichée au fil du calcul : établie, refusée, inaccessible ou sans réponse ([protocols/applications.md](protocols/applications.md)) |
 | `netstat` | Ports en écoute et connexions encore ouvertes du poste (état de la simulation chargée) |

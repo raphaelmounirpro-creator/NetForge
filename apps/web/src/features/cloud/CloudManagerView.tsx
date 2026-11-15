@@ -14,6 +14,11 @@ import {
   setCloudUser,
   setCloudPolicy,
   setCloudFirmware,
+  setCloudOperator,
+  cloudCanEdit,
+  CLOUD_ROLES,
+  isCloudRole,
+  type CloudRole,
   firmwareOf,
   DEVICE_MODEL_IDS,
   WEB_CATEGORIES,
@@ -31,10 +36,11 @@ import { Button } from "../../components/ui/Button";
 import { SelectField } from "../../components/ui/SelectField";
 import { TextField } from "../../components/ui/TextField";
 import { fill, formatIssue, messages } from "../../i18n";
-import { formatSimTime } from "../../i18n/simulation";
 import { useLabStore, type OpenProject } from "../lab/store";
-import { useSimulationStore } from "../simulation/store";
+import { useSimulationStore, type SimulationSession } from "../simulation/store";
 import { formatTraffic } from "../../i18n/wifi";
+import { simulation } from "../simulation/services";
+import { formatCommandError, formatSimTime, pingSummary } from "../../i18n/simulation";
 
 const t = messages.cloud;
 
@@ -90,7 +96,12 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
   const cloud = doc.cloud;
   const session = useSimulationStore((state) => (state.session?.projectId === projectId ? state.session : null));
   const controllerView = cloud?.controller ? (session?.devices[cloud.controller]?.controller ?? null) : null;
-  const apply = (edit: (current: NfgDocument) => CommandResult) => errorsOf(useLabStore.getState().apply(projectId, edit));
+  // Opérateur actif : état de session (connexion simulée au Cloud Manager), par défaut le premier administrateur.
+  const [operator, setOperator] = useState<string | null>(null);
+  const operators = cloud?.operators ?? [];
+  const active = operators.some((item) => item.name === operator) ? operator : (operators.find((item) => item.role === "admin")?.name ?? null);
+  const editable = cloudCanEdit(cloud, active);
+  const apply = (edit: (current: NfgDocument) => CommandResult) => (editable ? errorsOf(useLabStore.getState().apply(projectId, edit)) : t.readOnlyRefused);
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
@@ -98,11 +109,35 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
           <h2 className="text-lg font-semibold text-text">{t.title}</h2>
           <p className="text-sm text-text-muted">{t.intro}</p>
           <StatusStrip doc={doc} session={session !== null} controllerView={controllerView} />
+          {cloud && (
+            <div className="flex flex-col gap-1">
+              <SelectField
+                label={t.operatorLabel}
+                value={active ?? ""}
+                className="max-w-80"
+                options={
+                  operators.length === 0
+                    ? [{ value: "", label: t.operatorEveryone }]
+                    : operators.map((item) => ({ value: item.name, label: fill(t.operatorOption, { name: item.name, role: t.roles[item.role] }) }))
+                }
+                onChange={(event) => {
+                  setOperator(event.target.value);
+                }}
+              />
+              <p className="text-xs text-text-muted">{t.operatorHint}</p>
+              {!editable && (
+                <p role="status" className="text-sm font-semibold text-text">
+                  {`🔒 ${t.readOnly}`}
+                </p>
+              )}
+            </div>
+          )}
         </header>
+        {cloud && <AlertsSection doc={doc} controllerView={controllerView} running={session !== null} />}
+        <fieldset disabled={!editable} className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0">
         <OrganizationSection doc={doc} apply={apply} />
         {cloud && (
           <>
-            <AlertsSection doc={doc} controllerView={controllerView} running={session !== null} />
             <SitesSection doc={doc} apply={apply} />
             <InventorySection doc={doc} apply={apply} controllerView={controllerView} devices={session?.devices ?? null} />
             <PortsSection doc={doc} apply={apply} />
@@ -112,9 +147,12 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
             <UsersSection doc={doc} apply={apply} />
             <ClientsSection doc={doc} controllerView={controllerView} running={session !== null} />
             <FirmwareSection doc={doc} apply={apply} />
-            <EventsSection doc={doc} controllerView={controllerView} running={session !== null} />
+            <OperatorsSection doc={doc} apply={apply} />
           </>
         )}
+        </fieldset>
+        {cloud && session && <DiagnosticSection doc={doc} controllerView={controllerView} session={session} />}
+        {cloud && <EventsSection doc={doc} controllerView={controllerView} running={session !== null} />}
       </div>
     </div>
   );
@@ -904,6 +942,123 @@ function FirmwareSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
         </Button>
       </form>
       <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Opérateurs du Cloud Manager du projet et leur rôle. */
+function OperatorsSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const [name, setName] = useState("");
+  const [role, setRole] = useState<CloudRole>("admin");
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud) return null;
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const message = apply((doc) => setCloudOperator(doc, { name: name.trim(), role }));
+    setError(message);
+    if (message === null) setName("");
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.operatorsTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.operatorsHint}</p>
+      {cloud.operators.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.operatorsNone}</p>
+      ) : (
+        <ul aria-label={t.operatorsList} className="flex flex-col gap-1">
+          {cloud.operators.map((item) => (
+            <li key={item.name} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm">
+              <span className="text-text">{fill(t.operatorOption, { name: item.name, role: t.roles[item.role] })}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={fill(t.operatorRemove, { name: item.name })}
+                onClick={() => {
+                  setError(apply((doc) => setCloudOperator(doc, { name: item.name, role: null })));
+                }}
+              >
+                {t.remove}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form onSubmit={submit} noValidate aria-label={t.operatorsTitle} className="flex flex-wrap items-end gap-2">
+        <TextField label={t.operatorName} value={name} spellCheck={false} autoComplete="off" className="w-56" onChange={(event) => { setName(event.target.value); }} />
+        <SelectField
+          label={t.operatorRole}
+          value={role}
+          className="w-44"
+          options={CLOUD_ROLES.map((item) => ({ value: item, label: t.roles[item] }))}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (isCloudRole(value)) setRole(value);
+          }}
+        />
+        <Button type="submit" size="sm" variant="secondary">
+          {t.operatorApply}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Diagnostic à distance : ping depuis un équipement en ligne, ports rapportés à son dernier rendez-vous. */
+function DiagnosticSection({ doc, controllerView, session }: { doc: NfgDocument; controllerView: DeviceView["controller"]; session: SimulationSession }) {
+  const titleId = useId();
+  const claimed = managedDevices(doc).filter((device) => doc.cloud?.inventory.some((entry) => entry.serial === device.serial));
+  const [serial, setSerial] = useState(claimed[0]?.serial ?? "");
+  const [target, setTarget] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const current = claimed.find((device) => device.serial === serial) ?? claimed[0];
+  if (!current) return null;
+  const seen = controllerView?.devices.find((device) => device.serial === current.serial);
+  const online = seen?.status === "online";
+  // Dernier ping lancé depuis l'équipement : lu dans la session, il survit au changement de vue.
+  const lastId = [...session.pingOrder].reverse().find((id) => session.pings[id]?.deviceId === current.id);
+  const result = lastId === undefined ? undefined : session.pings[lastId];
+  const summary = result ? pingSummary(result) : null;
+  const run = async (event: SubmitEvent) => {
+    event.preventDefault();
+    const reply = await simulation.ping(current.id, target.trim(), 2);
+    setError(reply.ok ? null : formatCommandError(reply.code, reply.params));
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.diagnosticTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.diagnosticHint}</p>
+      <form onSubmit={(event) => void run(event)} noValidate aria-label={t.diagnosticTitle} className="flex flex-wrap items-end gap-2">
+        <SelectField
+          label={t.diagnosticDevice}
+          value={current.serial}
+          className="max-w-72"
+          options={claimed.map((device) => ({ value: device.serial, label: `${device.name} · ${device.serial}` }))}
+          onChange={(event) => {
+            setSerial(event.target.value);
+          }}
+        />
+        <TextField label={t.diagnosticTarget} value={target} inputMode="decimal" spellCheck={false} className="w-48" onChange={(event) => { setTarget(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary" disabled={!online}>
+          {t.diagnosticPing}
+        </Button>
+      </form>
+      {!online && <p className="text-xs font-semibold text-text">{fill(t.diagnosticOffline, { name: current.name })}</p>}
+      <ErrorLine error={error} />
+      {result && (
+        <p aria-live="polite" className="text-sm text-text">
+          {`${t.diagnosticResult} : ${summary ? summary.summary : t.diagnosticPending}`}
+        </p>
+      )}
+      <p className="text-xs text-text-muted">
+        {seen?.portsUp ? fill(t.diagnosticPorts, { ports: seen.portsUp.length === 0 ? t.diagnosticPortsNone : seen.portsUp.join(", ") }) : t.diagnosticPortsUnknown}
+      </p>
     </section>
   );
 }

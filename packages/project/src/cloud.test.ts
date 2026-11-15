@@ -72,6 +72,7 @@ describe("Cloud Manager : organisation, sites et inventaire", () => {
       users: [],
       policies: [],
       firmware: {},
+      operators: [],
     });
     expect(validateDocument(doc)).toEqual([]);
     // Changement de site : la configuration suit l'équipement.

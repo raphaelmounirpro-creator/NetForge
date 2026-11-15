@@ -198,6 +198,8 @@ export interface CloudMessage {
   readonly ports: ReadonlyArray<{ readonly port: string; readonly switchport: Switchport }> | null;
   /** Micrologiciel (v30) : version de l'équipement (rendez-vous), ou version à installer (type « upgrade »). */
   readonly firmware?: string;
+  /** Rendez-vous : ports actifs de l'équipement (diagnostic à distance). */
+  readonly portsUp?: readonly string[];
   /** État des ports envoyé (type « config », v28) : ports désactivés, ports au PoE coupé. */
   readonly disabledPorts?: readonly string[];
   readonly poeOff?: readonly string[];
@@ -704,7 +706,7 @@ export function ripBytes(message: RipMessage): number {
 
 export function udpBytes(datagram: UdpDatagram): number {
   const payload = datagram.payload;
-  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) + 4 * ((payload.disabledPorts?.length ?? 0) + (payload.poeOff?.length ?? 0)) + 48 * (payload.ssids?.length ?? 0) + 32 * (payload.clients?.length ?? 0) + (payload.auth ? 48 : 0) : dhcpBytes(payload));
+  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) + 4 * ((payload.disabledPorts?.length ?? 0) + (payload.poeOff?.length ?? 0) + (payload.portsUp?.length ?? 0)) + 48 * (payload.ssids?.length ?? 0) + 32 * (payload.clients?.length ?? 0) + (payload.auth ? 48 : 0) : dhcpBytes(payload));
 }
 
 export function icmpBytes(message: IcmpMessage): number {

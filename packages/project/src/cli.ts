@@ -43,6 +43,7 @@ import {
   setCloudSsid,
   setCloudPolicy,
   setCloudFirmware,
+  setCloudOperator,
   setCloudUser,
   setHaVirtualAddress,
   deleteFirewallPolicy,
@@ -536,7 +537,8 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["ping"],
     syntax: "<adresse|nom> [-n <nombre>]",
     modes: ["operation"],
-    devices: ["pc"],
+    // Diagnostic : un équipement géré (interface de gestion) et le contrôleur peuvent aussi lancer un ping.
+    devices: ["pc", "switch", "ap", "cloud"],
     required: ["adresse"],
     maxArgs: 3,
     run: ({ mode, args }) => {
@@ -1853,6 +1855,20 @@ const COMMANDS: readonly CommandSpec[] = [
     },
   },
   {
+    id: "operator",
+    words: ["operator"],
+    syntax: "<nom> admin|read-only | <nom> delete",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["nom", "rôle"],
+    maxArgs: 2,
+    run: ({ mode, args }) => {
+      const [name = "", word = ""] = args;
+      const role = word.toLowerCase();
+      return ok(mode, { edit: (doc) => setCloudOperator(doc, { name, role: role === "delete" ? null : role }) });
+    },
+  },
+  {
     id: "firmware",
     words: ["firmware"],
     syntax: "<modèle> <version> | <modèle> default",
@@ -2349,6 +2365,7 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
       lines.push(`organization ${cloud.organization}`);
       if (cloud.controller === device.id) lines.push("cloud controller");
       for (const [model, version] of Object.entries(cloud.firmware)) lines.push(`firmware ${model} ${version}`);
+      for (const operator of cloud.operators) lines.push(`operator ${operator.name} ${operator.role}`);
       // Politiques avant les SSID qui les utilisent : la configuration se rejoue dans l'ordre.
       for (const policy of cloud.policies) {
         const parts = [`group-policy ${policy.name}`];

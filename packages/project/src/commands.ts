@@ -21,7 +21,7 @@ import {
   type FirewallPolicy,
 } from "./firewall.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
-import { CLOUD_LIMITS, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
+import { CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_PRIORITY_MAX, isOspfCost, isOspfPriority, parseOspfArea, type OspfInterface } from "./ospf.js";
@@ -547,7 +547,7 @@ function withCloud(doc: NfgDocument, cloud: CloudConfig | null): CommandResult {
 export function setCloudOrganization(doc: NfgDocument, params: { name: string }): CommandResult {
   const name = params.name.trim();
   if (name.length === 0 || name.length > CLOUD_LIMITS.organizationLength) return fail(error("cloud.invalid-organization", { max: CLOUD_LIMITS.organizationLength }));
-  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [], users: [], policies: [], firmware: {} });
+  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [], users: [], policies: [], firmware: {}, operators: [] });
 }
 
 /** Contrôleur : un équipement CLOUD-1 du projet, ou null. */
@@ -665,6 +665,29 @@ export function setCloudFirmware(doc: NfgDocument, params: { model: string; vers
   }
   const { [model]: _previous, ...others } = cloud.firmware;
   return withCloud(doc, { ...cloud, firmware: params.version === null ? others : { ...others, [model]: params.version } });
+}
+
+/**
+ * Opérateur du Cloud Manager du projet (v31) : rôle administration ou lecture
+ * seule ; null le retire. Dès qu'un opérateur existe, il reste au moins un administrateur.
+ */
+export function setCloudOperator(doc: NfgDocument, params: { name: string; role: string | null }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  const others = cloud.operators.filter((item) => item.name !== params.name);
+  const exists = others.length !== cloud.operators.length;
+  let operators: Array<{ name: string; role: CloudRole }>;
+  if (params.role === null) {
+    if (!exists) return fail(error("operator.unknown", { name: params.name }));
+    operators = others;
+  } else {
+    const role = params.role;
+    if (!IDENTITY_PATTERN.test(params.name) || !isCloudRole(role)) return fail(error("operator.invalid", { name: params.name }));
+    if (!exists && cloud.operators.length >= CLOUD_LIMITS.operators) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.operators }));
+    operators = exists ? cloud.operators.map((item) => (item.name === params.name ? { name: params.name, role } : item)) : [...cloud.operators, { name: params.name, role }];
+  }
+  if (operators.length > 0 && !operators.some((item) => item.role === "admin")) return fail(error("operator.last-admin", { name: params.name }));
+  return withCloud(doc, { ...cloud, operators });
 }
 
 /** Compte 802.1X pédagogique (v27) : identité et mot de passe, vérifiés par le contrôleur ; null le retire. */

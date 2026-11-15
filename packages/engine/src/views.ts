@@ -612,6 +612,8 @@ export interface DeviceView {
       /** Micrologiciel annoncé au dernier rendez-vous, et version cible de son modèle. */
       readonly firmware: string | null;
       readonly targetFirmware: string | null;
+      /** Ports actifs au dernier rendez-vous (null : jamais rapporté). */
+      readonly portsUp: readonly string[] | null;
     }>;
     /** Alertes actives : équipements hors ligne, depuis quand. */
     readonly alerts: ReadonlyArray<{ readonly serial: string; readonly kind: "offline"; readonly since: SimTime }>;

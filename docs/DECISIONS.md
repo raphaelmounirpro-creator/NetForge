@@ -527,3 +527,12 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Redémarrage = équipement hors service**, avec le même mécanisme que l'extinction PoE (`shutDown` et `startUp` communs) : une seule règle, déjà testée, et tout ce qui arrive à l'équipement est perdu.
 - **Alertes dérivées de l'état du contrôleur** (hors ligne) plutôt que configurées : ce qu'on observe ne dépend que du réseau simulé. Le journal est tenu par le contrôleur, borné à 200 entrées. Un ordre répété n'est journalisé qu'une fois, pour éviter un doublon trouvé en test.
 - **Versions** : format v30 (migration : aucune version cible), catalogue 8 (micrologiciels des modèles gérés), moteur 0.28.0. Correcteur inchangé (v15), exercices inchangés (v5).
+
+## D-080 — Diagnostic à distance et rôles pédagogiques du Cloud Manager, format v31 (phase 11)
+
+- **Ping depuis l'équipement**, sur sa propre pile IP (interface de gestion), plutôt qu'un aller-retour par le canal de gestion : l'élève observe les vrais paquets depuis l'équipement. Le Cloud Manager ne le propose que pour un équipement vu en ligne. Le ping devient aussi possible depuis le contrôleur.
+- **Ports rapportés au rendez-vous** : le Cloud Manager ne voit que ce que l'équipement lui dit, avec le retard d'un rendez-vous.
+- **Rôles dans le projet, pas dans les comptes** : les rôles réels (enseignant, élève…) relèvent de la phase 17. Les opérateurs du Cloud Manager sont des données du projet, et l'opérateur actif un choix de session, non enregistré.
+- **Règle pure et testée** : `cloudCanEdit` décide ; l'interface désactive les formulaires et refuse toute modification en lecture seule. La console du contrôleur reste un accès local hors rôles, comme une console série.
+- **Toujours un administrateur** dès qu'un opérateur existe, pour qu'aucun projet ne devienne impossible à modifier depuis la vue.
+- **Versions** : format v31 (migration : aucun opérateur, tout le monde administre), catalogue inchangé (8), moteur 0.29.0. Correcteur inchangé (v15), exercices inchangés (v5).
