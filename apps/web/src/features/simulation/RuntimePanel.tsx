@@ -6,6 +6,7 @@ import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionTe
 import { downloadBlob } from "../storage/files";
 import { firewallLogCsv, firewallLogFileName } from "./exportFirewallLog";
 import { buildNameIndex, formatSimTime, ospfSequence, type NameIndex } from "../../i18n/simulation";
+import { accessPointClientLines, accessPointSsidLines, wifiClientLine } from "../../i18n/wifi";
 import { useLabStore, type Selection } from "../lab/store";
 import { simulation } from "./services";
 import type { SimulationSession } from "./store";
@@ -233,6 +234,33 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
             </li>
           ))}
         </EntryList>
+      )}
+      {device.wifi && (
+        <EntryList title={messages.wifi.formTitle} empty={device.wifi.status === "idle" ? messages.wifi.noClient : null}>
+          {(() => {
+            const line = wifiClientLine(device.wifi);
+            return (
+              <li className={`rounded-sm border border-border px-2 py-1.5 text-xs break-words ${line.ok ? "text-text" : "font-semibold text-danger"}`}>
+                {`${line.ok ? "✓" : "✕"} ${line.label}`}
+                <span className="block font-normal text-text-muted">{line.detail}</span>
+              </li>
+            );
+          })()}
+        </EntryList>
+      )}
+      {device.accessPoint && (
+        <>
+          <EntryList title={messages.wifi.apTitle} empty={device.accessPoint.ssids.length === 0 ? messages.wifi.apNone : null}>
+            {accessPointSsidLines(device.accessPoint).map((line) => (
+              <Entry key={line.label} main={line.label} detail={line.detail} />
+            ))}
+          </EntryList>
+          <EntryList title={messages.wifi.apClientsTitle} empty={device.accessPoint.clients.length === 0 ? messages.wifi.apClientsNone : null}>
+            {accessPointClientLines(device.accessPoint).map((line) => (
+              <Entry key={line.label} main={line.label} detail={line.detail} />
+            ))}
+          </EntryList>
+        </>
       )}
       {device.vpnClient && (
         <EntryList title={messages.firewall.runtime.vpnClient} empty={null}>

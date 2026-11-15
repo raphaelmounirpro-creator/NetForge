@@ -62,6 +62,16 @@ function checkCloud(doc: NfgDocument): Issue[] {
     if (!controller || getModel(controller.model).kind !== "cloud") issues.push(error("cloud.controller-invalid", { deviceId: cloud.controller, deviceName: controller?.name ?? cloud.controller }));
   }
   const siteNames = cloud.sites.map((site) => site.name);
+  for (const site of cloud.sites) {
+    const names = site.ssids.map((ssid) => ssid.name);
+    for (const name of names.filter((item, index) => names.indexOf(item) !== index)) issues.push(error("wifi.duplicate-ssid", { name, site: site.name }));
+    for (const ssid of site.ssids) {
+      const personal = ssid.security === "wpa2-psk" || ssid.security === "wpa3-sae";
+      if (personal !== (ssid.passphrase !== null)) issues.push(error("wifi.invalid-passphrase", { name: ssid.name }));
+    }
+  }
+  const identities = cloud.users.map((user) => user.identity);
+  for (const identity of identities.filter((item, index) => identities.indexOf(item) !== index)) issues.push(error("wifi.invalid-user", { identity }));
   for (const name of siteNames.filter((item, index) => siteNames.indexOf(item) !== index)) issues.push(error("cloud.duplicate-site", { name }));
   const claimed = new Set<string>();
   for (const entry of cloud.inventory) {
@@ -475,6 +485,11 @@ function checkMedia(link: Link, devices: ReadonlyMap<string, Device>): Issue[] {
   });
   const [a, b] = ends;
   if (!a?.port || !b?.port) return [];
+  if (a.port.medium === "wifi" || b.port.medium === "wifi") {
+    // Une interface sans fil s'associe à un SSID pendant la simulation ; elle ne se câble pas.
+    const wireless = a.port.medium === "wifi" ? { device: a.device, port: a.port } : { device: b.device, port: b.port };
+    return [error("link.wireless-port", { linkId: link.id, deviceId: wireless.device.id, deviceName: wireless.device.name, portId: wireless.port.id })];
+  }
   if (a.port.medium !== b.port.medium) {
     return [
       error("link.incompatible-media", {

@@ -9,6 +9,11 @@ import {
   setCloudOrganization,
   setCloudPort,
   setCloudSite,
+  setCloudSsid,
+  setCloudUser,
+  SSID_SECURITIES,
+  isSsidSecurity,
+  type SsidSecurity,
   type CommandResult,
   type NfgDocument,
   type Switchport,
@@ -60,8 +65,9 @@ function managedDevices(doc: NfgDocument): Array<{ id: string; name: string; mod
   });
 }
 
-function switchportText(switchport: Switchport | undefined): string {
-  if (!switchport) return t.portFactory;
+function switchportText(switchport: Switchport | undefined, accessPoint = false): string {
+  // Réglage d'usine : accès VLAN 1 (switch) ou trunk tous VLAN (uplink d'un point d'accès).
+  if (!switchport) return accessPoint ? t.portFactoryAp : t.portFactory;
   return switchport.mode === "access" ? fill(t.portAccess, { vlan: switchport.vlan }) : fill(t.portTrunk, { native: switchport.nativeVlan, allowed: formatVlanList(switchport.allowedVlans) });
 }
 
@@ -91,6 +97,9 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
             <SitesSection doc={doc} apply={apply} />
             <InventorySection doc={doc} apply={apply} controllerView={controllerView} devices={session?.devices ?? null} />
             <PortsSection doc={doc} apply={apply} />
+            <SsidsSection doc={doc} apply={apply} />
+            <UsersSection doc={doc} apply={apply} />
+            <ClientsSection doc={doc} controllerView={controllerView} running={session !== null} />
           </>
         )}
       </div>
@@ -359,11 +368,11 @@ function PortsSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
       />
       <ul aria-label={fill(t.portsList, { name: current.name })} className="flex flex-col gap-1">
         {configured.length === 0 ? (
-          <li className="text-sm text-text-muted">{t.portsAllFactory}</li>
+          <li className="text-sm text-text-muted">{getModel(current.model as Parameters<typeof getModel>[0]).kind === "ap" ? switchportText(undefined, true) : t.portsAllFactory}</li>
         ) : (
           configured.map(([id, value]) => (
             <li key={id} className="rounded-sm border border-border px-2 py-1 font-mono text-xs text-text">
-              {`${id} · ${switchportText(value)}`}
+              {`${id} · ${switchportText(value, getModel(current.model as Parameters<typeof getModel>[0]).kind === "ap")}`}
             </li>
           ))
         )}
@@ -396,6 +405,198 @@ function PortsSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
         </Button>
       </form>
       <ErrorLine error={error} />
+    </section>
+  );
+}
+
+const SECURITY_OPTIONS = SSID_SECURITIES.map((value) => ({ value, label: messages.wifi.securities[value] }));
+
+function SsidsSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
+  const titleId = useId();
+  const portalId = useId();
+  const cloud = doc.cloud;
+  const [site, setSite] = useState(cloud?.sites[0]?.name ?? "");
+  const [name, setName] = useState("");
+  const [security, setSecurity] = useState<SsidSecurity>("wpa2-psk");
+  const [passphrase, setPassphrase] = useState("");
+  const [vlan, setVlan] = useState("10");
+  const [portal, setPortal] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud) return null;
+  const current = cloud.sites.find((item) => item.name === site) ?? cloud.sites[0];
+  const personal = security === "wpa2-psk" || security === "wpa3-sae";
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    if (!current) return;
+    const message = apply((doc) =>
+      setCloudSsid(doc, { site: current.name, name: name.trim(), value: { security, passphrase: personal ? passphrase : null, vlan: Number(vlan), captivePortal: portal } }),
+    );
+    setError(message);
+    if (message === null) {
+      setName("");
+      setPassphrase("");
+    }
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.ssidsTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.ssidsHint}</p>
+      {!current ? (
+        <p className="text-sm text-text-muted">{t.ssidNeedsSite}</p>
+      ) : (
+        <>
+          <SelectField
+            label={t.ssidsSite}
+            value={current.name}
+            className="max-w-72"
+            options={cloud.sites.map((item) => ({ value: item.name, label: item.name }))}
+            onChange={(event) => {
+              setSite(event.target.value);
+            }}
+          />
+          {current.ssids.length === 0 ? (
+            <p className="text-sm text-text-muted">{t.ssidsNone}</p>
+          ) : (
+            <ul aria-label={fill(t.ssidsList, { site: current.name })} className="flex flex-col gap-1">
+              {current.ssids.map((ssid) => (
+                <li key={ssid.name} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm">
+                  <span className="text-text">
+                    {fill(t.ssidLine, { name: ssid.name, security: messages.wifi.securities[ssid.security], vlan: ssid.vlan, portal: ssid.captivePortal ? t.ssidPortal : "" })}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={fill(t.ssidRemove, { name: ssid.name })}
+                    onClick={() => {
+                      setError(apply((doc) => setCloudSsid(doc, { site: current.name, name: ssid.name, value: null })));
+                    }}
+                  >
+                    {t.remove}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form onSubmit={submit} noValidate aria-label={t.ssidsTitle} className="flex flex-wrap items-end gap-2">
+            <TextField label={t.ssidName} hint={t.ssidNameHint} value={name} spellCheck={false} className="w-48" onChange={(event) => { setName(event.target.value); }} />
+            <SelectField
+              label={t.ssidSecurity}
+              value={security}
+              className="w-44"
+              options={SECURITY_OPTIONS}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (isSsidSecurity(value)) setSecurity(value);
+              }}
+            />
+            {personal && (
+              <TextField label={t.ssidPassphrase} hint={t.ssidPassphraseHint} value={passphrase} autoComplete="off" spellCheck={false} className="w-56" onChange={(event) => { setPassphrase(event.target.value); }} />
+            )}
+            <TextField label={t.ssidVlan} value={vlan} inputMode="numeric" className="w-24" onChange={(event) => { setVlan(event.target.value); }} />
+            <div className="flex items-center gap-2 pb-2">
+              <input id={portalId} type="checkbox" checked={portal} onChange={(event) => { setPortal(event.target.checked); }} />
+              <label htmlFor={portalId} className="text-sm text-text">
+                {t.ssidCaptivePortal}
+              </label>
+            </div>
+            <Button type="submit" size="sm" variant="secondary">
+              {t.ssidApply}
+            </Button>
+          </form>
+        </>
+      )}
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+function UsersSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const [identity, setIdentity] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud) return null;
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const message = apply((doc) => setCloudUser(doc, { identity: identity.trim(), password }));
+    setError(message);
+    if (message === null) {
+      setIdentity("");
+      setPassword("");
+    }
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.usersTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.usersHint}</p>
+      {cloud.users.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.usersNone}</p>
+      ) : (
+        <ul aria-label={t.usersList} className="flex flex-col gap-1">
+          {cloud.users.map((user) => (
+            <li key={user.identity} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm">
+              <span className="font-mono text-text">{user.identity}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={fill(t.userRemove, { identity: user.identity })}
+                onClick={() => {
+                  setError(apply((doc) => setCloudUser(doc, { identity: user.identity, password: null })));
+                }}
+              >
+                {t.remove}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form onSubmit={submit} noValidate aria-label={t.usersTitle} className="flex flex-wrap items-end gap-2">
+        <TextField label={t.userIdentity} value={identity} autoComplete="off" spellCheck={false} className="w-48" onChange={(event) => { setIdentity(event.target.value); }} />
+        <TextField label={t.userPassword} type="password" value={password} autoComplete="new-password" spellCheck={false} className="w-48" onChange={(event) => { setPassword(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary">
+          {t.userApply}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+function ClientsSection({ doc, controllerView, running }: { doc: NfgDocument; controllerView: DeviceView["controller"]; running: boolean }) {
+  const titleId = useId();
+  const nameOf = (serial: string) => managedDevices(doc).find((device) => device.serial === serial)?.name ?? serial;
+  const clients = controllerView?.clients ?? [];
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.clientsTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.clientsHint}</p>
+      {!running ? (
+        <p className="text-sm text-text-muted">{t.clientsStopped}</p>
+      ) : clients.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.clientsNone}</p>
+      ) : (
+        <ul aria-label={t.clientsList} className="flex flex-col gap-1">
+          {clients.map((client) => (
+            <li key={`${client.serial}/${client.mac}`} className="rounded-sm border border-border px-2 py-1 text-xs">
+              <span className="block font-mono text-text">{fill(t.clientLine, { mac: client.mac, ssid: client.ssid, address: client.address ?? t.none })}</span>
+              <span className="block text-text-muted">
+                {fill(t.clientDetail, {
+                  ap: nameOf(client.serial),
+                  identity: client.identity === null ? "" : fill(messages.wifi.clientIdentity, { identity: client.identity }),
+                  portal: messages.wifi.portals[client.portal],
+                })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

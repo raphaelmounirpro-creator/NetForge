@@ -16,6 +16,10 @@ import {
   CLOUD_MISSED_CHECKINS,
   CLOUD_PORT,
   MANAGEMENT_INTERFACE,
+  SSID_PATTERN,
+  credentialDigest,
+  isBridge,
+  type SsidSecurity,
   type Switchport,
   type WeekDay,
   DEFAULT_SWITCHPORT,
@@ -35,7 +39,7 @@ import {
 } from "@netforge/project";
 import type { CommandErrorCode, CommandOutcome, SimCommand } from "./commands.js";
 import { BROADCAST_MAC, isGroupMac, multicastMac, vrrpMac, type MacAddress } from "./mac.js";
-import { buildNetwork, isPortUp, peerOf, runtimeAddress, type RuntimeDevice, type RuntimeDhcpPool, type RuntimeNetwork, type RuntimePort, type RuntimeTunnel } from "./network.js";
+import { buildNetwork, isPortUp, peerOf, runtimeAddress, ssidPortId, type RuntimeDevice, type RuntimeDhcpPool, type RuntimeNetwork, type RuntimePort, type RuntimeSsid, type RuntimeTunnel } from "./network.js";
 import { DEFAULT_PARAMETERS, PING_DEFAULTS, type SimulationLimits, type SimulationParameters } from "./parameters.js";
 import {
   DHCP_CLIENT_PORT,
@@ -104,6 +108,7 @@ import {
   type HaHeartbeat,
   type HaSessionRecord,
   type CloudMessage,
+  type CloudClientReport,
 } from "./pdu.js";
 import { compareLsa, compareLsaKeys, compareRouterIds, electDesignatedRouter, lsaHeader, lsaKey, sameLsaContent, shortestPaths, type SpfRoute } from "./ospf.js";
 import { Prng } from "./prng.js";
@@ -136,6 +141,10 @@ import type {
   SimulationChanges,
   SimulationSnapshot,
   SocketView,
+  AccessPointView,
+  WifiClientView,
+  WifiPortalState,
+  WifiReason,
 } from "./views.js";
 
 // ---------------------------------------------------------------- Événements
@@ -177,6 +186,30 @@ type EventValue =
   | { readonly type: "mgmt-in"; readonly deviceId: string; readonly frame: EthernetFrame; readonly exchange: string | null }
   | { readonly type: "mgmt-out"; readonly deviceId: string; readonly frame: EthernetFrame; readonly exchange: string | null }
   | { readonly type: "cloud-tick"; readonly deviceId: string }
+  | {
+      readonly type: "wifi-assoc";
+      readonly deviceId: string;
+      readonly clientId: string;
+      readonly ssid: string;
+      readonly keyDigest: string | null;
+      readonly identity: string | null;
+      readonly digest: string | null;
+      readonly generation: number;
+      readonly exchange: string;
+    }
+  | {
+      readonly type: "wifi-reply";
+      readonly deviceId: string;
+      readonly apId: string;
+      readonly ssid: RuntimeSsid | null;
+      readonly reason: WifiReason | null;
+      readonly generation: number;
+      readonly exchange: string;
+    }
+  | { readonly type: "wifi-frame"; readonly deviceId: string; readonly portId: string; readonly from: string; readonly frame: EthernetFrame; readonly exchange: string | null }
+  | { readonly type: "wifi-leave"; readonly deviceId: string; readonly mac: MacAddress; readonly exchange: string }
+  | { readonly type: "wifi-portal"; readonly deviceId: string; readonly mac: MacAddress; readonly exchange: string }
+  | { readonly type: "wifi-auth-timeout"; readonly deviceId: string; readonly mac: MacAddress; readonly generation: number }
   | { readonly type: "controller-tick"; readonly deviceId: string }
   | { readonly type: "vpn-tick"; readonly deviceId: string }
   | { readonly type: "vpn-client-tick"; readonly deviceId: string; readonly generation: number }
@@ -456,7 +489,7 @@ interface ManagedState {
   sequence: number;
 }
 
-/** Équipement vu par le contrôleur : dernier rendez-vous, adresses, versions. */
+/** Équipement vu par le contrôleur : dernier rendez-vous, adresses, versions, clients sans fil rapportés. */
 interface ControllerEntry {
   lastSeen: SimTime;
   publicAddress: string;
@@ -464,6 +497,46 @@ interface ControllerEntry {
   model: string | null;
   reportedVersion: string | null;
   online: boolean;
+  clients: readonly CloudClientReport[];
+}
+
+/** Délai de la vérification 802.1X par le contrôleur (choix NetForge). */
+const WIFI_AUTH_TIMEOUT_SECONDS = 5;
+
+/** Poste sans fil : état de son association. */
+interface WifiClientState {
+  status: "associating" | "associated" | "failed" | "disconnected";
+  ssid: string;
+  apId: string | null;
+  vlan: number | null;
+  security: SsidSecurity | null;
+  identity: string | null;
+  portal: WifiPortalState;
+  reason: WifiReason | null;
+  generation: number;
+}
+
+/** Client associé, vu par le point d'accès. */
+interface ApClient {
+  readonly deviceId: string;
+  readonly mac: MacAddress;
+  readonly portId: string;
+  readonly ssid: string;
+  readonly identity: string | null;
+  portal: WifiPortalState;
+  address: string | null;
+  readonly since: SimTime;
+  readonly generation: number;
+}
+
+/** Vérification 802.1X en attente de la réponse du contrôleur. */
+interface PendingAuth {
+  readonly deviceId: string;
+  readonly ssid: string;
+  readonly identity: string;
+  readonly generation: number;
+  readonly exchange: string;
+  readonly timer: number;
 }
 
 /** Haute disponibilité d'un pare-feu : rôle, pair vu par ses battements, dernière priorité effective. */
@@ -940,6 +1013,11 @@ export class Simulation {
   private readonly cloudPorts = new Map<string, Map<string, Switchport>>();
   /** Contrôleur : équipements vus, par numéro de série. */
   private readonly controllerDevices = new Map<string, ControllerEntry>();
+  /** Wi-Fi : association des postes, SSID appliqués et clients des points d'accès, vérifications 802.1X en attente. */
+  private readonly wifiClients = new Map<string, WifiClientState>();
+  private readonly cloudSsids = new Map<string, readonly RuntimeSsid[]>();
+  private readonly apClients = new Map<string, Map<MacAddress, ApClient>>();
+  private readonly pendingAuth = new Map<string, Map<MacAddress, PendingAuth>>();
   /** Postes de l'accès distant, par pare-feu puis par adresse attribuée. */
   private readonly remoteClients = new Map<string, Map<string, RemoteClientState>>();
 
@@ -980,7 +1058,7 @@ export class Simulation {
           offer: null,
           lease: null,
         });
-        this.schedule(0, { type: "dhcp-start", deviceId: device.id, portId: port.portId });
+        if (port.role !== "wireless") this.schedule(0, { type: "dhcp-start", deviceId: device.id, portId: port.portId });
       }
     }
     // RIP : table initiale des réseaux locaux, demande de table complète au démarrage, annonces toutes les 30 s.
@@ -1165,7 +1243,7 @@ export class Simulation {
     if (!device) return reject("command.unknown-device", { deviceId: command.deviceId });
     if (command.type === "clear-table") {
       // Un switch n'a qu'une table MAC ; un PC ou un routeur, qu'un cache ARP.
-      if ((command.table === "mac") !== (device.kind === "switch")) {
+      if ((command.table === "mac") !== isBridge(device.kind)) {
         return reject("command.wrong-table", { deviceId: device.id, deviceName: device.name, table: command.table });
       }
       const normalized: SimCommand = { type: "clear-table", deviceId: device.id, table: command.table };
@@ -1182,6 +1260,7 @@ export class Simulation {
       return { ok: true, sessionId: null };
     }
     if (device.kind !== "pc") return reject("command.not-a-pc", { deviceId: device.id, deviceName: device.name });
+    if (command.type === "wifi-connect" || command.type === "wifi-disconnect" || command.type === "wifi-accept") return this.enqueueWifi(device, command);
     if (command.type === "nslookup") {
       const name = normalizeDnsName(command.name);
       if (name === null) return reject("command.invalid-name", { name: command.name.trim() });
@@ -1250,6 +1329,28 @@ export class Simulation {
     this.schedule(this.clock, { type: "command", command: normalized, sessionId });
     this.log.push({ time: this.clock, command: normalized });
     return { ok: true, sessionId };
+  }
+
+  /** Commandes du poste sans fil : association, dissociation, acceptation du portail captif. */
+  private enqueueWifi(device: RuntimeDevice, command: Extract<SimCommand, { type: "wifi-connect" | "wifi-disconnect" | "wifi-accept" }>): CommandOutcome {
+    const who = { deviceId: device.id, deviceName: device.name };
+    if (!this.wirelessPort(device)) return reject("command.not-wireless", who);
+    const client = this.wifiClients.get(device.id);
+    let normalized: SimCommand;
+    if (command.type === "wifi-connect") {
+      const ssid = command.ssid.trim();
+      if (!SSID_PATTERN.test(ssid)) return reject("command.invalid-ssid", { ssid });
+      normalized = { type: "wifi-connect", deviceId: device.id, ssid, passphrase: command.passphrase, identity: command.identity, password: command.password };
+    } else if (command.type === "wifi-disconnect") {
+      if (client?.status !== "associated" && client?.status !== "associating") return reject("command.no-wifi", who);
+      normalized = { type: "wifi-disconnect", deviceId: device.id };
+    } else {
+      if (client?.status !== "associated" || client.portal !== "pending") return reject("command.no-portal", who);
+      normalized = { type: "wifi-accept", deviceId: device.id };
+    }
+    this.schedule(this.clock, { type: "command", command: normalized, sessionId: null });
+    this.log.push({ time: this.clock, command: normalized });
+    return { ok: true, sessionId: null };
   }
 
   /** Test de connexion : destination comme pour un ping (adresse ou nom), port de 1 à 65535. */
@@ -1561,6 +1662,24 @@ export class Simulation {
       case "cloud-tick":
         this.onCloudTick(value.deviceId);
         return;
+      case "wifi-assoc":
+        this.onWifiAssoc(value);
+        return;
+      case "wifi-reply":
+        this.onWifiReply(value);
+        return;
+      case "wifi-frame":
+        this.onWifiFrame(value.deviceId, value.portId, value.from, value.frame, value.exchange);
+        return;
+      case "wifi-leave":
+        this.onWifiLeave(value.deviceId, value.mac, value.exchange);
+        return;
+      case "wifi-portal":
+        this.onWifiPortal(value.deviceId, value.mac, value.exchange);
+        return;
+      case "wifi-auth-timeout":
+        this.onWifiAuthTimeout(value.deviceId, value.mac, value.generation);
+        return;
       case "controller-tick":
         this.onControllerTick(value.deviceId);
         return;
@@ -1653,7 +1772,12 @@ export class Simulation {
     return state;
   }
 
-  private isUp = (port: RuntimePort): boolean => isPortUp(this.network, port);
+  /** Port SSID : actif quand le SSID est diffusé ; interface sans fil : active une fois associée. */
+  private isUp = (port: RuntimePort): boolean => {
+    if (port.role === "ssid") return this.ssidOfPort(port) !== null;
+    if (port.role === "wireless") return this.wifiClients.get(port.deviceId)?.status === "associated";
+    return isPortUp(this.network, port);
+  };
 
   private routes(device: RuntimeDevice): Route[] {
     return routingTable(device, this.isUp, [...this.sdwanRoutes(device), ...this.vpnRoutes(device), ...this.bgpRoutes(device), ...this.ospfRoutes(device), ...this.ripRoutes(device)]);
@@ -1871,7 +1995,17 @@ export class Simulation {
     }
     state.pending = true;
     state.sequence += 1;
-    const message: CloudMessage = { kind: "cloud", type: "checkin", serial: device.serial, model: device.model, version: state.appliedVersion, managementAddress: port.ipv4.address, site: null, ports: null };
+    const message: CloudMessage = {
+      kind: "cloud",
+      type: "checkin",
+      serial: device.serial,
+      model: device.model,
+      version: state.appliedVersion,
+      managementAddress: port.ipv4.address,
+      site: null,
+      ports: null,
+      ...(device.kind === "ap" ? { clients: this.clientReports(device.id) } : {}),
+    };
     const exchange = `cloud-${device.id}#${String(state.sequence)}`;
     this.emit("cloud.checkin-sent", { serial: device.serial, controller, version: state.appliedVersion }, { device, port, exchange, pdu: message });
     this.sendLocal(device, { source: port.ipv4.address, destination: controller, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: CLOUD_PORT, destinationPort: CLOUD_PORT, payload: message } }, { kind: "local" }, exchange);
@@ -1886,14 +2020,16 @@ export class Simulation {
 
   /** Message de gestion reçu (UDP) : rendez-vous côté contrôleur, réponse côté équipement géré. */
   private onCloudMessage(device: RuntimeDevice, port: RuntimePort | null, packet: Ipv4Packet, datagram: UdpDatagram, message: CloudMessage, exchange: string | null): boolean {
-    if (message.type === "checkin") {
+    if (message.type === "checkin" || message.type === "auth-request") {
       if (device.kind !== "cloud" || this.network.cloud?.controller !== device.id) return false;
-      this.onControllerCheckin(device, port, packet, datagram, message, exchange);
+      if (message.type === "auth-request") this.onControllerAuth(device, port, packet, datagram, message, exchange);
+      else this.onControllerCheckin(device, port, packet, datagram, message, exchange);
       return true;
     }
     const state = this.managed.get(device.id);
     if (!state || device.serial !== message.serial) return false;
-    this.onControllerReply(device, port, state, message, exchange);
+    if (message.type === "auth-accept" || message.type === "auth-reject") this.onAuthReply(device, message);
+    else this.onControllerReply(device, port, state, message, exchange);
     return true;
   }
 
@@ -1907,6 +2043,7 @@ export class Simulation {
       model: message.model,
       reportedVersion: message.version,
       online: true,
+      clients: message.clients ?? [],
     });
     this.dirtyDevices.add(device.id);
     this.emit("cloud.checkin-received", { serial: message.serial, from: packet.source, managementAddress: message.managementAddress, claimed: entry !== undefined }, { device, port: port ?? undefined, exchange, pdu: message });
@@ -1915,7 +2052,7 @@ export class Simulation {
       ? { kind: "cloud", type: "unclaimed", serial: message.serial, model: null, version: null, managementAddress: null, site: null, ports: null }
       : message.version === entry.version
         ? { kind: "cloud", type: "current", serial: message.serial, model: null, version: entry.version, managementAddress: null, site: entry.site, ports: null }
-        : { kind: "cloud", type: "config", serial: message.serial, model: null, version: entry.version, managementAddress: null, site: entry.site, ports: entry.ports };
+        : { kind: "cloud", type: "config", serial: message.serial, model: null, version: entry.version, managementAddress: null, site: entry.site, ports: entry.ports, ...(entry.ssids ? { ssids: entry.ssids } : {}) };
     if (reply.type === "config") this.emit("cloud.config-sent", { serial: message.serial, version: entry?.version ?? null, site: entry?.site ?? null, ports: entry?.ports.length ?? 0, to: packet.source }, { device, exchange, pdu: reply });
     this.sendLocal(device, { source: packet.destination, destination: packet.source, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: CLOUD_PORT, destinationPort: datagram.sourcePort, payload: reply } }, { kind: "local" }, exchange);
   }
@@ -1938,7 +2075,9 @@ export class Simulation {
     // Configuration reçue : remplace celle des ports (les ports absents reviennent au réglage d'usine).
     this.cloudPorts.set(device.id, new Map(message.ports.map((item) => [item.port, item.switchport])));
     state.appliedVersion = message.version;
-    this.emit("cloud.config-applied", { serial: device.serial, version: message.version, site: message.site, ports: message.ports.length }, { device, port: port ?? undefined, exchange, pdu: message });
+    this.emit("cloud.config-applied", { serial: device.serial, version: message.version, site: message.site, ports: message.ports.length, ssids: message.ssids?.length ?? null }, { device, port: port ?? undefined, exchange, pdu: message });
+    // Point d'accès : SSID diffusés. La configuration est figée pendant une simulation (D-022) : elle n'arrive qu'une fois.
+    if (message.ssids) this.cloudSsids.set(device.id, message.ssids);
   }
 
   /** Contrôleur : un équipement sans rendez-vous depuis 30 s passe hors ligne. */
@@ -1953,6 +2092,513 @@ export class Simulation {
       }
     }
     this.schedule(this.clock + fromSeconds(CLOUD_CHECKIN_SECONDS), { type: "controller-tick", deviceId }, true);
+  }
+
+  // ------------------------------------------------------------ Wi-Fi pédagogique (v27)
+  // Sans modèle radio : un poste s'associe au point d'accès le plus proche sur le canevas qui diffuse
+  // le SSID demandé ; les trames sans fil sont des trames Ethernet (le point d'accès fait le pont).
+
+  private wirelessPort(device: RuntimeDevice): RuntimePort | undefined {
+    return device.ports.find((port) => port.role === "wireless");
+  }
+
+  /** SSID diffusé par un port interne de point d'accès (null : port inactif). */
+  private ssidOfPort(port: RuntimePort): RuntimeSsid | null {
+    const index = Number(port.portId.slice("ssid".length)) - 1;
+    return this.cloudSsids.get(port.deviceId)?.[index] ?? null;
+  }
+
+  private ssidPort(device: RuntimeDevice, name: string): { readonly ssid: RuntimeSsid; readonly port: RuntimePort } | null {
+    const ssids = this.cloudSsids.get(device.id) ?? [];
+    const index = ssids.findIndex((item) => item.name === name);
+    const ssid = ssids[index];
+    const port = device.portById.get(ssidPortId(index));
+    return ssid && port ? { ssid, port } : null;
+  }
+
+  private apClientsOf(deviceId: string): Map<MacAddress, ApClient> {
+    let clients = this.apClients.get(deviceId);
+    if (!clients) {
+      clients = new Map();
+      this.apClients.set(deviceId, clients);
+    }
+    return clients;
+  }
+
+  private clientReports(deviceId: string): CloudClientReport[] {
+    return [...(this.apClients.get(deviceId)?.values() ?? [])]
+      .sort((a, b) => (a.mac < b.mac ? -1 : a.mac > b.mac ? 1 : 0))
+      .map((entry) => ({ mac: entry.mac, address: entry.address, ssid: entry.ssid, identity: entry.identity, portal: entry.portal }));
+  }
+
+  /** Changement de clients (association, départ, adresse) : le point d'accès se signale aussitôt au contrôleur. */
+  private reportClients(device: RuntimeDevice): void {
+    const state = this.managed.get(device.id);
+    if (state && state.status !== "no-address") this.cloudCheckin(device, state);
+  }
+
+  /** Adresse IPv4 d'un client apprise par le point d'accès (DHCPACK ou trafic du client). */
+  private learnClientAddress(device: RuntimeDevice, entry: ApClient, address: string): void {
+    if (address === UNSPECIFIED_ADDRESS || address === entry.address) return;
+    entry.address = address;
+    this.dirtyDevices.add(device.id);
+    this.reportClients(device);
+  }
+
+  /** Délai d'une trame de gestion sans fil (association, dissociation) : traitement puis propagation. */
+  private airDelay(): SimTime {
+    return this.parameters.hostLatency + this.parameters.propagationDelay;
+  }
+
+  /** Point d'accès le plus proche sur le canevas (au démarrage) qui diffuse ce SSID ; égalité : plus petit identifiant. */
+  private nearestAccessPoint(device: RuntimeDevice, name: string): { readonly device: RuntimeDevice; readonly ssid: RuntimeSsid; readonly port: RuntimePort } | null {
+    const origin = this.network.positions.get(device.id) ?? { x: 0, y: 0 };
+    let best: { readonly device: RuntimeDevice; readonly ssid: RuntimeSsid; readonly port: RuntimePort } | null = null;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const candidate of this.network.devices.values()) {
+      if (candidate.kind !== "ap") continue;
+      const found = this.ssidPort(candidate, name);
+      if (!found) continue;
+      const position = this.network.positions.get(candidate.id) ?? { x: 0, y: 0 };
+      const distance = (position.x - origin.x) ** 2 + (position.y - origin.y) ** 2;
+      if (distance < bestDistance) {
+        best = { device: candidate, ...found };
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  private wifiConnect(device: RuntimeDevice, command: { readonly ssid: string; readonly passphrase: string | null; readonly identity: string | null; readonly password: string | null }): void {
+    const port = this.wirelessPort(device);
+    if (!port) return;
+    const previous = this.wifiClients.get(device.id);
+    const generation = (previous?.generation ?? 0) + 1;
+    const exchange = `wifi-${device.id}#${String(generation)}`;
+    this.emit("command.wifi-connect", { ssid: command.ssid, identity: command.identity }, { device, port, exchange });
+    if (previous && (previous.status === "associated" || previous.status === "associating")) this.leaveAccessPoint(device, port, previous, exchange);
+    const ap = this.nearestAccessPoint(device, command.ssid);
+    const state: WifiClientState = {
+      status: "associating",
+      ssid: command.ssid,
+      apId: ap?.device.id ?? null,
+      vlan: null,
+      security: ap?.ssid.security ?? null,
+      identity: ap?.ssid.security === "wpa2-enterprise" ? command.identity : null,
+      portal: "none",
+      reason: null,
+      generation,
+    };
+    this.wifiClients.set(device.id, state);
+    this.dirtyDevices.add(device.id);
+    if (!ap) {
+      state.status = "failed";
+      state.reason = "not-found";
+      this.emit("wifi.not-found", { ssid: command.ssid }, { device, port, exchange });
+      return;
+    }
+    // Seules des empreintes quittent le poste : la phrase et le mot de passe ne sont jamais transmis.
+    const keyDigest = command.passphrase === null ? null : credentialDigest(command.ssid, command.passphrase);
+    const digest = command.identity !== null && command.password !== null ? credentialDigest(command.identity, command.password) : null;
+    this.emit("wifi.association-request", { ssid: command.ssid, ap: ap.device.name, bssid: ap.port.mac, security: ap.ssid.security }, { device, port, exchange });
+    this.schedule(this.clock + this.airDelay(), {
+      type: "wifi-assoc",
+      deviceId: ap.device.id,
+      clientId: device.id,
+      ssid: command.ssid,
+      keyDigest,
+      identity: command.identity,
+      digest,
+      generation,
+      exchange,
+    });
+  }
+
+  /** Le poste quitte son point d'accès : dissociation annoncée, bail DHCP et cache ARP de l'interface oubliés. */
+  private leaveAccessPoint(device: RuntimeDevice, port: RuntimePort, state: WifiClientState, exchange: string): void {
+    if (state.apId !== null) this.schedule(this.clock + this.airDelay(), { type: "wifi-leave", deviceId: state.apId, mac: port.mac, exchange });
+    state.status = "disconnected";
+    state.reason = "client";
+    state.portal = "none";
+    this.resetWireless(device, port);
+  }
+
+  private resetWireless(device: RuntimeDevice, port: RuntimePort): void {
+    const client = this.dhcpClients.get(dhcpClientKey(device.id, port.portId));
+    if (client) {
+      this.cancel(client.retrySeq);
+      client.generation += 1;
+      client.phase = "init";
+      client.offer = null;
+      client.attempts = 0;
+      this.dropLease(client, device, port);
+    }
+    const state = this.state(device.id);
+    for (const [key, entry] of state.arp) if (entry.portId === port.portId) state.arp.delete(key);
+    this.dirtyDevices.add(device.id);
+  }
+
+  private wifiDisconnect(device: RuntimeDevice): void {
+    const port = this.wirelessPort(device);
+    const state = this.wifiClients.get(device.id);
+    if (!port || (state?.status !== "associated" && state?.status !== "associating")) return;
+    const exchange = `wifi-${device.id}#${String(state.generation)}`;
+    this.emit("command.wifi-disconnect", { ssid: state.ssid }, { device, port, exchange });
+    this.leaveAccessPoint(device, port, state, exchange);
+    // Une réponse tardive du point d'accès sera ignorée.
+    state.generation += 1;
+  }
+
+  private wifiAccept(device: RuntimeDevice): void {
+    const port = this.wirelessPort(device);
+    const state = this.wifiClients.get(device.id);
+    if (!port || state?.status !== "associated" || state.portal !== "pending" || state.apId === null) return;
+    const exchange = `wifi-${device.id}#${String(state.generation)}-portal`;
+    this.emit("command.wifi-accept", { ssid: state.ssid }, { device, port, exchange });
+    this.schedule(this.clock + this.airDelay(), { type: "wifi-portal", deviceId: state.apId, mac: port.mac, exchange });
+  }
+
+  /** Demande d'association reçue par le point d'accès : SSID, puis phrase (personnel) ou vérification par le contrôleur (802.1X). */
+  private onWifiAssoc(value: Extract<EventValue, { type: "wifi-assoc" }>): void {
+    const device = this.device(value.deviceId);
+    const client = this.network.devices.get(value.clientId);
+    const clientPort = client ? this.wirelessPort(client) : undefined;
+    if (!client || !clientPort) return;
+    const found = this.ssidPort(device, value.ssid);
+    const where = { device, port: found?.port, exchange: value.exchange };
+    if (!found) {
+      this.rejectClient(device, client, clientPort.mac, value.ssid, "not-found", value.generation, value.exchange);
+      return;
+    }
+    const { ssid, port } = found;
+    if (ssid.security === "wpa2-psk" || ssid.security === "wpa3-sae") {
+      const ok = value.keyDigest !== null && value.keyDigest === ssid.keyDigest;
+      this.emit("wifi.key-checked", { ssid: ssid.name, mac: clientPort.mac, security: ssid.security, ok }, where);
+      if (!ok) {
+        this.rejectClient(device, client, clientPort.mac, ssid.name, "passphrase", value.generation, value.exchange, port);
+        return;
+      }
+    }
+    if (ssid.security === "wpa2-enterprise") {
+      this.requestAuth(device, port, ssid, client, clientPort, value);
+      return;
+    }
+    this.admitClient(device, port, ssid, client, clientPort, null, value.generation, value.exchange);
+  }
+
+  private rejectClient(device: RuntimeDevice, client: RuntimeDevice, mac: MacAddress, ssid: string, reason: WifiReason, generation: number, exchange: string, port?: RuntimePort): void {
+    this.emit("wifi.rejected", { ssid, mac, client: client.name, reason }, { device, port, exchange });
+    this.schedule(this.clock + this.airDelay(), { type: "wifi-reply", deviceId: client.id, apId: device.id, ssid: null, reason, generation, exchange });
+  }
+
+  /** 802.1X pédagogique : le point d'accès transmet l'identité et l'empreinte au contrôleur, qui vérifie le compte. */
+  private requestAuth(device: RuntimeDevice, port: RuntimePort, ssid: RuntimeSsid, client: RuntimeDevice, clientPort: RuntimePort, value: Extract<EventValue, { type: "wifi-assoc" }>): void {
+    if (value.identity === null || value.digest === null) {
+      this.rejectClient(device, client, clientPort.mac, ssid.name, "credentials", value.generation, value.exchange, port);
+      return;
+    }
+    const management = this.managementPort(device);
+    const controller = this.controllerAddress();
+    if (!management?.ipv4 || device.serial === null || controller === null) {
+      this.rejectClient(device, client, clientPort.mac, ssid.name, "controller", value.generation, value.exchange, port);
+      return;
+    }
+    const message: CloudMessage = {
+      kind: "cloud",
+      type: "auth-request",
+      serial: device.serial,
+      model: null,
+      version: null,
+      managementAddress: management.ipv4.address,
+      site: null,
+      ports: null,
+      auth: { client: clientPort.mac, identity: value.identity, digest: value.digest },
+    };
+    const previous = this.pendingAuth.get(device.id)?.get(clientPort.mac);
+    if (previous) this.cancel(previous.timer);
+    const timer = this.schedule(this.clock + fromSeconds(WIFI_AUTH_TIMEOUT_SECONDS), { type: "wifi-auth-timeout", deviceId: device.id, mac: clientPort.mac, generation: value.generation });
+    let pending = this.pendingAuth.get(device.id);
+    if (!pending) {
+      pending = new Map();
+      this.pendingAuth.set(device.id, pending);
+    }
+    pending.set(clientPort.mac, { deviceId: client.id, ssid: ssid.name, identity: value.identity, generation: value.generation, exchange: value.exchange, timer });
+    this.emit("wifi.auth-request", { ssid: ssid.name, identity: value.identity, controller }, { device, port: management, exchange: value.exchange, pdu: message });
+    this.sendLocal(
+      device,
+      { source: management.ipv4.address, destination: controller, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: CLOUD_PORT, destinationPort: CLOUD_PORT, payload: message } },
+      { kind: "local" },
+      value.exchange,
+    );
+  }
+
+  /** Contrôleur : compte connu et empreinte identique ; seul un équipement revendiqué peut demander une vérification. */
+  private onControllerAuth(device: RuntimeDevice, port: RuntimePort | null, packet: Ipv4Packet, datagram: UdpDatagram, message: CloudMessage, exchange: string | null): void {
+    const auth = message.auth;
+    if (!auth) return;
+    const claimed = this.network.cloud?.inventory.has(message.serial) === true;
+    const expected = this.network.cloud?.users.get(auth.identity);
+    const accepted = claimed && expected !== undefined && auth.digest === expected;
+    this.emit("wifi.auth-checked", { identity: auth.identity, serial: message.serial, accepted, reason: accepted ? null : !claimed ? "unclaimed" : expected === undefined ? "unknown-user" : "password" }, { device, port: port ?? undefined, exchange, pdu: message });
+    const reply: CloudMessage = {
+      kind: "cloud",
+      type: accepted ? "auth-accept" : "auth-reject",
+      serial: message.serial,
+      model: null,
+      version: null,
+      managementAddress: null,
+      site: null,
+      ports: null,
+      auth: { client: auth.client, identity: auth.identity, digest: null },
+    };
+    this.sendLocal(device, { source: packet.destination, destination: packet.source, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: CLOUD_PORT, destinationPort: datagram.sourcePort, payload: reply } }, { kind: "local" }, exchange);
+  }
+
+  private takePendingAuth(deviceId: string, mac: MacAddress): PendingAuth | null {
+    const pending = this.pendingAuth.get(deviceId)?.get(mac);
+    if (!pending) return null;
+    this.pendingAuth.get(deviceId)?.delete(mac);
+    this.cancel(pending.timer);
+    return pending;
+  }
+
+  /** Réponse du contrôleur à une vérification 802.1X. */
+  private onAuthReply(device: RuntimeDevice, message: CloudMessage): void {
+    const auth = message.auth;
+    const pending = auth ? this.takePendingAuth(device.id, auth.client) : null;
+    const client = pending ? this.network.devices.get(pending.deviceId) : undefined;
+    const clientPort = client ? this.wirelessPort(client) : undefined;
+    if (!auth || !pending || !client || !clientPort) return;
+    const found = this.ssidPort(device, pending.ssid);
+    if (message.type === "auth-reject" || !found) {
+      this.rejectClient(device, client, auth.client, pending.ssid, found ? "credentials" : "not-found", pending.generation, pending.exchange, found?.port);
+      return;
+    }
+    this.admitClient(device, found.port, found.ssid, client, clientPort, pending.identity, pending.generation, pending.exchange);
+  }
+
+  private onWifiAuthTimeout(deviceId: string, mac: MacAddress, generation: number): void {
+    const pending = this.pendingAuth.get(deviceId)?.get(mac);
+    if (pending?.generation !== generation) return;
+    this.pendingAuth.get(deviceId)?.delete(mac);
+    const device = this.device(deviceId);
+    const client = this.network.devices.get(pending.deviceId);
+    if (!client) return;
+    this.emit("wifi.auth-timeout", { identity: pending.identity, seconds: WIFI_AUTH_TIMEOUT_SECONDS }, { device, exchange: pending.exchange });
+    this.rejectClient(device, client, mac, pending.ssid, "timeout", generation, pending.exchange);
+  }
+
+  private admitClient(device: RuntimeDevice, port: RuntimePort, ssid: RuntimeSsid, client: RuntimeDevice, clientPort: RuntimePort, identity: string | null, generation: number, exchange: string): void {
+    const portal: WifiPortalState = ssid.captivePortal ? "pending" : "none";
+    this.apClientsOf(device.id).set(clientPort.mac, { deviceId: client.id, mac: clientPort.mac, portId: port.portId, ssid: ssid.name, identity, portal, address: null, since: this.clock, generation });
+    this.dirtyDevices.add(device.id);
+    this.emit("wifi.associated", { ssid: ssid.name, mac: clientPort.mac, client: client.name, vlan: ssid.vlan, identity, portal: ssid.captivePortal }, { device, port, exchange });
+    this.schedule(this.clock + this.airDelay(), { type: "wifi-reply", deviceId: client.id, apId: device.id, ssid, reason: null, generation, exchange });
+    this.reportClients(device);
+  }
+
+  /** Réponse d'association reçue par le poste ; une fois associé, il demande une adresse s'il est en DHCP. */
+  private onWifiReply(value: Extract<EventValue, { type: "wifi-reply" }>): void {
+    const device = this.device(value.deviceId);
+    const port = this.wirelessPort(device);
+    const state = this.wifiClients.get(device.id);
+    if (!port || state?.generation !== value.generation || state.status !== "associating") return;
+    this.dirtyDevices.add(device.id);
+    const ap = this.network.devices.get(value.apId);
+    if (!value.ssid) {
+      state.status = "failed";
+      state.reason = value.reason;
+      this.emit("wifi.failed", { ssid: state.ssid, ap: ap?.name ?? value.apId, reason: value.reason }, { device, port, exchange: value.exchange });
+      return;
+    }
+    state.status = "associated";
+    state.vlan = value.ssid.vlan;
+    state.security = value.ssid.security;
+    state.portal = value.ssid.captivePortal ? "pending" : "none";
+    this.emit("wifi.connected", { ssid: state.ssid, ap: ap?.name ?? value.apId, security: value.ssid.security, portal: value.ssid.captivePortal }, { device, port, exchange: value.exchange });
+    const dhcp = this.dhcpClients.get(dhcpClientKey(device.id, port.portId));
+    if (dhcp) this.startDiscover(dhcp);
+  }
+
+  private onWifiLeave(deviceId: string, mac: MacAddress, exchange: string): void {
+    this.takePendingAuth(deviceId, mac);
+    const entry = this.apClients.get(deviceId)?.get(mac);
+    if (!entry) return;
+    const device = this.device(deviceId);
+    this.apClients.get(deviceId)?.delete(mac);
+    this.forgetStation(device, mac);
+    this.emit("wifi.disassociated", { ssid: entry.ssid, mac, reason: "client" }, { device, port: device.portById.get(entry.portId), exchange });
+    this.reportClients(device);
+  }
+
+  /** Le point d'accès oublie l'adresse MAC d'un client parti (table MAC). */
+  private forgetStation(device: RuntimeDevice, mac: MacAddress): void {
+    const state = this.state(device.id);
+    for (const [key, entry] of state.macTable) if (entry.mac === mac) state.macTable.delete(key);
+    this.dirtyDevices.add(device.id);
+  }
+
+  private onWifiPortal(deviceId: string, mac: MacAddress, exchange: string): void {
+    const entry = this.apClients.get(deviceId)?.get(mac);
+    if (entry?.portal !== "pending") return;
+    const device = this.device(deviceId);
+    entry.portal = "accepted";
+    this.dirtyDevices.add(deviceId);
+    this.emit("wifi.portal-accepted", { ssid: entry.ssid, mac }, { device, port: device.portById.get(entry.portId), exchange });
+    // Page du portail : la réponse confirme l'acceptation au poste.
+    const client = this.wifiClients.get(entry.deviceId);
+    if (client?.apId === deviceId && client.generation === entry.generation) {
+      client.portal = "accepted";
+      this.dirtyDevices.add(entry.deviceId);
+    }
+  }
+
+  /** Commutation du point d'accès → clients d'un SSID (un seul pour une trame individuelle). */
+  private toWireless(device: RuntimeDevice, port: RuntimePort, frame: EthernetFrame, exchange: string | null, except: MacAddress | null = null): void {
+    const { vlan: _tag, ...bare } = frame;
+    // Suivi DHCP : l'accusé de réception donne l'adresse attribuée au client.
+    const dhcp = bare.payload.kind === "ipv4" && bare.payload.payload.kind === "udp" && bare.payload.payload.payload.kind === "dhcp" ? bare.payload.payload.payload : null;
+    const acked = dhcp?.type === "ack" ? this.apClients.get(device.id)?.get(dhcp.clientMac) : undefined;
+    if (dhcp && acked) this.learnClientAddress(device, acked, dhcp.yourIp);
+    const group = bare.destination === BROADCAST_MAC || isGroupMac(bare.destination);
+    const targets = [...(this.apClients.get(device.id)?.values() ?? [])].filter(
+      (entry) => entry.portId === port.portId && entry.mac !== except && (group || entry.mac === bare.destination),
+    );
+    if (targets.length === 0 && !group) {
+      this.emit("wifi.unknown-client", { mac: bare.destination }, { device, port, exchange, pdu: bare });
+      return;
+    }
+    for (const entry of targets) {
+      const client = this.network.devices.get(entry.deviceId);
+      const clientPort = client ? this.wirelessPort(client) : undefined;
+      if (client && clientPort) this.airTransmit(device, port, client, clientPort, bare, exchange);
+    }
+  }
+
+  private toInternal(device: RuntimeDevice, port: RuntimePort, frame: EthernetFrame, exchange: string | null): void {
+    if (port.role === "ssid") this.toWireless(device, port, frame, exchange);
+    else this.toManagement(device, frame, exchange);
+  }
+
+  /** Émission d'un poste sans fil : vers le SSID de son point d'accès, s'il est associé. */
+  private transmitWireless(device: RuntimeDevice, port: RuntimePort, untagged: EthernetFrame, exchange: string | null): boolean {
+    const { vlan: _tag, ...frame } = untagged;
+    const state = this.wifiClients.get(device.id);
+    const ap = state?.status === "associated" && state.apId !== null ? this.network.devices.get(state.apId) : undefined;
+    const entry = ap ? this.apClients.get(ap.id)?.get(port.mac) : undefined;
+    const apPort = ap && entry ? ap.portById.get(entry.portId) : undefined;
+    if (!ap || !apPort) {
+      this.emit("wifi.not-associated", { ssid: state?.ssid ?? null }, { device, port, exchange, pdu: frame });
+      return false;
+    }
+    this.airTransmit(device, port, ap, apPort, frame, exchange);
+    return true;
+  }
+
+  /** Trame dans l'air : sérialisation au débit le plus faible des deux extrémités, puis propagation. */
+  private airTransmit(from: RuntimeDevice, fromPort: RuntimePort, to: RuntimeDevice, toPort: RuntimePort, frame: EthernetFrame, exchange: string | null): void {
+    const bytes = frameBytes(frame);
+    const speed = Math.min(fromPort.speedMbps, toPort.speedMbps);
+    const serialization = Math.ceil(((bytes + ETHERNET_WIRE_OVERHEAD_BYTES) * 8 * 1000) / speed);
+    const departure = Math.max(this.clock + this.latency(from), fromPort.txFreeAt);
+    fromPort.txFreeAt = departure + serialization;
+    const arrival = departure + serialization + this.parameters.propagationDelay;
+    this.emit("wifi.transmit", { toDeviceId: to.id, toPortId: toPort.portId, bytes, departure, arrival }, { device: from, port: fromPort, exchange, pdu: frame });
+    this.schedule(arrival, { type: "wifi-frame", deviceId: to.id, portId: toPort.portId, from: from.id, frame, exchange });
+  }
+
+  private onWifiFrame(deviceId: string, portId: string, from: string, frame: EthernetFrame, exchange: string | null): void {
+    const device = this.device(deviceId);
+    const port = device.portById.get(portId);
+    if (!port) return;
+    if (port.role === "ssid") {
+      this.onStationFrame(device, port, from, frame, exchange);
+      return;
+    }
+    // Poste : la trame n'est reçue que s'il est toujours associé à ce point d'accès.
+    const state = this.wifiClients.get(deviceId);
+    if (state?.status !== "associated" || state.apId !== from) {
+      this.emit("wifi.lost-in-transit", {}, { device, port, exchange, pdu: frame });
+      return;
+    }
+    this.receiveOnHost(device, port, frame, exchange);
+  }
+
+  /** Trame d'un client reçue par le point d'accès : client associé, portail captif, relais entre clients du SSID, puis commutation. */
+  private onStationFrame(device: RuntimeDevice, port: RuntimePort, from: string, frame: EthernetFrame, exchange: string | null): void {
+    const where = { device, port, exchange, pdu: frame };
+    const entry = this.apClients.get(device.id)?.get(frame.source);
+    const ssid = this.ssidOfPort(port);
+    if (entry?.portId !== port.portId || entry.deviceId !== from || !ssid) {
+      this.emit("wifi.unknown-client", { mac: frame.source }, where);
+      return;
+    }
+    // Adresse IPv4 du client, apprise de ses trames (rapportée au contrôleur).
+    this.learnClientAddress(device, entry, frame.payload.kind === "arp" ? frame.payload.senderIp : frame.payload.source);
+    if (entry.portal === "pending" && !portalAllows(frame)) {
+      this.emit("wifi.portal-blocked", { ssid: entry.ssid, destination: frame.payload.kind === "ipv4" ? frame.payload.destination : null }, where);
+      return;
+    }
+    // Relais entre clients du même SSID : individuel, il ne quitte pas l'air ; diffusé, il est aussi commuté.
+    const group = frame.destination === BROADCAST_MAC || isGroupMac(frame.destination);
+    const peer = group ? undefined : this.apClients.get(device.id)?.get(frame.destination);
+    if (peer?.portId === port.portId) {
+      this.learnMac(device, this.state(device.id), port, frame.source, ssid.vlan, where);
+      this.emit("switch.forward", { mac: frame.destination, outPort: port.portId, vlan: ssid.vlan }, where);
+      this.toWireless(device, port, frame, exchange);
+      return;
+    }
+    if (group) this.toWireless(device, port, frame, exchange, frame.source);
+    this.switchFrame(device, port, frame, exchange, ssid.vlan);
+  }
+
+  private wifiView(device: RuntimeDevice): WifiClientView | null {
+    if (!this.wirelessPort(device)) return null;
+    const state = this.wifiClients.get(device.id);
+    if (!state) return { status: "idle", ssid: null, apId: null, apName: null, bssid: null, security: null, vlan: null, identity: null, portal: "none", reason: null };
+    const associated = state.status === "associated";
+    const ap = state.apId === null ? undefined : this.network.devices.get(state.apId);
+    return {
+      status: state.status,
+      ssid: state.ssid,
+      apId: state.apId,
+      apName: ap?.name ?? null,
+      bssid: associated && ap ? (this.ssidPort(ap, state.ssid)?.port.mac ?? null) : null,
+      security: state.security,
+      vlan: associated ? state.vlan : null,
+      identity: state.identity,
+      portal: associated ? state.portal : "none",
+      reason: state.reason,
+    };
+  }
+
+  private accessPointView(device: RuntimeDevice): AccessPointView | null {
+    if (device.kind !== "ap") return null;
+    const clients = [...(this.apClients.get(device.id)?.values() ?? [])].sort((a, b) => (a.mac < b.mac ? -1 : a.mac > b.mac ? 1 : 0));
+    return {
+      ssids: (this.cloudSsids.get(device.id) ?? []).map((ssid, index) => {
+        const portId = ssidPortId(index);
+        return {
+          name: ssid.name,
+          security: ssid.security,
+          vlan: ssid.vlan,
+          captivePortal: ssid.captivePortal,
+          portId,
+          bssid: device.portById.get(portId)?.mac ?? "",
+          clients: clients.filter((entry) => entry.portId === portId).length,
+        };
+      }),
+      clients: clients.map((entry) => ({
+        deviceId: entry.deviceId,
+        deviceName: this.network.devices.get(entry.deviceId)?.name ?? entry.deviceId,
+        mac: entry.mac,
+        address: entry.address,
+        ssid: entry.ssid,
+        identity: entry.identity,
+        portal: entry.portal,
+        since: entry.since,
+      })),
+    };
   }
 
   // ------------------------------------------------------------ Haute disponibilité (v24)
@@ -2564,7 +3210,7 @@ export class Simulation {
 
   private latency(device: RuntimeDevice): SimTime {
     const { switchLatency, routerLatency, hostLatency } = this.parameters;
-    return device.kind === "switch" ? switchLatency : isForwarding(device.kind) ? routerLatency : hostLatency;
+    return isBridge(device.kind) ? switchLatency : isForwarding(device.kind) ? routerLatency : hostLatency;
   }
 
   private arpLifetime(device: RuntimeDevice): SimTime {
@@ -2607,6 +3253,18 @@ export class Simulation {
     }
     if (command.type === "vpn-disconnect") {
       this.vpnDisconnect(this.device(command.deviceId));
+      return;
+    }
+    if (command.type === "wifi-connect") {
+      this.wifiConnect(this.device(command.deviceId), command);
+      return;
+    }
+    if (command.type === "wifi-disconnect") {
+      this.wifiDisconnect(this.device(command.deviceId));
+      return;
+    }
+    if (command.type === "wifi-accept") {
+      this.wifiAccept(this.device(command.deviceId));
       return;
     }
     if (command.type === "nslookup") {
@@ -2686,7 +3344,7 @@ export class Simulation {
       this.dirtyDevices.add(end.deviceId);
       const device = this.device(end.deviceId);
       // Un switch oublie les adresses apprises sur un port qui tombe.
-      if (!up && device.kind === "switch") {
+      if (!up && isBridge(device.kind)) {
         const state = this.state(device.id);
         let count = 0;
         for (const [key, entry] of state.macTable) {
@@ -2824,11 +3482,16 @@ export class Simulation {
    */
   /** Configuration effective d'un port de switch : celle reçue du Cloud Manager, sinon la configuration locale ou d'usine. */
   private switchportOf(device: RuntimeDevice, port: RuntimePort): Switchport | null {
+    if (port.role === "ssid") {
+      // Port SSID : accès dans le VLAN du SSID diffusé.
+      const ssid = this.ssidOfPort(port);
+      return ssid ? { mode: "access", vlan: ssid.vlan } : port.switchport;
+    }
     return this.cloudPorts.get(device.id)?.get(port.portId) ?? port.switchport;
   }
 
   private tagFor(device: RuntimeDevice, port: RuntimePort, vlan: number | null): number | null {
-    if (device.kind !== "switch") return port.vlan;
+    if (!isBridge(device.kind)) return port.vlan;
     const switchport = this.switchportOf(device, port);
     return switchport?.mode === "trunk" && vlan !== null && vlan !== switchport.nativeVlan ? vlan : null;
   }
@@ -2839,6 +3502,11 @@ export class Simulation {
    * de la trame dans un switch (étiquette des trunks).
    */
   private transmit(device: RuntimeDevice, logical: RuntimePort, untagged: EthernetFrame, exchange: string | null, vlan: number | null = null): boolean {
+    if (logical.role === "wireless") return this.transmitWireless(device, logical, untagged, exchange);
+    if (logical.role === "ssid") {
+      this.toWireless(device, logical, untagged, exchange);
+      return true;
+    }
     if (logical.internal) {
       // Interface de gestion : la trame entre dans la commutation de l'équipement, comme reçue sur un port d'accès.
       const { vlan: _tag, ...bare } = untagged;
@@ -2885,7 +3553,7 @@ export class Simulation {
       this.emit("eth.lost-in-transit", { linkId }, { device, port, exchange, pdu: frame });
       return;
     }
-    if (device.kind === "switch") {
+    if (isBridge(device.kind)) {
       const vlan = this.classify(device, port, frame, exchange);
       if (vlan === null) return;
       // STP : un port qui ne transmet pas écarte la trame (en apprentissage, il retient la source).
@@ -2898,6 +3566,11 @@ export class Simulation {
       this.switchFrame(device, port, frame, exchange, vlan);
       return;
     }
+    this.receiveOnHost(device, port, frame, exchange);
+  }
+
+  /** Réception par un hôte ou un routeur : sous-interface du VLAN, filtrage de la carte, puis ARP ou IPv4. */
+  private receiveOnHost(device: RuntimeDevice, port: RuntimePort, frame: EthernetFrame, exchange: string | null): void {
     // Trame étiquetée : remise à la sous-interface du VLAN (routeur), sinon refusée.
     let logical = port;
     if (frame.vlan !== undefined) {
@@ -2972,7 +3645,7 @@ export class Simulation {
       return;
     }
     this.emit("switch.forward", { mac: frame.destination, outPort: entry.portId, vlan }, where);
-    if (out.internal) this.toManagement(device, frame, exchange);
+    if (out.internal) this.toInternal(device, out, frame, exchange);
     else this.transmit(device, out, frame, exchange, vlan);
   }
 
@@ -3019,7 +3692,7 @@ export class Simulation {
       pdu: frame,
     });
     for (const port of outPorts) {
-      if (port.internal) this.toManagement(device, frame, exchange);
+      if (port.internal) this.toInternal(device, port, frame, exchange);
       else this.transmit(device, port, frame, exchange, vlan);
     }
   }
@@ -7121,6 +7794,8 @@ export class Simulation {
     return {
       sockets: this.socketsOf(device),
       firewall: this.firewallView(device),
+      wifi: this.wifiView(device),
+      accessPoint: this.accessPointView(device),
       managed: (() => {
         const state = this.managed.get(device.id);
         return state && device.serial !== null
@@ -7148,6 +7823,9 @@ export class Simulation {
                     expectedVersion: claim?.version ?? null,
                   };
                 }),
+              clients: [...this.controllerDevices.entries()]
+                .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+                .flatMap(([serial, entry]) => entry.clients.map((client) => ({ serial, ...client }))),
             }
           : null,
       vpnClient: (() => {
@@ -7208,7 +7886,7 @@ export class Simulation {
       vrrp: this.vrrpView(device),
       bgp: this.bgpView(device),
       routes:
-        device.kind === "switch"
+        isBridge(device.kind)
           ? []
           : this.routes(device).map((route) => ({
               kind: route.kind,
@@ -7236,6 +7914,13 @@ function offerOf(message: DhcpMessage, current: DhcpOffer | null = null): DhcpOf
 
 function reject(code: CommandErrorCode, params: TraceParams): CommandOutcome {
   return { ok: false, code, params };
+}
+
+/** Portail captif en attente : seuls passent ARP, DHCP et DNS (la page du portail est simplifiée en « wifi accept »). */
+function portalAllows(frame: EthernetFrame): boolean {
+  if (frame.payload.kind === "arp") return true;
+  const payload = frame.payload.payload;
+  return payload.kind === "udp" && (payload.destinationPort === DHCP_SERVER_PORT || payload.destinationPort === DNS_SERVER_PORT);
 }
 
 function routeParams(route: Route, destination: number): TraceParams {

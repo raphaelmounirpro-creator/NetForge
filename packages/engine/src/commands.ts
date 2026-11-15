@@ -57,6 +57,28 @@ export type SimCommand =
       readonly deviceId: string;
     }
   | {
+      /**
+       * Association d'un poste sans fil à un SSID (v27) : phrase pour un SSID
+       * personnel, identité et mot de passe pour un SSID 802.1X.
+       */
+      readonly type: "wifi-connect";
+      readonly deviceId: string;
+      readonly ssid: string;
+      readonly passphrase: string | null;
+      readonly identity: string | null;
+      readonly password: string | null;
+    }
+  | {
+      /** Dissociation du poste sans fil. */
+      readonly type: "wifi-disconnect";
+      readonly deviceId: string;
+    }
+  | {
+      /** Acceptation des conditions du portail captif (clic sur la page du portail, simplifié). */
+      readonly type: "wifi-accept";
+      readonly deviceId: string;
+    }
+  | {
       /** Test de connexion TCP ou UDP d'un PC (v17) vers une adresse IPv4 ou un nom, et un port. */
       readonly type: "connect";
       readonly deviceId: string;
@@ -81,6 +103,10 @@ export const COMMAND_ERROR_CODES = [
   "command.too-many-connections",
   "command.invalid-key",
   "command.no-vpn-client",
+  "command.not-wireless",
+  "command.invalid-ssid",
+  "command.no-wifi",
+  "command.no-portal",
   "command.interrupted",
 ] as const;
 

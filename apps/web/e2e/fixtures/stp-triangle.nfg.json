@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 26,
+  "schemaVersion": 27,
   "models": {
-    "catalog": 5
+    "catalog": 6
   },
   "metadata": {
     "id": "scenario-stp",

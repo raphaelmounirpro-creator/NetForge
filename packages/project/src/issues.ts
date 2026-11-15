@@ -228,6 +228,13 @@ export const ISSUE_CODES = [
   "cloud.managed-device",
   "cloud.not-managed",
   "cloud.too-many",
+  "wifi.invalid-ssid",
+  "wifi.duplicate-ssid",
+  "wifi.unknown-ssid",
+  "wifi.invalid-passphrase",
+  "wifi.invalid-user",
+  "wifi.unknown-user",
+  "link.wireless-port",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];

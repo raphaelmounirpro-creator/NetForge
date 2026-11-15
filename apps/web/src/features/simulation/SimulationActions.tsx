@@ -6,6 +6,7 @@ import { compareNames, messages } from "../../i18n";
 import { formatCommandError } from "../../i18n/simulation";
 import { ConnectionTest } from "./ConnectionTest";
 import { VpnClient } from "./VpnClient";
+import { WifiClient } from "./WifiClient";
 import { simulation } from "./services";
 import type { SimulationSession } from "./store";
 
@@ -162,6 +163,7 @@ export function SimulationActions({ session, disabled }: { session: SimulationSe
           <PingForm session={session} disabled={disabled} />
           <ConnectionTest session={session} disabled={disabled} />
           <VpnClient session={session} disabled={disabled} />
+          <WifiClient session={session} disabled={disabled} />
           <LinkFaults session={session} disabled={disabled} />
         </>
       ) : (

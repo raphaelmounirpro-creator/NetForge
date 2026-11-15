@@ -103,7 +103,12 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `site <nom>` / `site <nom> delete` | configuration (CLOUD-1) | Site du Cloud Manager |
 | `claim <numéro de série> site <nom>` / `release <numéro de série>` | configuration (CLOUD-1) | Revendique un équipement géré dans un site (ou le déplace), ou le retire de l'inventaire |
 | `cloud-port <numéro de série> <port> access <vlan> \| trunk [native <vlan>] [allowed <liste>\|all] \| default` | configuration (CLOUD-1) | Port d'un switch revendiqué, appliqué par l'équipement une fois adopté |
-| `show cloud` | tous (switch géré, CLOUD-1) | État de la gestion d'un switch géré, ou équipements vus par le contrôleur (état d'exécution) |
+| `show cloud` | tous (équipement géré, CLOUD-1) | État de la gestion d'un équipement géré, ou équipements vus par le contrôleur (état d'exécution) |
+| `ssid <site> <nom> open \| wpa2 <phrase> \| wpa3 <phrase> \| enterprise vlan <n> [portal]` / `ssid <site> <nom> delete` | configuration (CLOUD-1) | SSID d'un site : sécurité (phrase pédagogique de 8 à 63 caractères pour WPA2 et WPA3), VLAN, portail captif |
+| `user <identité> password <mot de passe>` / `user <identité> delete` | configuration (CLOUD-1) | Compte 802.1X pédagogique, vérifié par le contrôleur |
+| `wifi connect <ssid> [key <phrase>] [user <identité> password <mot de passe>]` | opération (portable) | Association au point d'accès le plus proche qui diffuse ce SSID (action de simulation, non enregistrée dans le projet) |
+| `wifi disconnect` / `wifi accept` | opération (portable) | Dissociation ; acceptation des conditions du portail captif |
+| `show wifi` | tous (portable, point d'accès) | Portable : SSID, état, point d'accès, BSSID, VLAN, portail ; point d'accès : SSID diffusés et clients associés (état d'exécution) |
 | `vpn tunnel <nom> interface <port> peer <adresse> local <réseau>/<préfixe>[,…] remote <réseau>/<préfixe>[,…] key <identifiant>` / `vpn tunnel <nom> delete` | configuration | Tunnel IPsec site à site pédagogique ; l'identifiant de clé est un libellé comparé tel quel, jamais une clé |
 | `vpn remote-access interface <port> pool <début>-<fin> networks <réseau>/<préfixe>[,…] key <identifiant>` / `vpn remote-access delete` | configuration | Accès distant du pare-feu : plage d'adresses attribuées (256 au plus), réseaux accessibles, identifiant de clé simulé |
 | `vpn connect <passerelle> key <identifiant>` / `vpn disconnect` | opération (PC) | Client VPN d'accès distant du poste (action de simulation, non enregistrée dans le projet) |

@@ -90,8 +90,8 @@ export function buildNameIndex(devices: readonly DeviceView[]): NameIndex {
   };
 }
 
-export type TraceCategory = "link" | "switch" | "arp" | "ip" | "icmp" | "dhcp" | "dns" | "routing" | "app" | "firewall" | "cloud" | "system";
-export const TRACE_CATEGORIES: readonly TraceCategory[] = ["link", "switch", "arp", "ip", "icmp", "dhcp", "dns", "routing", "app", "firewall", "cloud", "system"];
+export type TraceCategory = "link" | "switch" | "arp" | "ip" | "icmp" | "dhcp" | "dns" | "routing" | "app" | "firewall" | "cloud" | "wifi" | "system";
+export const TRACE_CATEGORIES: readonly TraceCategory[] = ["link", "switch", "arp", "ip", "icmp", "dhcp", "dns", "routing", "app", "firewall", "cloud", "wifi", "system"];
 
 export function traceCategory(code: TraceCode): TraceCategory {
   const family = code.slice(0, code.indexOf("."));
@@ -125,12 +125,15 @@ export function traceCategory(code: TraceCode): TraceCategory {
       return "firewall";
     case "cloud":
       return "cloud";
+    case "wifi":
+      return "wifi";
     case "ip":
       return "ip";
     case "icmp":
     case "ping":
       return "icmp";
     default:
+      if (code.startsWith("command.wifi-")) return "wifi";
       return code === "command.nslookup" ? "dns" : code === "command.connect" ? "app" : code === "command.vpn-connect" || code === "command.vpn-disconnect" ? "firewall" : "system";
   }
 }
@@ -274,6 +277,10 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
   // Accès distant : variante dédiée quand elle existe (le texte ne parle plus d'un tunnel nommé).
   if (params["remote"] === true && `${entry.code}.remote` in messages.trace) return `${entry.code}.remote` as keyof typeof messages.trace;
   switch (entry.code) {
+    case "wifi.key-checked":
+      return params["ok"] === false ? "wifi.key-checked.failed" : entry.code;
+    case "wifi.auth-checked":
+      return params["accepted"] === false ? "wifi.auth-checked.rejected" : entry.code;
     case "command.link-down":
     case "command.link-up":
       return params["changed"] === false ? `${entry.code}.unchanged` : entry.code;
@@ -346,6 +353,20 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
   }
 }
 
+/** Textes dérivés des traces Wi-Fi : sécurité, cause, identité et portail captif. */
+function wifiValues(params: TraceEntry["params"], code: string): Record<string, string> {
+  const w = messages.wifi;
+  const values: Record<string, string> = {};
+  const security = params["security"];
+  if (typeof security === "string" && security in w.securities) values["securityText"] = w.securities[security as keyof typeof w.securities];
+  const reason = params["reason"];
+  if (code === "wifi.auth-checked" && typeof reason === "string" && reason in w.authReasons) values["reasonText"] = w.authReasons[reason as keyof typeof w.authReasons];
+  else if (typeof reason === "string" && reason in w.reasons) values["reasonText"] = w.reasons[reason as keyof typeof w.reasons];
+  values["identityText"] = typeof params["identity"] === "string" ? fill(w.identityText, { identity: params["identity"] }) : "";
+  values["portalText"] = params["portal"] === true ? w.portalText : "";
+  return values;
+}
+
 /** Gabarit technique : même clé que le niveau débutant, sauf bilan sans réponse. */
 function technicalTemplate(entry: TraceEntry): string {
   if (entry.code === "ping.done" && entry.params["received"] === 0) return messages.traceTechnical["ping.done.none"];
@@ -384,7 +405,9 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code.startsWith("cloud.")) {
     values["versionText"] = typeof params["version"] === "string" ? fill(t.cloudVersionKnown, { version: params["version"] }) : t.cloudVersionNone;
     values["claimedText"] = params["claimed"] === true ? t.cloudClaimed : t.cloudUnclaimed;
+    values["ssidsText"] = typeof params["ssids"] === "number" ? fill(t.cloudSsidsText, { count: params["ssids"] }) : "";
   }
+  if (entry.code.startsWith("wifi.") || entry.code.startsWith("command.wifi-")) Object.assign(values, wifiValues(params, entry.code));
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
   }
@@ -636,6 +659,9 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           ...(pdu.managementAddress === null ? [] : [[f.cloudManagement, pdu.managementAddress] as const]),
           ...(pdu.site === null ? [] : [[f.cloudSite, pdu.site] as const]),
           ...(pdu.ports === null ? [] : [[f.cloudPorts, pdu.ports.length === 0 ? v.ikeNone : pdu.ports.map((item) => `${item.port} : ${item.switchport.mode === "access" ? fill(t.cloudAccess, { vlan: item.switchport.vlan }) : fill(t.cloudTrunk, { native: item.switchport.nativeVlan })}`).join(", ")] as const]),
+          ...(pdu.ssids === undefined ? [] : [[f.cloudSsids, pdu.ssids.length === 0 ? v.ikeNone : pdu.ssids.map((ssid) => `${ssid.name} (${messages.wifi.securities[ssid.security]}, VLAN ${String(ssid.vlan)})`).join(", ")] as const]),
+          ...(pdu.clients === undefined ? [] : [[f.cloudClients, pdu.clients.length === 0 ? v.ikeNone : pdu.clients.map((client) => `${names.mac(client.mac)} · ${client.ssid}`).join(", ")] as const]),
+          ...(pdu.auth === undefined ? [] : [[f.cloudAuth, `${pdu.auth.identity} · ${names.mac(pdu.auth.client)}`] as const]),
         ]),
       ];
     case "ha":

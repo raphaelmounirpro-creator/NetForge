@@ -22,6 +22,17 @@ function Glyph({ kind, color }: { kind: DeviceKind; color: string }) {
     // Contrôleur du Cloud Manager : nuage au trait.
     return <Line points={[-15, 9, -18, 2, -13, -4, -7, -4, -3, -10, 5, -11, 9, -5, 15, -4, 18, 3, 14, 9]} closed tension={0.45} {...stroke} />;
   }
+  if (kind === "ap") {
+    // Point d'accès : boîtier plat, deux ondes au-dessus.
+    return (
+      <>
+        <Rect x={-14} y={4} width={28} height={9} cornerRadius={3} {...stroke} />
+        <Circle x={0} y={-2} radius={1.8} fill={color} />
+        <Line points={[-6, -6, 0, -10, 6, -6]} tension={0.5} {...stroke} />
+        <Line points={[-11, -9, 0, -16, 11, -9]} tension={0.5} {...stroke} />
+      </>
+    );
+  }
   if (kind === "switch") {
     return (
       <>

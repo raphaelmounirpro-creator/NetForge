@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 11 — Cloud Manager simulé
 
-**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranche 1 (plan de gestion et adoption) terminée et vérifiée le 2026-11-15.
+**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption) et 2 (Wi-Fi pédagogique) terminées et vérifiées le 2026-11-15.
 
 ### Périmètre retenu
 
@@ -44,10 +44,33 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 | Tranche | Critère | État |
 |---|---|---|
 | Adoption | Un switch revendiqué par son numéro de série et joignant le contrôleur est adopté et applique la configuration de ports du Cloud Manager sans configuration locale ; non revendiqué, il reste en attente ; perte du contrôleur : plan de données inchangé, équipement hors ligne après le délai ; navigateur, application et connectivité simulée distingués | atteint : `engine/cloud-manager.test.ts` (adoption à travers le NAT, adresse publique vue, VLAN appliqué au plan de données, non revendiqué, DHCP, perte et retour du contrôleur avec plan de données conservé, canal bloqué par un pare-feu, déterminisme), `project/cloud.test.ts`, `i18n/simulation.test.ts`, `cloud.spec.ts` (vue Cloud Manager avec les trois états, adoption, effet sur le ping) ; [fiche](protocols/cloud-manager.md) |
-| Wi-Fi | Association selon la sécurité du SSID (phrase ou identifiants faux refusés), VLAN par SSID, portail captif bloquant avant acceptation, liste des clients cohérente avec le moteur | à faire |
+| Wi-Fi | Association selon la sécurité du SSID (phrase ou identifiants faux refusés), VLAN par SSID, portail captif bloquant avant acceptation, liste des clients cohérente avec le moteur | atteint : `engine/wifi.test.ts` (SSID reçus à l'adoption sans phrase transmise, point d'accès non revendiqué, WPA2 juste et faux, bail et ping dans le VLAN du SSID, relais entre portables, 802.1X accepté, refusé et contrôleur injoignable à 5 s, portail captif, dissociation, point d'accès le plus proche), `project/wifi.test.ts`, `i18n/simulation.test.ts`, `fingerprint.test.ts`, `wifi.spec.ts` (association au formulaire, clients du point d'accès et du Cloud Manager, 802.1X refusé et portail captif à la console) ; [fiche](protocols/wifi.md) |
 | PoE et politiques | Point d'accès sans budget PoE non démarré ; port désactivé observable ; politique de groupe bloquant une catégorie | à faire |
 | Exploitation | Alerte à la perte d'un équipement ; mise à jour fictive observable (redémarrage, hors ligne pendant ce temps) ; rôle en lecture seule sans modification possible | à faire |
 | Plusieurs sites | Modèle appliqué à deux sites ; VPN intersites établi automatiquement et traversé ; carte et topologie cohérentes | à faire |
+
+### Vérifications de la tranche Wi-Fi pédagogique (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 1 commitée (`3e4aa88`).
+- Références publiques consultées le 2026-11-15 : RFC 8952 (portail captif), RFC 3580 (rôles 802.1X), RFC 2865 (RADIUS). Les normes IEEE 802.11 et 802.1X, payantes, n'ont pas été consultées : seul leur vocabulaire est repris ([protocols/wifi.md](protocols/wifi.md), D-076).
+- Aucune modification de comportement pour un document sans point d'accès ni portable : les 320 tests du moteur antérieurs passent sans modification.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **802 tests** : format 272, moteur 331, interface 144, contrats 2, API 53 sur PostgreSQL réel ;
+  - bundle principal 1 728 kB (487 kB gzip), Worker 448 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **66 parcours** réussis, dont les 2 de `wifi.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15). Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : sections SSID, comptes 802.1X et clients Wi-Fi du Cloud Manager, formulaire Wi-Fi de la vue Simulation, propriétés du point d'accès.
+- Défauts trouvés et corrigés en route :
+  - l'empreinte qui signale une simulation périmée ignorait le Cloud Manager depuis la tranche 1 : une revendication ou un port modifié en cours de simulation ne demandait pas de réinitialisation (corrigé, test ajouté) ;
+  - avertissement `link.wireless-port` attribué au mauvais équipement quand l'interface Wi-Fi était la seconde extrémité ;
+  - propriétés d'un point d'accès décrites comme celles d'un « commutateur de niveau 2 » ;
+  - chemin de désauthentification sur changement de SSID écrit puis retiré : il ne peut pas se produire, la configuration étant figée pendant une exécution ;
+  - liste des clients du Cloud Manager en retard d'un rendez-vous (10 s) : le point d'accès se signale désormais dès qu'un client s'associe, part ou obtient une adresse.
+- Format **v27**, catalogue **6**, moteur **0.25.0**, correcteur **v15**, exercices **v5**.
+- Limites connues : voir [protocols/wifi.md](protocols/wifi.md) et D-076.
+  - Ni radio, ni cryptographie ; point d'accès choisi sur le canevas.
+  - Portail captif sans page web simulée ; pas de VLAN attribué par le serveur d'authentification.
 
 ### Vérifications de la tranche plan de gestion et adoption (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

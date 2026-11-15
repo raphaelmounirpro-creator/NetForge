@@ -109,7 +109,7 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
         <dt className="text-text-muted">{t.type}</dt>
         <dd className="text-text">{t.kind[model.kind]}</dd>
         <dt className="text-text-muted">{t.portsLabel}</dt>
-        <dd className="text-text">{fill(isOptical(model.kind) ? t.portsFiber : t.ports, { count: model.ports.length })}</dd>
+        <dd className="text-text">{fill(isOptical(model.kind) ? t.portsFiber : model.ports.every((port) => port.medium === "wifi") ? t.portsWifi : t.ports, { count: model.ports.length })}</dd>
         {technology && (
           <>
             <dt className="text-text-muted">{t.technology}</dt>
@@ -174,7 +174,7 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
   return (
     <div className="flex flex-col gap-3 p-4">
       <ConnectForm key={`${device.id}-${String(doc.topology.links.length)}`} projectId={projectId} doc={doc} deviceId={device.id} disabled={!editable} />
-      <p className="text-xs text-text-muted">{model.ipCapable ? t.maskHint : isOptical(model.kind) ? t.noIpOptical : t.noIp}</p>
+      <p className="text-xs text-text-muted">{model.ipCapable ? t.maskHint : isOptical(model.kind) ? t.noIpOptical : model.kind === "ap" ? t.noIpAp : t.noIp}</p>
       {isManagedModel(device.model) && (
         <section aria-label={t.managementTitle} className="flex flex-col gap-2 rounded-sm border border-border p-3">
           <h3 className="text-sm font-semibold text-text">{t.managementTitle}</h3>
@@ -234,11 +234,12 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                         {t.disconnect}
                       </Button>
                     </span>
-                  ) : (
+                  ) : port.medium === "wifi" ? null : (
                     <span className="text-xs text-text-muted">{t.free}</span>
                   )}
                 </div>
-                {isManagedModel(device.model) && <p className="mt-2 text-xs text-text-muted">{fill(t.cloudPort, { config: cloudPortText(project.document, config?.serialNumber ?? null, port.id) })}</p>}
+                {port.medium === "wifi" && <p className="mt-2 text-xs text-text-muted">{t.wirelessPort}</p>}
+                {isManagedModel(device.model) && <p className="mt-2 text-xs text-text-muted">{fill(t.cloudPort, { config: cloudPortText(project.document, config?.serialNumber ?? null, port.id, model.kind === "ap") })}</p>}
                 {model.kind === "switch" && !isManagedModel(device.model) && (
                   <SwitchportForm
                     key={`${port.id}:${JSON.stringify(switchportOf(config?.switchports, port.id))}`}
@@ -406,9 +407,10 @@ function AnnotationProperties({ projectId, project, annotationId }: { projectId:
 
 /** Panneau de droite : propriétés de la sélection, partagé par les deux vues. */
 /** Configuration d'un port de switch géré, telle que définie dans l'inventaire du Cloud Manager. */
-function cloudPortText(doc: CloudDocument, serial: string | null, portId: string): string {
+function cloudPortText(doc: CloudDocument, serial: string | null, portId: string, accessPoint: boolean): string {
   const switchport = serial === null ? undefined : doc.cloud?.inventory.find((entry) => entry.serial === serial)?.ports[portId];
-  if (!switchport) return t.cloudPortFactory;
+  // Réglage d'usine : accès VLAN 1 pour un switch, trunk tous VLAN pour l'uplink d'un point d'accès.
+  if (!switchport) return accessPoint ? t.cloudPortFactoryAp : t.cloudPortFactory;
   return switchport.mode === "access" ? fill(t.cloudPortAccess, { vlan: switchport.vlan }) : fill(t.cloudPortTrunk, { native: switchport.nativeVlan, allowed: formatVlanList(switchport.allowedVlans) });
 }
 

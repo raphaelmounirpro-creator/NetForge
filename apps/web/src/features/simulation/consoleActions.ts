@@ -3,6 +3,7 @@ import { fill, formatIssue, messages } from "../../i18n";
 import { formatCliError, helpLines, ipconfig, netstat, showArp, showDhcp, showDns, showInterfaces, showMac, showOspf, showOspfDatabase, showRip, showVrrp, showBgp, showBandwidth, showPon, showRoutes, showStp, showVlans } from "../../i18n/console";
 import { firewallHitLines, firewallLogText, firewallObjectLines, firewallSessionText, controllerLines, haLines, managedLines, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
 import { formatCommandError } from "../../i18n/simulation";
+import { showWifi } from "../../i18n/wifi";
 import { useLabStore } from "../lab/store";
 import { consoleKey, EMPTY_CONSOLE, useConsoleStore } from "./consoleStore";
 import { networkFingerprint } from "./fingerprint";
@@ -166,6 +167,29 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
     case "show-ha":
       runtime(() => (view?.firewall ? (haLines(view.firewall)?.lines ?? [messages.firewall.haNone]) : []));
       return;
+    case "show-wifi":
+      runtime(() => (view ? showWifi(view) : []));
+      return;
+    case "wifi-connect": {
+      const reply = await simulation.wifiConnect(deviceId, request.ssid, request.passphrase, request.identity, request.password);
+      if (!reply.ok) {
+        consoles.append(key, "error", [formatCommandError(reply.code, reply.params)]);
+        return;
+      }
+      consoles.append(key, "output", [fill(messages.wifi.connectStart, { ssid: request.ssid })]);
+      if (stale) consoles.append(key, "info", [t.staleNote]);
+      return;
+    }
+    case "wifi-disconnect":
+    case "wifi-accept": {
+      const reply = request.kind === "wifi-disconnect" ? await simulation.wifiDisconnect(deviceId) : await simulation.wifiAccept(deviceId);
+      if (!reply.ok) {
+        consoles.append(key, "error", [formatCommandError(reply.code, reply.params)]);
+        return;
+      }
+      consoles.append(key, "output", [request.kind === "wifi-disconnect" ? messages.wifi.disconnectStart : messages.wifi.acceptStart]);
+      return;
+    }
     case "show-vpn":
       runtime(() => {
         if (view?.kind === "pc") {

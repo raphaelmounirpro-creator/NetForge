@@ -1,4 +1,4 @@
-import type { FirewallZone, Switchport } from "@netforge/project";
+import type { FirewallZone, SsidSecurity, Switchport } from "@netforge/project";
 import type { MacAddress } from "./mac.js";
 import type { FirewallSessionState } from "./views.js";
 
@@ -182,7 +182,12 @@ export interface UdpDatagram {
  */
 export interface CloudMessage {
   readonly kind: "cloud";
-  readonly type: "checkin" | "config" | "current" | "unclaimed";
+  /**
+   * Rendez-vous et réponses du contrôleur ; « auth-* » : vérification
+   * 802.1X pédagogique d'un client sans fil, demandée par le point d'accès
+   * (le contrôleur y joue le rôle d'un serveur RADIUS).
+   */
+  readonly type: "checkin" | "config" | "current" | "unclaimed" | "auth-request" | "auth-accept" | "auth-reject";
   readonly serial: string;
   readonly model: string | null;
   /** Rendez-vous : version appliquée par l'équipement ; réponse : version du contrôleur. */
@@ -191,6 +196,20 @@ export interface CloudMessage {
   readonly site: string | null;
   /** Configuration de ports envoyée (type « config ») ; null sinon. */
   readonly ports: ReadonlyArray<{ readonly port: string; readonly switchport: Switchport }> | null;
+  /** Point d'accès : SSID envoyés (type « config »), empreintes des phrases seulement. */
+  readonly ssids?: ReadonlyArray<{ readonly name: string; readonly security: SsidSecurity; readonly keyDigest: string | null; readonly vlan: number; readonly captivePortal: boolean }>;
+  /** Point d'accès : clients associés, rapportés à chaque rendez-vous. */
+  readonly clients?: readonly CloudClientReport[];
+  /** Vérification 802.1X : client, identité et empreinte des identifiants (jamais le mot de passe). */
+  readonly auth?: { readonly client: MacAddress; readonly identity: string; readonly digest: string | null };
+}
+
+export interface CloudClientReport {
+  readonly mac: MacAddress;
+  readonly address: string | null;
+  readonly ssid: string;
+  readonly identity: string | null;
+  readonly portal: "none" | "pending" | "accepted";
 }
 
 /**
@@ -671,7 +690,7 @@ export function ripBytes(message: RipMessage): number {
 
 export function udpBytes(datagram: UdpDatagram): number {
   const payload = datagram.payload;
-  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) : dhcpBytes(payload));
+  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) + 48 * (payload.ssids?.length ?? 0) + 32 * (payload.clients?.length ?? 0) + (payload.auth ? 48 : 0) : dhcpBytes(payload));
 }
 
 export function icmpBytes(message: IcmpMessage): number {

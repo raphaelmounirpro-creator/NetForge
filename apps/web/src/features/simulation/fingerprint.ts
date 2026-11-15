@@ -12,10 +12,12 @@ function canonical(value: unknown): string {
 
 /**
  * Empreinte de la partie simulée d'un projet : équipements Ethernet/IP, câbles
- * cuivre et configurations. La disposition, les métadonnées et le réseau
- * optique (analysé à part, sans simulation) en sont exclus : déplacer un
- * symbole, renommer le projet, régler une fibre ou injecter une panne optique
- * n'impose pas de réinitialiser la simulation (D-022, D-036).
+ * cuivre, configurations et Cloud Manager. La disposition, les métadonnées et
+ * le réseau optique (analysé à part, sans simulation) en sont exclus : déplacer
+ * un symbole, renommer le projet, régler une fibre ou injecter une panne
+ * optique n'impose pas de réinitialiser la simulation (D-022, D-036). Seule
+ * exception : la position des points d'accès et des postes sans fil, qui
+ * choisit le point d'accès auquel un poste s'associe (D-076).
  */
 export function networkFingerprint(doc: NfgDocument): string {
   const devices = doc.topology.devices.filter((device) => !isOptical(getModel(device.model).kind));
@@ -24,5 +26,11 @@ export function networkFingerprint(doc: NfgDocument): string {
     devices,
     links: doc.topology.links.filter((link) => link.fiber === null),
     configurations: Object.fromEntries(Object.entries(doc.configurations).filter(([id]) => ids.has(id))),
+    cloud: doc.cloud,
+    wireless: Object.fromEntries(
+      devices
+        .filter((device) => getModel(device.model).kind === "ap" || getModel(device.model).ports.some((port) => port.medium === "wifi"))
+        .map((device) => [device.id, doc.layout.devices[device.id] ?? null]),
+    ),
   });
 }

@@ -21,7 +21,7 @@ import {
   type FirewallPolicy,
 } from "./firewall.js";
 import { CATALOG_VERSION, findPort, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
-import { CLOUD_LIMITS, isCloudSiteName, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, type CloudConfig } from "./cloud.js";
+import { CLOUD_LIMITS, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_PRIORITY_MAX, isOspfCost, isOspfPriority, parseOspfArea, type OspfInterface } from "./ospf.js";
@@ -157,7 +157,7 @@ export function addDevice(
   const usedSerials = Object.values(doc.configurations).flatMap((item) => (item.serialNumber === null ? [] : [item.serialNumber]));
   // Un équipement géré sort d'usine avec son numéro de série et sa gestion en DHCP (prêt à joindre le contrôleur).
   const config = isManagedModel(params.model)
-    ? { ...emptyConfig(), stp: { enabled: true, priority: STP_DEFAULT_PRIORITY }, serialNumber: nextCloudSerial(usedSerials), interfaces: { [MANAGEMENT_INTERFACE]: { ipv4: null, dhcp: true } } }
+    ? { ...emptyConfig(), stp: kind === "switch" ? { enabled: true, priority: STP_DEFAULT_PRIORITY } : null, serialNumber: nextCloudSerial(usedSerials), interfaces: { [MANAGEMENT_INTERFACE]: { ipv4: null, dhcp: true } } }
     : kind === "switch"
       ? { ...emptyConfig(), stp: { enabled: true, priority: STP_DEFAULT_PRIORITY } }
       : kind === "ont"
@@ -246,8 +246,9 @@ export function freePorts(doc: NfgDocument, deviceId: string): string[] {
       link.endpoints.filter((end) => end.deviceId === deviceId).map((end) => end.portId),
     ),
   );
+  // Une interface sans fil ne se câble pas.
   return getModel(device.model)
-    .ports.filter((port) => !used.has(port.id))
+    .ports.filter((port) => !used.has(port.id) && port.medium !== "wifi")
     .map((port) => port.id);
 }
 
@@ -337,7 +338,7 @@ function bestPortPair(doc: NfgDocument, deviceA: Device, freeA: readonly string[
     const specA = findPort(deviceA.model, portA);
     for (const portB of freeB) {
       const specB = findPort(deviceB.model, portB);
-      if (!specA || !specB || specA.medium !== specB.medium) continue;
+      if (!specA || !specB || specA.medium !== specB.medium || specA.medium === "wifi") continue;
       const score =
         (continuesA.get(portA) === true ? 2 : 0) + (continuesB.get(portB) === true ? 2 : 0) + ((specA.connector === null) === (specB.connector === null) ? 1 : 0);
       if (!best || score > best.score) best = { pair: [portA, portB], score };
@@ -546,7 +547,7 @@ function withCloud(doc: NfgDocument, cloud: CloudConfig | null): CommandResult {
 export function setCloudOrganization(doc: NfgDocument, params: { name: string }): CommandResult {
   const name = params.name.trim();
   if (name.length === 0 || name.length > CLOUD_LIMITS.organizationLength) return fail(error("cloud.invalid-organization", { max: CLOUD_LIMITS.organizationLength }));
-  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [] });
+  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [], users: [] });
 }
 
 /** Contrôleur : un équipement CLOUD-1 du projet, ou null. */
@@ -572,7 +573,7 @@ export function setCloudSite(doc: NfgDocument, params: { name: string; present: 
   if (!isCloudSiteName(params.name)) return fail(error("cloud.invalid-site", { name: params.name }));
   if (cloud.sites.some((site) => site.name === params.name)) return fail(error("cloud.duplicate-site", { name: params.name }));
   if (cloud.sites.length >= CLOUD_LIMITS.sites) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.sites }));
-  return withCloud(doc, { ...cloud, sites: [...cloud.sites, { name: params.name }] });
+  return withCloud(doc, { ...cloud, sites: [...cloud.sites, { name: params.name, ssids: [] }] });
 }
 
 /** Revendication d'un équipement par son numéro de série, dans un site ; il est ajouté sans configuration de ports. */
@@ -590,6 +591,49 @@ export function claimCloudDevice(doc: NfgDocument, params: { serial: string; sit
   }
   if (cloud.inventory.length >= CLOUD_LIMITS.inventory) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.inventory }));
   return withCloud(doc, { ...cloud, inventory: [...cloud.inventory, { serial, site: params.site, ports: {} }] });
+}
+
+/**
+ * SSID d'un site (v27) : sécurité, phrase pédagogique pour les SSID
+ * personnels (WPA2, WPA3), VLAN et portail captif ; null le retire.
+ */
+export function setCloudSsid(
+  doc: NfgDocument,
+  params: { site: string; name: string; value: { security: string; passphrase: string | null; vlan: number; captivePortal: boolean } | null },
+): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  const site = cloud.sites.find((item) => item.name === params.site);
+  if (!site) return fail(error("cloud.unknown-site", { name: params.site }));
+  const others = site.ssids.filter((item) => item.name !== params.name);
+  const update = (ssids: typeof site.ssids) => withCloud(doc, { ...cloud, sites: cloud.sites.map((item) => (item.name === site.name ? { ...item, ssids } : item)) });
+  if (params.value === null) {
+    if (others.length === site.ssids.length) return fail(error("wifi.unknown-ssid", { name: params.name, site: site.name }));
+    return update(others);
+  }
+  const value = params.value;
+  if (!SSID_PATTERN.test(params.name) || !isSsidSecurity(value.security) || !isVlanId(value.vlan)) return fail(error("wifi.invalid-ssid", { name: params.name }));
+  const personal = value.security === "wpa2-psk" || value.security === "wpa3-sae";
+  if (personal && (value.passphrase === null || !PASSPHRASE_PATTERN.test(value.passphrase))) return fail(error("wifi.invalid-passphrase", { name: params.name }));
+  const exists = others.length !== site.ssids.length;
+  if (!exists && site.ssids.length >= CLOUD_LIMITS.ssidsPerSite) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.ssidsPerSite }));
+  const ssid = { name: params.name, security: value.security, passphrase: personal ? value.passphrase : null, vlan: value.vlan, captivePortal: value.captivePortal };
+  return update(exists ? site.ssids.map((item) => (item.name === params.name ? ssid : item)) : [...site.ssids, ssid]);
+}
+
+/** Compte 802.1X pédagogique (v27) : identité et mot de passe, vérifiés par le contrôleur ; null le retire. */
+export function setCloudUser(doc: NfgDocument, params: { identity: string; password: string | null }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  const others = cloud.users.filter((item) => item.identity !== params.identity);
+  if (params.password === null) {
+    if (others.length === cloud.users.length) return fail(error("wifi.unknown-user", { identity: params.identity }));
+    return withCloud(doc, { ...cloud, users: others });
+  }
+  if (!IDENTITY_PATTERN.test(params.identity) || !USER_PASSWORD_PATTERN.test(params.password)) return fail(error("wifi.invalid-user", { identity: params.identity }));
+  if (others.length === cloud.users.length && cloud.users.length >= CLOUD_LIMITS.users) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.users }));
+  const user = { identity: params.identity, password: params.password };
+  return withCloud(doc, { ...cloud, users: others.length === cloud.users.length ? [...cloud.users, user] : cloud.users.map((item) => (item.identity === params.identity ? user : item)) });
 }
 
 /** Retrait d'un équipement de l'inventaire : il redevient « non revendiqué ». */

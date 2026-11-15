@@ -39,6 +39,8 @@ import {
   claimCloudDevice,
   releaseCloudDevice,
   setCloudPort,
+  setCloudSsid,
+  setCloudUser,
   setHaVirtualAddress,
   deleteFirewallPolicy,
   moveFirewallPolicy,
@@ -137,6 +139,10 @@ export type CliRequest =
   | { readonly kind: "show-vpn" }
   | { readonly kind: "show-ha" }
   | { readonly kind: "show-cloud" }
+  | { readonly kind: "show-wifi" }
+  | { readonly kind: "wifi-connect"; readonly ssid: string; readonly passphrase: string | null; readonly identity: string | null; readonly password: string | null }
+  | { readonly kind: "wifi-disconnect" }
+  | { readonly kind: "wifi-accept" }
   | { readonly kind: "vpn-connect"; readonly gateway: string; readonly keyId: string }
   | { readonly kind: "vpn-disconnect" }
   | { readonly kind: "clear-table"; readonly table: "arp" | "mac" }
@@ -1806,6 +1812,112 @@ const COMMANDS: readonly CommandSpec[] = [
     run: ({ mode, args }) => ok(mode, { edit: (doc) => releaseCloudDevice(doc, { serial: args[0] ?? "" }) }),
   },
   {
+    id: "ssid",
+    words: ["ssid"],
+    syntax: "<site> <nom> open|wpa2 <phrase>|wpa3 <phrase>|enterprise vlan <n> [portal] | <site> <nom> delete",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["site", "nom"],
+    maxArgs: 7,
+    run: ({ mode, args }) => {
+      const [site = "", name = "", securityWord, ...rest] = args;
+      const word = securityWord?.toLowerCase();
+      if (word === "delete" && rest.length === 0) return ok(mode, { edit: (doc) => setCloudSsid(doc, { site, name, value: null }) });
+      const security = word === "open" ? "open" : word === "wpa2" ? "wpa2-psk" : word === "wpa3" ? "wpa3-sae" : word === "enterprise" ? "wpa2-enterprise" : null;
+      if (security === null) return fail(mode, word === undefined ? "cli.missing-argument" : "cli.unexpected-argument", word === undefined ? { argument: "sécurité" } : { word: securityWord ?? "" });
+      const personal = security === "wpa2-psk" || security === "wpa3-sae";
+      const passphrase = personal ? (rest.shift() ?? null) : null;
+      if (personal && passphrase === null) return fail(mode, "cli.missing-argument", { argument: "phrase" });
+      let vlan = Number.NaN;
+      let captivePortal = false;
+      for (let index = 0; index < rest.length; index += 1) {
+        const keyword = (rest[index] ?? "").toLowerCase();
+        if (keyword === "portal") {
+          captivePortal = true;
+          continue;
+        }
+        if (keyword !== "vlan") return fail(mode, "cli.unexpected-argument", { word: rest[index] ?? "" });
+        const value = rest[index + 1];
+        if (value === undefined) return fail(mode, "cli.missing-argument", { argument: "vlan" });
+        vlan = vlanNumber(value) ?? Number.NaN;
+        index += 1;
+      }
+      if (Number.isNaN(vlan)) return fail(mode, "cli.missing-argument", { argument: "vlan" });
+      return ok(mode, { edit: (doc) => setCloudSsid(doc, { site, name, value: { security, passphrase, vlan, captivePortal } }) });
+    },
+  },
+  {
+    id: "user",
+    words: ["user"],
+    syntax: "<identité> password <mot de passe> | <identité> delete",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["identité"],
+    maxArgs: 3,
+    run: ({ mode, args }) => {
+      const [identity = "", keyword, password] = args;
+      if (keyword?.toLowerCase() === "delete" && password === undefined) return ok(mode, { edit: (doc) => setCloudUser(doc, { identity, password: null }) });
+      if (keyword === undefined || password === undefined) return fail(mode, "cli.missing-argument", { argument: "password" });
+      if (keyword.toLowerCase() !== "password") return fail(mode, "cli.unexpected-argument", { word: keyword });
+      return ok(mode, { edit: (doc) => setCloudUser(doc, { identity, password }) });
+    },
+  },
+  {
+    id: "wifi-connect",
+    words: ["wifi", "connect"],
+    syntax: "<ssid> [key <phrase>] [user <identité> password <mot de passe>]",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: ["ssid"],
+    maxArgs: 7,
+    run: ({ mode, args }) => {
+      const [ssid = "", ...rest] = args;
+      let passphrase: string | null = null;
+      let identity: string | null = null;
+      let password: string | null = null;
+      for (let index = 0; index < rest.length; index += 2) {
+        const keyword = (rest[index] ?? "").toLowerCase();
+        const value = rest[index + 1];
+        if (keyword !== "key" && keyword !== "user" && keyword !== "password") return fail(mode, "cli.unexpected-argument", { word: rest[index] ?? "" });
+        if (value === undefined) return fail(mode, "cli.missing-argument", { argument: keyword });
+        if (keyword === "key") passphrase = value;
+        else if (keyword === "user") identity = value;
+        else password = value;
+      }
+      return ok(mode, { request: { kind: "wifi-connect", ssid, passphrase, identity, password } });
+    },
+  },
+  {
+    id: "wifi-disconnect",
+    words: ["wifi", "disconnect"],
+    syntax: "",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "wifi-disconnect" } }),
+  },
+  {
+    id: "wifi-accept",
+    words: ["wifi", "accept"],
+    syntax: "",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "wifi-accept" } }),
+  },
+  {
+    id: "show-wifi",
+    words: ["show", "wifi"],
+    syntax: "",
+    modes: ALL_MODES,
+    devices: ["pc", "ap"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-wifi" } }),
+  },
+  {
     id: "cloud-port",
     words: ["cloud-port"],
     syntax: "<numéro de série> <port> access <vlan> | trunk [native <vlan>] [allowed <liste>|all] | default",
@@ -2176,7 +2288,14 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     if (cloud && (cloud.controller === device.id || (cloud.controller === null && firstCloud?.id === device.id))) {
       lines.push(`organization ${cloud.organization}`);
       if (cloud.controller === device.id) lines.push("cloud controller");
-      for (const site of cloud.sites) lines.push(`site ${site.name}`);
+      for (const site of cloud.sites) {
+        lines.push(`site ${site.name}`);
+        for (const ssid of site.ssids) {
+          const security = ssid.security === "open" ? "open" : ssid.security === "wpa2-psk" ? `wpa2 ${ssid.passphrase ?? ""}` : ssid.security === "wpa3-sae" ? `wpa3 ${ssid.passphrase ?? ""}` : "enterprise";
+          lines.push(`ssid ${site.name} ${ssid.name} ${security} vlan ${String(ssid.vlan)}${ssid.captivePortal ? " portal" : ""}`);
+        }
+      }
+      for (const user of cloud.users) lines.push(`user ${user.identity} password ${user.password}`);
       for (const entry of cloud.inventory) {
         lines.push(`claim ${entry.serial} site ${entry.site}`);
         for (const [portId, switchport] of Object.entries(entry.ports)) {

@@ -369,6 +369,19 @@ function migrateV25toV26(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** Version 26 → 27 : catalogue 6 (point d'accès et portable) ; sites sans SSID, aucun compte 802.1X. */
+function migrateV26toV27(doc: Record<string, unknown>): Record<string, unknown> {
+  const cloud = doc["cloud"];
+  return {
+    ...doc,
+    schemaVersion: 27,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 5 ? { ...doc["models"], catalog: 6 } : doc["models"],
+    cloud: isRecord(cloud)
+      ? { ...cloud, sites: Array.isArray(cloud["sites"]) ? cloud["sites"].map((site: unknown) => (isRecord(site) ? { ...site, ssids: [] } : site)) : cloud["sites"], users: [] }
+      : cloud,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -399,6 +412,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   23: migrateV23toV24,
   24: migrateV24toV25,
   25: migrateV25toV26,
+  26: migrateV26toV27,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

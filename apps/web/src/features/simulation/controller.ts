@@ -28,6 +28,9 @@ export interface SimulationController {
   web: (deviceId: string, url: string) => Promise<Reply>;
   vpnConnect: (deviceId: string, gateway: string, keyId: string) => Promise<Reply>;
   vpnDisconnect: (deviceId: string) => Promise<Reply>;
+  wifiConnect: (deviceId: string, ssid: string, passphrase: string | null, identity: string | null, password: string | null) => Promise<Reply>;
+  wifiDisconnect: (deviceId: string) => Promise<Reply>;
+  wifiAccept: (deviceId: string) => Promise<Reply>;
   /** Arrête la simulation (projet fermé). */
   stop: () => void;
   /** Changement de projet actif : la simulation d'un autre projet est mise en pause. */
@@ -93,6 +96,10 @@ export function createSimulationController(createWorker: () => WorkerPort): Simu
     web: (deviceId, url) => whenLoaded(() => client.request({ type: "command", command: { type: "web", deviceId, url } })),
     vpnConnect: (deviceId, gateway, keyId) => whenLoaded(() => client.request({ type: "command", command: { type: "vpn-connect", deviceId, gateway, keyId } })),
     vpnDisconnect: (deviceId) => whenLoaded(() => client.request({ type: "command", command: { type: "vpn-disconnect", deviceId } })),
+    wifiConnect: (deviceId, ssid, passphrase, identity, password) =>
+      whenLoaded(() => client.request({ type: "command", command: { type: "wifi-connect", deviceId, ssid, passphrase, identity, password } })),
+    wifiDisconnect: (deviceId) => whenLoaded(() => client.request({ type: "command", command: { type: "wifi-disconnect", deviceId } })),
+    wifiAccept: (deviceId) => whenLoaded(() => client.request({ type: "command", command: { type: "wifi-accept", deviceId } })),
     stop: () => {
       client.terminate();
       store().clear();

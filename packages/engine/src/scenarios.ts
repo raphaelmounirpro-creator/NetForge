@@ -36,7 +36,10 @@ import {
   setCloudSite,
   claimCloudDevice,
   setCloudPort,
+  setCloudSsid,
+  setCloudUser,
   MANAGEMENT_INTERFACE,
+  type SsidSecurity,
   type Switchport,
   type Application,
   type WebCategory,
@@ -303,6 +306,51 @@ export function cloudScenario(options: { claimed?: boolean; dhcp?: boolean; http
   }
   builder.cloud("Lycée Pasteur", "cloud", ["Lyon", "Paris"]);
   if (options.claimed !== false) builder.claim("sw1", "Lyon", { ge4: { mode: "access", vlan: 20 } });
+  return builder.build();
+}
+
+/**
+ * Wi-Fi pédagogique (v27) : CLOUD (198.51.100.10) derrière R2 (« Internet »,
+ * route de retour 192.168.0.0/16 par R1). Site Lyon : R1 (ge2 203.0.113.2/30 ;
+ * ge0 192.168.10.1/24 pour la gestion, sous-interfaces ge0.20 192.168.20.1/24
+ * et ge0.30 192.168.30.1/24, une plage DHCP .100 à .150 sur chacune) ; SW1
+ * (SC-24P, gestion 192.168.10.2) : ge1 vers R1 et ge2 vers AP1 en trunk, ge3
+ * en accès VLAN 20 vers PC1 (192.168.20.10). AP1 (AP-1, gestion 192.168.10.3)
+ * et deux portables LAP1 (près d'AP1) et LAP2 en DHCP. SSID de Lyon : Eleves
+ * (WPA2, « phrase-eleves », VLAN 20), Invites (ouvert, VLAN 30, portail
+ * captif), Profs (802.1X, VLAN 20) ; compte alice / Prof-2026.
+ * Câbles : l1 CLOUD–R2, l2 R2–R1, l3 R1–SW1, l4 SW1–AP1, l5 SW1–PC1.
+ * Options : AP1 non revendiqué ; second point d'accès AP2 (gestion
+ * 192.168.10.4, sur SW1 ge4 en trunk), plus proche de LAP2.
+ */
+export function wifiScenario(options: { claimed?: boolean; secondAp?: boolean } = {}): NfgDocument {
+  const trunk: Switchport = { mode: "trunk", nativeVlan: 1, allowedVlans: "all" };
+  const builder = new ScenarioBuilder("wifi", "Wi-Fi : SSID, 802.1X et portail captif")
+    .device("cloud", "CLOUD-1", 900, 220).device("r2", "R-200", 700, 220).device("r1", "R-200", 500, 220)
+    .device("sw1", "SC-24P", 300, 220).device("ap1", "AP-1", 140, 120).device("pc1", "PC", 300, 380)
+    .device("lap1", "LAPTOP-1", 60, 60).device("lap2", "LAPTOP-1", 60, 380)
+    .link("cloud", "eth0", "r2", "ge1").link("r2", "ge0", "r1", "ge2").link("r1", "ge0", "sw1", "ge1")
+    .link("sw1", "ge2", "ap1", "eth0").link("sw1", "ge3", "pc1", "eth0")
+    .ip("cloud", "eth0", "198.51.100.10/24").gateway("cloud", "198.51.100.1")
+    .ip("r2", "ge0", "203.0.113.1/30").ip("r2", "ge1", "198.51.100.1/24").route("r2", "192.168.0.0/16", "203.0.113.2")
+    .ip("r1", "ge2", "203.0.113.2/30").route("r1", "0.0.0.0/0", "203.0.113.1")
+    .ip("r1", "ge0", "192.168.10.1/24").ip("r1", "ge0.20", "192.168.20.1/24").ip("r1", "ge0.30", "192.168.30.1/24")
+    .dhcpPool("r1", "ge0", "192.168.10.100", "192.168.10.150", "192.168.10.1")
+    .dhcpPool("r1", "ge0.20", "192.168.20.100", "192.168.20.150", "192.168.20.1")
+    .dhcpPool("r1", "ge0.30", "192.168.30.100", "192.168.30.150", "192.168.30.1")
+    .management("sw1", "192.168.10.2/24", "192.168.10.1").management("ap1", "192.168.10.3/24", "192.168.10.1")
+    .ip("pc1", "eth0", "192.168.20.10/24").gateway("pc1", "192.168.20.1")
+    .dhcpClient("lap1", "wlan0").dhcpClient("lap2", "wlan0");
+  if (options.secondAp === true) builder.device("ap2", "AP-1", 140, 380).link("sw1", "ge4", "ap2", "eth0").management("ap2", "192.168.10.4/24", "192.168.10.1");
+  builder
+    .cloud("Lycée Pasteur", "cloud", ["Lyon"])
+    .ssid("Lyon", "Eleves", "wpa2-psk", "phrase-eleves", 20)
+    .ssid("Lyon", "Invites", "open", null, 30, true)
+    .ssid("Lyon", "Profs", "wpa2-enterprise", null, 20)
+    .wifiUser("alice", "Prof-2026")
+    .claim("sw1", "Lyon", { ge1: trunk, ge2: trunk, ge3: { mode: "access", vlan: 20 }, ...(options.secondAp === true ? { ge4: trunk } : {}) });
+  if (options.claimed !== false) builder.claim("ap1", "Lyon");
+  if (options.secondAp === true) builder.claim("ap2", "Lyon");
   return builder.build();
 }
 
@@ -664,8 +712,8 @@ export class ScenarioBuilder {
     return this;
   }
 
-  dhcpClient(deviceId: string): this {
-    this.doc = ok(setInterfaceDhcp(this.doc, { deviceId, portId: "eth0", enabled: true }));
+  dhcpClient(deviceId: string, portId = "eth0"): this {
+    this.doc = ok(setInterfaceDhcp(this.doc, { deviceId, portId, enabled: true }));
     return this;
   }
 
@@ -867,6 +915,18 @@ export class ScenarioBuilder {
     if (!serial) throw new Error(`numéro de série attendu pour ${deviceId}`);
     this.doc = ok(claimCloudDevice(this.doc, { serial, site }));
     for (const [portId, switchport] of Object.entries(ports)) this.doc = ok(setCloudPort(this.doc, { serial, portId, switchport }));
+    return this;
+  }
+
+  /** SSID d'un site (phrase pour un SSID personnel). */
+  ssid(site: string, name: string, security: SsidSecurity, passphrase: string | null, vlan: number, captivePortal = false): this {
+    this.doc = ok(setCloudSsid(this.doc, { site, name, value: { security, passphrase, vlan, captivePortal } }));
+    return this;
+  }
+
+  /** Compte 802.1X vérifié par le contrôleur. */
+  wifiUser(identity: string, password: string): this {
+    this.doc = ok(setCloudUser(this.doc, { identity, password }));
     return this;
   }
 

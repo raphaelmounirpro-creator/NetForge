@@ -1,0 +1,515 @@
+{
+  "format": "netforge-project",
+  "schemaVersion": 27,
+  "models": {
+    "catalog": 6
+  },
+  "metadata": {
+    "id": "wifi",
+    "name": "Wi-Fi : SSID, 802.1X et portail captif",
+    "description": "",
+    "createdAt": "2026-11-11T08:00:00.000Z",
+    "updatedAt": "2026-11-11T08:00:00.000Z"
+  },
+  "topology": {
+    "devices": [
+      {
+        "id": "cloud",
+        "model": "CLOUD-1",
+        "name": "CLOUD",
+        "location": null
+      },
+      {
+        "id": "r2",
+        "model": "R-200",
+        "name": "R2",
+        "location": null
+      },
+      {
+        "id": "r1",
+        "model": "R-200",
+        "name": "R1",
+        "location": null
+      },
+      {
+        "id": "sw1",
+        "model": "SC-24P",
+        "name": "SW1",
+        "location": null
+      },
+      {
+        "id": "ap1",
+        "model": "AP-1",
+        "name": "AP1",
+        "location": null
+      },
+      {
+        "id": "pc1",
+        "model": "PC",
+        "name": "PC1",
+        "location": null
+      },
+      {
+        "id": "lap1",
+        "model": "LAPTOP-1",
+        "name": "LAP1",
+        "location": null
+      },
+      {
+        "id": "lap2",
+        "model": "LAPTOP-1",
+        "name": "LAP2",
+        "location": null
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "endpoints": [
+          {
+            "deviceId": "cloud",
+            "portId": "eth0"
+          },
+          {
+            "deviceId": "r2",
+            "portId": "ge1"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l2",
+        "endpoints": [
+          {
+            "deviceId": "r2",
+            "portId": "ge0"
+          },
+          {
+            "deviceId": "r1",
+            "portId": "ge2"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l3",
+        "endpoints": [
+          {
+            "deviceId": "r1",
+            "portId": "ge0"
+          },
+          {
+            "deviceId": "sw1",
+            "portId": "ge1"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l4",
+        "endpoints": [
+          {
+            "deviceId": "sw1",
+            "portId": "ge2"
+          },
+          {
+            "deviceId": "ap1",
+            "portId": "eth0"
+          }
+        ],
+        "fiber": null
+      },
+      {
+        "id": "l5",
+        "endpoints": [
+          {
+            "deviceId": "sw1",
+            "portId": "ge3"
+          },
+          {
+            "deviceId": "pc1",
+            "portId": "eth0"
+          }
+        ],
+        "fiber": null
+      }
+    ]
+  },
+  "configurations": {
+    "cloud": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "198.51.100.10",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": "198.51.100.1",
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "r2": {
+      "interfaces": {
+        "ge0": {
+          "ipv4": {
+            "address": "203.0.113.1",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        },
+        "ge1": {
+          "ipv4": {
+            "address": "198.51.100.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [
+        {
+          "destination": "192.168.0.0",
+          "prefixLength": 16,
+          "nextHop": "203.0.113.2"
+        }
+      ],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "r1": {
+      "interfaces": {
+        "ge2": {
+          "ipv4": {
+            "address": "203.0.113.2",
+            "prefixLength": 30
+          },
+          "dhcp": false
+        },
+        "ge0": {
+          "ipv4": {
+            "address": "192.168.10.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        },
+        "ge0.20": {
+          "ipv4": {
+            "address": "192.168.20.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        },
+        "ge0.30": {
+          "ipv4": {
+            "address": "192.168.30.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [
+        {
+          "destination": "0.0.0.0",
+          "prefixLength": 0,
+          "nextHop": "203.0.113.1"
+        }
+      ],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {
+        "ge0": {
+          "start": "192.168.10.100",
+          "end": "192.168.10.150",
+          "gateway": "192.168.10.1",
+          "leaseSeconds": 120
+        },
+        "ge0.20": {
+          "start": "192.168.20.100",
+          "end": "192.168.20.150",
+          "gateway": "192.168.20.1",
+          "leaseSeconds": 120
+        },
+        "ge0.30": {
+          "start": "192.168.30.100",
+          "end": "192.168.30.150",
+          "gateway": "192.168.30.1",
+          "leaseSeconds": 120
+        }
+      },
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "sw1": {
+      "interfaces": {
+        "mgmt": {
+          "ipv4": {
+            "address": "192.168.10.2",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": "192.168.10.1",
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": {
+        "enabled": false,
+        "priority": 32768
+      },
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": "NFS-0000-0001",
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "ap1": {
+      "interfaces": {
+        "mgmt": {
+          "ipv4": {
+            "address": "192.168.10.3",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": "192.168.10.1",
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": "NFS-0000-0002",
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "pc1": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.168.20.10",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": "192.168.20.1",
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "lap1": {
+      "interfaces": {
+        "wlan0": {
+          "ipv4": null,
+          "dhcp": true
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "lap2": {
+      "interfaces": {
+        "wlan0": {
+          "ipv4": null,
+          "dhcp": true
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    }
+  },
+  "faults": [],
+  "cloud": {
+    "organization": "Lycée Pasteur",
+    "controller": "cloud",
+    "sites": [
+      {
+        "name": "Lyon",
+        "ssids": [
+          {
+            "name": "Eleves",
+            "security": "wpa2-psk",
+            "passphrase": "phrase-eleves",
+            "vlan": 20,
+            "captivePortal": false
+          },
+          {
+            "name": "Invites",
+            "security": "open",
+            "passphrase": null,
+            "vlan": 30,
+            "captivePortal": true
+          },
+          {
+            "name": "Profs",
+            "security": "wpa2-enterprise",
+            "passphrase": null,
+            "vlan": 20,
+            "captivePortal": false
+          }
+        ]
+      }
+    ],
+    "inventory": [
+      {
+        "serial": "NFS-0000-0001",
+        "site": "Lyon",
+        "ports": {
+          "ge1": {
+            "mode": "trunk",
+            "nativeVlan": 1,
+            "allowedVlans": "all"
+          },
+          "ge2": {
+            "mode": "trunk",
+            "nativeVlan": 1,
+            "allowedVlans": "all"
+          },
+          "ge3": {
+            "mode": "access",
+            "vlan": 20
+          }
+        }
+      },
+      {
+        "serial": "NFS-0000-0002",
+        "site": "Lyon",
+        "ports": {}
+      }
+    ],
+    "users": [
+      {
+        "identity": "alice",
+        "password": "Prof-2026"
+      }
+    ]
+  },
+  "layout": {
+    "devices": {
+      "cloud": {
+        "x": 900,
+        "y": 220
+      },
+      "r2": {
+        "x": 700,
+        "y": 220
+      },
+      "r1": {
+        "x": 500,
+        "y": 220
+      },
+      "sw1": {
+        "x": 300,
+        "y": 220
+      },
+      "ap1": {
+        "x": 140,
+        "y": 120
+      },
+      "pc1": {
+        "x": 300,
+        "y": 380
+      },
+      "lap1": {
+        "x": 60,
+        "y": 60
+      },
+      "lap2": {
+        "x": 60,
+        "y": 380
+      }
+    },
+    "annotations": []
+  }
+}

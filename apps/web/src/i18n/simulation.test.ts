@@ -11,6 +11,7 @@ import {
   haScenario,
   domainsScenario,
   cloudScenario,
+  wifiScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -724,7 +725,7 @@ describe("formats", () => {
 
   it("explique chaque refus de commande", () => {
     for (const code of COMMAND_ERROR_CODES) {
-      expect(formatCommandError(code, { max: 20, deviceName: "SW1", destination: "x", name: "x", reason: "format", table: "arp", url: "x" })).not.toMatch(/\{\w+\}/);
+      expect(formatCommandError(code, { max: 20, deviceName: "SW1", destination: "x", name: "x", reason: "format", table: "arp", url: "x", ssid: "x" })).not.toMatch(/\{\w+\}/);
     }
     expect(formatCommandError("command.invalid-destination", { destination: "224.0.0.1", reason: "multicast" })).toBe(
       "« 224.0.0.1 » n'est pas une destination valide : plage multicast 224.0.0.0/4.",
@@ -1237,5 +1238,86 @@ describe("Cloud Manager : textes", () => {
     const layer = pduLayers(sent.pdu, names)[0];
     expect(layer?.id).toBe("cloud");
     expect(layer?.fields.find(([label]) => label === "Ports configurés")?.[1]).toBe("ge4 : accès VLAN 20");
+  });
+});
+
+describe("Wi-Fi : textes", () => {
+  const second = 1_000_000_000;
+  /** Parcours couvrant les décisions Wi-Fi : refus, association, 802.1X, portail captif, trame perdue en vol. */
+  function wifiRun() {
+    const created = createSimulation(wifiScenario());
+    if (!created.ok) throw new Error("document refusé");
+    const sim = created.simulation;
+    const trace: TraceEntry[] = [];
+    const run = (command?: SimCommand) => {
+      if (command && !sim.enqueue(command).ok) throw new Error(`commande refusée : ${command.type}`);
+      trace.push(...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace);
+    };
+    const connect = (deviceId: string, ssid: string, passphrase: string | null, identity: string | null = null, password: string | null = null) => {
+      run({ type: "wifi-connect", deviceId, ssid, passphrase, identity, password });
+    };
+    run();
+    connect("lap1", "Eleves", "mauvaise-phrase");
+    connect("lap1", "Eleves", "phrase-eleves");
+    run({ type: "ping", deviceId: "pc1", destination: "192.168.20.100", count: 1 });
+    connect("lap2", "Inexistant", null);
+    connect("lap2", "Profs", null, "alice", "Prof-2026");
+    connect("lap2", "Profs", null, "bob", "Prof-2026");
+    run({ type: "set-link", linkId: "l1", up: false });
+    connect("lap2", "Profs", null, "alice", "Prof-2026");
+    run({ type: "set-link", linkId: "l1", up: true });
+    connect("lap2", "Invites", null);
+    run({ type: "ping", deviceId: "lap2", destination: "192.168.30.1", count: 1 });
+    run({ type: "wifi-accept", deviceId: "lap2" });
+    // Trame en vol vers LAP1 au moment où il se déconnecte, puis échos vers un client parti.
+    if (!sim.enqueue({ type: "ping", deviceId: "pc1", destination: "192.168.20.100", count: 1 }).ok) throw new Error("ping refusé");
+    for (let index = 0; index < 1_000; index += 1) {
+      const step = sim.run({ maxEvents: 1 }).trace;
+      trace.push(...step);
+      if (step.some((entry) => entry.code === "wifi.transmit" && entry.params["toDeviceId"] === "lap1")) break;
+    }
+    run({ type: "wifi-disconnect", deviceId: "lap1" });
+    run({ type: "ping", deviceId: "pc1", destination: "192.168.20.100", count: 2 });
+    trace.push(...sim.run({ until: sim.snapshot().time + 11 * second, maxEvents: 200_000 }).trace);
+    return { trace, snapshot: sim.snapshot() };
+  }
+  const run = wifiRun();
+  const names = buildNameIndex(run.snapshot.devices);
+
+  it("explique chaque décision Wi-Fi aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const entry of run.trace) {
+      if (!entry.code.startsWith("wifi.") && !entry.code.startsWith("command.wifi-")) continue;
+      seen.add(entry.code);
+      for (const level of ["beginner", "technical"] as const) {
+        expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+      }
+    }
+    // « wifi.not-associated » est un garde-fou (comme « eth.no-link ») : tout émetteur vérifie d'abord que l'interface est active.
+    for (const code of TRACE_CODES.filter((item) => (item.startsWith("wifi.") || item.startsWith("command.wifi-")) && item !== "wifi.not-associated")) expect(seen, code).toContain(code);
+    expect([traceCategory("wifi.associated"), traceCategory("command.wifi-connect")]).toEqual(["wifi", "wifi"]);
+  });
+
+  it("formule association, refus et 802.1X ; l'inspecteur montre les SSID envoyés sans phrase", () => {
+    const text = (code: string, match: (entry: TraceEntry) => boolean = () => true) => {
+      const entry = run.trace.find((item) => item.code === code && match(item));
+      return entry ? formatTrace(entry, names) : "";
+    };
+    expect(text("wifi.associated")).toBe("AP1 associe LAP1 au SSID Eleves (VLAN 20).");
+    expect(text("wifi.key-checked", (entry) => entry.params["ok"] === false)).toMatch(/^AP1 compare la phrase de .+ à celle du SSID Eleves : elle ne correspond pas\.$/);
+    expect(text("wifi.failed")).toBe("LAP1 n'a pas pu rejoindre le SSID Eleves : phrase incorrecte.");
+    expect(text("wifi.auth-checked", (entry) => entry.params["accepted"] === false)).toBe("CLOUD refuse l'identité bob présentée par le point d'accès NFS-0000-0002 : identité inconnue.");
+    expect(text("wifi.associated", (entry) => entry.params["ssid"] === "Invites")).toBe("AP1 associe LAP2 au SSID Invites (VLAN 30), portail captif à accepter.");
+    expect(text("command.wifi-connect", (entry) => entry.params["identity"] === "alice")).toBe("LAP2 demande à rejoindre le réseau Wi-Fi Profs avec l'identité alice.");
+    const sent = run.trace.find((entry) => entry.code === "cloud.config-sent" && entry.params["serial"] === "NFS-0000-0002");
+    if (!sent?.pdu) throw new Error("message attendu");
+    const fields = pduLayers(sent.pdu, names)[0]?.fields ?? [];
+    expect(fields.find(([label]) => label === "SSID envoyés")?.[1]).toBe("Eleves (WPA2 personnel, VLAN 20), Invites (ouvert, VLAN 30), Profs (802.1X, VLAN 20)");
+    expect(JSON.stringify(fields)).not.toContain("phrase-eleves");
+  });
+
+  it("explique les refus de commande Wi-Fi", () => {
+    expect(formatCommandError("command.not-wireless", { deviceId: "pc1", deviceName: "PC1" })).toBe("PC1 n'a pas d'interface Wi-Fi : utilisez un portable.");
+    expect(formatCommandError("command.no-portal", { deviceId: "lap1", deviceName: "LAP1" })).toBe("LAP1 n'a aucun portail captif à accepter.");
   });
 });

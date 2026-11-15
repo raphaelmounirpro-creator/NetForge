@@ -17,7 +17,37 @@ export const CLOUD_SERIAL_PATTERN = /^NFS-[0-9A-F]{4}-[0-9A-F]{4}$/;
 /** Nom de site : lettre initiale, puis lettres, chiffres, « _ », « . » ou « - » (32 caractères au plus). */
 export const CLOUD_SITE_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,31}$/;
 
-export const CLOUD_LIMITS = { organizationLength: 64, sites: 16, inventory: 64 } as const;
+export const CLOUD_LIMITS = { organizationLength: 64, sites: 16, inventory: 64, ssidsPerSite: 4, users: 32 } as const;
+
+/** SSID : 1 à 32 lettres, chiffres, « _ », « . » ou « - » (sans espace, pour la console). */
+export const SSID_PATTERN = /^[A-Za-z0-9_.-]{1,32}$/;
+/** Sécurités d'un SSID : ouvert, WPA2 ou WPA3 personnel (phrase), WPA2 Entreprise (802.1X, comptes du Cloud Manager). */
+export const SSID_SECURITIES = ["open", "wpa2-psk", "wpa3-sae", "wpa2-enterprise"] as const;
+export type SsidSecurity = (typeof SSID_SECURITIES)[number];
+/** Phrase d'un SSID personnel : 8 à 63 caractères imprimables (règle NetForge alignée sur l'usage WPA). */
+export const PASSPHRASE_PATTERN = /^[\x20-\x7E]{8,63}$/;
+/** Identité 802.1X pédagogique : lettre initiale, puis lettres, chiffres, « _ », « . », « - » ou « @ ». */
+export const IDENTITY_PATTERN = /^[A-Za-z][A-Za-z0-9_.@-]{0,63}$/;
+/** Mot de passe 802.1X pédagogique : 1 à 64 caractères imprimables, sans espace. */
+export const USER_PASSWORD_PATTERN = /^[\x21-\x7E]{1,64}$/;
+
+export function isSsidSecurity(value: string): value is SsidSecurity {
+  return (SSID_SECURITIES as readonly string[]).includes(value);
+}
+
+/**
+ * Empreinte d'un mot de passe 802.1X pédagogique (FNV-1a 32 bits) : le point
+ * d'accès transmet l'empreinte au contrôleur, jamais le mot de passe. Ce
+ * n'est pas une protection réelle (un vrai réseau utilise EAP et RADIUS).
+ */
+export function credentialDigest(identity: string, password: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of `${identity}\u0000${password}`) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
 
 /** Canal de gestion simulé : port UDP fictif de la plage dynamique (un vrai service utiliserait un tunnel chiffré). */
 export const CLOUD_PORT = 49_998;
@@ -70,9 +100,9 @@ function stable(value: unknown): string {
  * identiques ont la même version ; l'équipement compare la sienne à celle du
  * contrôleur pour savoir s'il doit appliquer la nouvelle.
  */
-export function cloudConfigVersion(entry: { readonly site: string; readonly ports: Readonly<Record<string, Switchport>> }): string {
+export function cloudConfigVersion(entry: { readonly site: string; readonly ports: Readonly<Record<string, Switchport>>; readonly ssids?: unknown }): string {
   let hash = 0x811c9dc5;
-  for (const char of stable({ site: entry.site, ports: entry.ports })) {
+  for (const char of stable({ site: entry.site, ports: entry.ports, ssids: entry.ssids ?? [] })) {
     hash ^= char.charCodeAt(0);
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }

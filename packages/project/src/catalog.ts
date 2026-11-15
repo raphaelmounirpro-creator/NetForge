@@ -8,13 +8,14 @@
  * Version 3 : ajout de l'OLT et de l'ONT XGS-PON (aucun modèle existant modifié).
  * Version 4 : ajout du pare-feu NG-100 (aucun modèle existant modifié).
  * Version 5 : ajout du contrôleur CLOUD-1 et du switch géré SC-24P (aucun modèle existant modifié).
+ * Version 6 : ajout du point d'accès AP-1 et du portable LAPTOP-1 (aucun modèle existant modifié).
  */
-export const CATALOG_VERSION = 5;
+export const CATALOG_VERSION = 6;
 
-export type DeviceKind = "pc" | "cloud" | "switch" | "router" | "firewall" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
+export type DeviceKind = "pc" | "cloud" | "switch" | "ap" | "router" | "firewall" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
 
-/** Connectique physique : un câble ne relie que deux ports de même support. */
-export type PortMedium = "rj45" | "fiber";
+/** Connectique physique : un câble ne relie que deux ports de même support ; une interface sans fil (« wifi ») ne se câble jamais. */
+export type PortMedium = "rj45" | "fiber" | "wifi";
 
 /** Connecteur optique : format (SC, LC) et polissage (APC angle, UPC droit). */
 export type FiberConnector = "SC/APC" | "SC/UPC" | "LC/APC" | "LC/UPC";
@@ -105,6 +106,8 @@ export const DEVICE_MODELS = {
   "CLOUD-1": { kind: "cloud", namePrefix: "CLOUD", ipCapable: true, ports: rj45Ports("eth", 0, 0) },
   "S-24": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24) },
   "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24), managed: true },
+  "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0), managed: true },
+  "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
   "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3) },
   "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5) },
   "OLT-16": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 16, "SC/UPC"), optical: "gpon-b+-olt" },
@@ -178,6 +181,11 @@ export function isManagedModel(modelId: DeviceModelId): boolean {
 export function hasHostStack(modelId: DeviceModelId): boolean {
   const kind = getModel(modelId).kind;
   return kind === "pc" || kind === "cloud" || isManagedModel(modelId);
+}
+
+/** Pont de niveau 2 (commutation, VLAN) : switch ou point d'accès. */
+export function isBridge(kind: DeviceKind): boolean {
+  return kind === "switch" || kind === "ap";
 }
 
 /** Équipement qui relaie des paquets IPv4 entre ses interfaces (routes statiques, ARP de routeur) : routeur ou pare-feu. */

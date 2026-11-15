@@ -28,6 +28,9 @@ import {
   cloudConfigVersion,
   isManagedModel,
   MANAGEMENT_INTERFACE,
+  CLOUD_LIMITS,
+  credentialDigest,
+  type SsidSecurity,
 } from "@netforge/project";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
 import type { SimTime } from "./time.js";
@@ -65,8 +68,32 @@ export interface RuntimePort {
   readonly switchport: Switchport | null;
   /** Interface de gestion intégrée d'un équipement géré : sans câble, reliée à sa commutation (VLAN 1). */
   readonly internal: boolean;
+  /**
+   * Rôle du port : physique (câblé), gestion (interne), SSID d'un point d'accès
+   * (interne, actif quand le SSID est diffusé), sans fil d'un poste (actif une fois associé).
+   */
+  readonly role: PortRole;
   /** Instant où l'émetteur du port redevient libre : les trames partent une à une. */
   txFreeAt: SimTime;
+}
+
+export type PortRole = "physical" | "management" | "ssid" | "wireless";
+
+/** Port interne du n-ième SSID d'un point d'accès (BSSID propre). */
+export function ssidPortId(index: number): string {
+  return `ssid${String(index + 1)}`;
+}
+
+/** Uplink d'un point d'accès en réglage d'usine : trunk, VLAN natif 1, tous les VLAN (les SSID y sont étiquetés). */
+export const AP_UPLINK: Switchport = { mode: "trunk", nativeVlan: 1, allowedVlans: "all" };
+
+/** SSID diffusé : la phrase n'est jamais transmise, seule son empreinte l'est (comparée par le point d'accès). */
+export interface RuntimeSsid {
+  readonly name: string;
+  readonly security: SsidSecurity;
+  readonly keyDigest: string | null;
+  readonly vlan: number;
+  readonly captivePortal: boolean;
 }
 
 export interface PortRef {
@@ -201,8 +228,12 @@ export interface RuntimeNetwork {
   readonly cloud: {
     readonly organization: string;
     readonly controller: string | null;
-    readonly inventory: ReadonlyMap<string, { readonly site: string; readonly version: string; readonly ports: ReadonlyArray<{ readonly port: string; readonly switchport: Switchport }> }>;
+    readonly inventory: ReadonlyMap<string, { readonly site: string; readonly version: string; readonly ports: ReadonlyArray<{ readonly port: string; readonly switchport: Switchport }>; readonly ssids: readonly RuntimeSsid[] | null }>;
+    /** Comptes 802.1X : identité → empreinte de l'identité et du mot de passe. */
+    readonly users: ReadonlyMap<string, string>;
   } | null;
+  /** Position sur le canevas au démarrage : un poste s'associe au point d'accès le plus proche (pas de modèle radio). */
+  readonly positions: ReadonlyMap<string, { readonly x: number; readonly y: number }>;
 }
 
 export function runtimeAddress(address: string, prefixLength: number): RuntimeAddress | null {
@@ -239,6 +270,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
     sortedDevices.flatMap((device) => [
       ...getModel(device.model).ports.map((port) => `${device.id}/${port.id}`),
       ...(isManagedModel(device.model) ? [`${device.id}/${MANAGEMENT_INTERFACE}`] : []),
+      ...(getModel(device.model).kind === "ap" ? Array.from({ length: CLOUD_LIMITS.ssidsPerSite }, (_, index) => `${device.id}/${ssidPortId(index)}`) : []),
     ]),
   );
 
@@ -256,12 +288,13 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
         speedMbps: spec.speedMbps,
         ipv4: ipv4 ? runtimeAddress(ipv4.address, ipv4.prefixLength) : null,
         dhcp: model.kind === "pc" && config?.interfaces[spec.id]?.dhcp === true,
-        linkId: linkOfPort.get(key) ?? null,
+        linkId: spec.medium === "wifi" ? null : (linkOfPort.get(key) ?? null),
         vlan: null,
         parent: null,
-        switchport: model.kind === "switch" ? switchportOf(config?.switchports, spec.id) : null,
+        switchport: model.kind === "ap" ? AP_UPLINK : model.kind === "switch" ? switchportOf(config?.switchports, spec.id) : null,
         txFreeAt: 0,
         internal: false,
+        role: spec.medium === "wifi" ? "wireless" : "physical",
       };
     });
     // Équipement géré : interface de gestion intégrée, en accès dans le VLAN 1, adresse fixe ou DHCP.
@@ -283,9 +316,29 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
             switchport: { mode: "access", vlan: 1 },
             txFreeAt: 0,
             internal: true,
+            role: "management",
           },
         ]
       : [];
+    // Point d'accès : un port interne par SSID possible ; son VLAN vient de la configuration reçue du contrôleur.
+    const ssidPorts: RuntimePort[] =
+      model.kind !== "ap"
+        ? []
+        : Array.from({ length: CLOUD_LIMITS.ssidsPerSite }, (_, index) => ({
+            deviceId: device.id,
+            portId: ssidPortId(index),
+            mac: macs.get(`${device.id}/${ssidPortId(index)}`) ?? "",
+            speedMbps: 300,
+            ipv4: null,
+            dhcp: false,
+            linkId: null,
+            vlan: null,
+            parent: null,
+            switchport: { mode: "access", vlan: 1 },
+            txFreeAt: 0,
+            internal: true,
+            role: "ssid",
+          }));
     // Sous-interfaces 802.1Q (routeurs) : ports logiques triés par port parent puis VLAN.
     const subinterfaces: RuntimePort[] =
       model.kind !== "router"
@@ -295,10 +348,10 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
               const sub = parseSubinterface(id);
               const parent = sub ? physical.find((port) => port.portId === sub.parent) : undefined;
               if (!sub || !parent || !value.ipv4) return [];
-              return [{ ...parent, portId: id, ipv4: runtimeAddress(value.ipv4.address, value.ipv4.prefixLength), dhcp: false, vlan: sub.vlan, parent: parent.portId, switchport: null, txFreeAt: 0, internal: false }];
+              return [{ ...parent, portId: id, ipv4: runtimeAddress(value.ipv4.address, value.ipv4.prefixLength), dhcp: false, vlan: sub.vlan, parent: parent.portId, switchport: null, txFreeAt: 0, internal: false, role: "physical" as const }];
             })
             .sort((a, b) => a.parent.localeCompare(b.parent) || a.vlan - b.vlan);
-    const ports = [...physical, ...subinterfaces, ...management];
+    const ports = [...physical, ...subinterfaces, ...management, ...ssidPorts];
     const gatewayValue = config?.defaultGateway ? parseIpv4(config.defaultGateway) : null;
     const staticRoutes: RuntimeStaticRoute[] = [];
     for (const route of config?.staticRoutes ?? []) {
@@ -337,19 +390,43 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       model: device.model,
     });
   }
+  // Modèle de chaque numéro de série : seul un point d'accès reçoit les SSID de son site.
+  const kindOfSerial = new Map(
+    doc.topology.devices.flatMap((device) => {
+      const serial = doc.configurations[device.id]?.serialNumber;
+      return serial ? [[serial, getModel(device.model).kind] as const] : [];
+    }),
+  );
   const cloud = doc.cloud
     ? {
         organization: doc.cloud.organization,
         controller: doc.cloud.controller,
         inventory: new Map(
-          doc.cloud.inventory.map((entry) => [
-            entry.serial,
-            { site: entry.site, version: cloudConfigVersion(entry), ports: Object.entries(entry.ports).sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true })).map(([port, switchport]) => ({ port, switchport })) },
-          ]),
+          doc.cloud.inventory.map((entry) => {
+            const ssids = kindOfSerial.get(entry.serial) === "ap" ? (doc.cloud?.sites.find((site) => site.name === entry.site)?.ssids ?? []) : null;
+            return [
+              entry.serial,
+              {
+                site: entry.site,
+                version: cloudConfigVersion(ssids === null ? entry : { ...entry, ssids }),
+                ports: Object.entries(entry.ports).sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true })).map(([port, switchport]) => ({ port, switchport })),
+                ssids:
+                  ssids?.map((ssid) => ({
+                    name: ssid.name,
+                    security: ssid.security,
+                    keyDigest: ssid.passphrase === null ? null : credentialDigest(ssid.name, ssid.passphrase),
+                    vlan: ssid.vlan,
+                    captivePortal: ssid.captivePortal,
+                  })) ?? null,
+              },
+            ] as const;
+          }),
         ),
+        users: new Map(doc.cloud.users.map((user) => [user.identity, credentialDigest(user.identity, user.password)] as const)),
       }
     : null;
-  return { devices, links, cloud };
+  const positions = new Map(Object.entries(doc.layout.devices).map(([id, position]) => [id, { x: position.x, y: position.y }] as const));
+  return { devices, links, cloud, positions };
 }
 
 function compileFirewall(config: NonNullable<NfgDocument["configurations"][string]["firewall"]>): RuntimeFirewall {
@@ -405,9 +482,10 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
   };
 }
 
-/** Un port est actif s'il est câblé et que son lien n'est pas coupé. */
+/** Un port est actif s'il est câblé et que son lien n'est pas coupé (ports SSID et sans fil : voir la simulation). */
 export function isPortUp(network: RuntimeNetwork, port: RuntimePort): boolean {
-  if (port.internal) return true;
+  if (port.role === "management") return true;
+  if (port.role !== "physical") return false;
   if (port.linkId === null) return false;
   return network.links.get(port.linkId)?.up ?? false;
 }

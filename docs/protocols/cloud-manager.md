@@ -58,7 +58,7 @@ Exemple (scénario `cloudScenario`) : SW1 (gestion 192.168.10.2) joint CLOUD (19
 ## Simplifications et limites
 
 - Protocole de gestion propre à NetForge, en clair, sans authentification de l'équipement ni du contrôleur.
-- Seuls les ports (accès, trunk) d'un switch géré sont configurés à distance dans cette tranche. Wi-Fi, PoE, politiques et mises à jour viennent dans les tranches suivantes.
+- Configurés à distance : les ports (accès, trunk) d'un switch géré, et les SSID d'un point d'accès (tranche 2, [wifi.md](wifi.md)). PoE, politiques et mises à jour viennent dans les tranches suivantes.
 - La configuration est celle du projet au lancement de la simulation : la modifier demande une réinitialisation, comme toute modification (spécification §8).
 - Un seul contrôleur ; pas de redondance du contrôleur.
 - L'interface de gestion est toujours dans le VLAN 1.
@@ -67,7 +67,7 @@ Exemple (scénario `cloudScenario`) : SW1 (gestion 192.168.10.2) joint CLOUD (19
 
 | Unité | Couche | Champs |
 |---|---|---|
-| Message de gestion | 7 · application (UDP 49998, canal simulé) | type, numéro de série, modèle, version, adresse de gestion, site, ports configurés |
+| Message de gestion | 7 · application (UDP 49998, canal simulé) | type, numéro de série, modèle, version, adresse de gestion, site, ports configurés ; point d'accès : SSID envoyés, clients rapportés, vérification 802.1X ([wifi.md](wifi.md)) |
 
 ## Tests de référence
 

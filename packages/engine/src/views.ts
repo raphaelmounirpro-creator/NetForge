@@ -1,4 +1,4 @@
-import type { DeviceKind, FirewallAction, FirewallZone, WeekDay } from "@netforge/project";
+import type { DeviceKind, FirewallAction, FirewallZone, SsidSecurity, WeekDay } from "@netforge/project";
 import type { MacAddress } from "./mac.js";
 import type { BlockReason, HttpResponse, IcmpError } from "./pdu.js";
 import type { InactiveReason, RouteKind } from "./routing.js";
@@ -460,6 +460,50 @@ export interface BgpView {
   readonly table: readonly BgpRouteView[];
 }
 
+/** Portail captif : sans portail, conditions à accepter, conditions acceptées. */
+export type WifiPortalState = "none" | "pending" | "accepted";
+
+/** Cause d'un échec ou d'une fin d'association. */
+export type WifiReason = "not-found" | "passphrase" | "credentials" | "timeout" | "controller" | "client";
+
+export interface WifiClientView {
+  readonly status: "idle" | "associating" | "associated" | "failed" | "disconnected";
+  readonly ssid: string | null;
+  readonly apId: string | null;
+  readonly apName: string | null;
+  /** BSSID : MAC du SSID sur le point d'accès (associé uniquement). */
+  readonly bssid: MacAddress | null;
+  readonly security: SsidSecurity | null;
+  readonly vlan: number | null;
+  readonly identity: string | null;
+  readonly portal: WifiPortalState;
+  readonly reason: WifiReason | null;
+}
+
+export interface AccessPointView {
+  /** SSID appliqués (reçus du contrôleur), dans l'ordre de leurs ports internes. */
+  readonly ssids: ReadonlyArray<{
+    readonly name: string;
+    readonly security: SsidSecurity;
+    readonly vlan: number;
+    readonly captivePortal: boolean;
+    readonly portId: string;
+    readonly bssid: MacAddress;
+    readonly clients: number;
+  }>;
+  /** Clients associés, triés par MAC. */
+  readonly clients: ReadonlyArray<{
+    readonly deviceId: string;
+    readonly deviceName: string;
+    readonly mac: MacAddress;
+    readonly address: string | null;
+    readonly ssid: string;
+    readonly identity: string | null;
+    readonly portal: WifiPortalState;
+    readonly since: SimTime;
+  }>;
+}
+
 export interface DeviceView {
   readonly deviceId: string;
   readonly name: string;
@@ -517,7 +561,20 @@ export interface DeviceView {
       readonly reportedVersion: string | null;
       readonly expectedVersion: string | null;
     }>;
+    /** Clients sans fil rapportés par les points d'accès à leur dernier rendez-vous, triés par point d'accès puis MAC. */
+    readonly clients: ReadonlyArray<{
+      readonly serial: string;
+      readonly mac: MacAddress;
+      readonly address: string | null;
+      readonly ssid: string;
+      readonly identity: string | null;
+      readonly portal: WifiPortalState;
+    }>;
   } | null;
+  /** Poste sans fil : son association (null : poste sans interface sans fil). */
+  readonly wifi: WifiClientView | null;
+  /** Point d'accès : SSID diffusés et clients associés (null ailleurs). */
+  readonly accessPoint: AccessPointView | null;
   /** Client VPN d'accès distant d'un PC (null : jamais connecté). */
   readonly vpnClient: {
     readonly gateway: string;

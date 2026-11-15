@@ -20,6 +20,7 @@ Le moteur simule Ethernet, ARP, IPv4 et ICMP (phase 2), VLAN, STP, DHCP et DNS (
 | [ICMP et ping](icmp-ping.md) | Pédagogique simplifié (sous-ensemble) |
 | [Applications de test : connexions TCP et UDP](applications.md) | Pédagogique simplifié — ouverture et fermeture TCP, demande et réponse UDP, sans contenu applicatif |
 | [Cloud Manager : contrôleur, adoption par numéro de série, configuration à distance](cloud-manager.md) | Pédagogique simplifié — canal de gestion simulé (UDP fictif), configuration des ports d'un switch géré, perte du contrôleur sans arrêt du plan de données |
+| [Wi-Fi pédagogique : SSID, sécurité, 802.1X, portail captif](wifi.md) | Pédagogique simplifié — sans modèle radio ni cryptographie, point d'accès le plus proche sur le canevas, VLAN par SSID |
 | [Pare-feu NG-100 : zones, politiques, suivi de connexions, NAT, horaires, profils, VPN, SD-WAN et haute disponibilité](pare-feu.md) | Pédagogique simplifié — politiques ordonnées, sessions aux durées de netfilter, NAT source et de destination, horaires, profils simulés, VPN IPsec sans cryptographie, SD-WAN à sondes ICMP, HA actif/passif à protocole NetForge |
 | [Réseau optique FTTH : bilan, mesures et pannes](ftth-bilan-optique.md) | Pédagogique simplifié — calcul statique |
 | [PON : GPON et XGS-PON, enregistrement des ONT, services et débits](pon.md) | Pédagogique simplifié — activation déduite, sans messages PLOAM ; partage max-min |

@@ -7,7 +7,7 @@ import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
 import { DNS_MAX_RECORDS, normalizeDnsName } from "./dns.js";
 import { BGP_AS_MAX, BGP_AS_MIN, BGP_MAX_NEIGHBORS, BGP_MAX_NETWORKS } from "./bgp.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_MODES, OSPF_PRIORITY_MAX, parseOspfArea } from "./ospf.js";
-import { CLOUD_LIMITS, CLOUD_SERIAL_PATTERN, CLOUD_SITE_PATTERN } from "./cloud.js";
+import { CLOUD_LIMITS, CLOUD_SERIAL_PATTERN, CLOUD_SITE_PATTERN, IDENTITY_PATTERN, PASSPHRASE_PATTERN, SSID_PATTERN, SSID_SECURITIES, USER_PASSWORD_PATTERN } from "./cloud.js";
 import { normalizeServices, ONU_ID_MAX, PON_MAX_AUTHORIZATIONS, PON_RATE_MAX_KBPS, PON_SERIAL_PATTERN, PON_SERVICES } from "./pon.js";
 import { RIP_MODES } from "./rip.js";
 import { isIpv4Address } from "./ipv4.js";
@@ -29,7 +29,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 26;
+export const CURRENT_SCHEMA_VERSION = 27;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -457,7 +457,27 @@ export const nfgDocumentSchema = z.strictObject({
     .strictObject({
       organization: z.string().trim().min(1).max(CLOUD_LIMITS.organizationLength),
       controller: idSchema.nullable(),
-      sites: z.array(z.strictObject({ name: z.string().regex(CLOUD_SITE_PATTERN) })).max(CLOUD_LIMITS.sites),
+      sites: z
+        .array(
+          z.strictObject({
+            name: z.string().regex(CLOUD_SITE_PATTERN),
+            /** SSID du site (v27) : sécurité, phrase pédagogique (SSID personnels), VLAN, portail captif. */
+            ssids: z
+              .array(
+                z.strictObject({
+                  name: z.string().regex(SSID_PATTERN),
+                  security: z.enum(SSID_SECURITIES),
+                  passphrase: z.string().regex(PASSPHRASE_PATTERN).nullable(),
+                  vlan: vlanIdSchema,
+                  captivePortal: z.boolean(),
+                }),
+              )
+              .max(CLOUD_LIMITS.ssidsPerSite),
+          }),
+        )
+        .max(CLOUD_LIMITS.sites),
+      /** Comptes 802.1X pédagogiques (v27), vérifiés par le contrôleur. */
+      users: z.array(z.strictObject({ identity: z.string().regex(IDENTITY_PATTERN), password: z.string().regex(USER_PASSWORD_PATTERN) })).max(CLOUD_LIMITS.users),
       inventory: z
         .array(z.strictObject({ serial: cloudSerialSchema, site: z.string().regex(CLOUD_SITE_PATTERN), ports: z.record(portIdSchema, switchportSchema) }))
         .max(CLOUD_LIMITS.inventory),

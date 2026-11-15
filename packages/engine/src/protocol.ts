@@ -37,6 +37,16 @@ export const simCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("web"), deviceId: identifier, url: z.string().max(300) }),
   z.strictObject({ type: z.literal("vpn-connect"), deviceId: identifier, gateway: z.string().max(64), keyId: z.string().max(64) }),
   z.strictObject({ type: z.literal("vpn-disconnect"), deviceId: identifier }),
+  z.strictObject({
+    type: z.literal("wifi-connect"),
+    deviceId: identifier,
+    ssid: z.string().max(64),
+    passphrase: z.string().max(128).nullable(),
+    identity: z.string().max(64).nullable(),
+    password: z.string().max(128).nullable(),
+  }),
+  z.strictObject({ type: z.literal("wifi-disconnect"), deviceId: identifier }),
+  z.strictObject({ type: z.literal("wifi-accept"), deviceId: identifier }),
   z.strictObject({ type: z.literal("connect"), deviceId: identifier, destination: z.string().max(256), protocol: z.enum(["tcp", "udp"]), port: z.int().min(1).max(65535) }),
 ]);
 

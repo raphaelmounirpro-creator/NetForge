@@ -1,5 +1,5 @@
-import { ftthScenario, lanScenario } from "@netforge/engine";
-import { addDevice, addFault, connectPorts, setFiber, type CommandResult, type NfgDocument } from "@netforge/project";
+import { ftthScenario, lanScenario, wifiScenario } from "@netforge/engine";
+import { addDevice, addFault, connectPorts, setCloudSite, setFiber, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { networkFingerprint } from "./fingerprint";
 
@@ -23,6 +23,15 @@ describe("empreinte du réseau simulé", () => {
     const lan = lanScenario();
     const more = ok(addDevice(lan, { id: "pc9", model: "PC", position: { x: 0, y: 0 } }));
     expect(networkFingerprint(more)).not.toBe(networkFingerprint(lan));
+  });
+
+  it("change avec le Cloud Manager et la position d'un point d'accès ou d'un portable, pas avec celle d'un autre équipement", () => {
+    const wifi = wifiScenario();
+    const moved = (id: string): NfgDocument => ({ ...wifi, layout: { ...wifi.layout, devices: { ...wifi.layout.devices, [id]: { x: 999, y: 999 } } } });
+    expect(networkFingerprint(ok(setCloudSite(wifi, { name: "Paris", present: true })))).not.toBe(networkFingerprint(wifi));
+    expect(networkFingerprint(moved("ap1"))).not.toBe(networkFingerprint(wifi));
+    expect(networkFingerprint(moved("lap1"))).not.toBe(networkFingerprint(wifi));
+    expect(networkFingerprint(moved("r1"))).toBe(networkFingerprint(wifi));
   });
 
   it("est identique pour deux réseaux FTTH différents (aucun équipement simulé)", () => {
