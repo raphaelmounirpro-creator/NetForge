@@ -71,6 +71,7 @@ describe("Cloud Manager : organisation, sites et inventaire", () => {
       inventory: [{ serial: "NFS-0000-0001", site: "Lyon", ports: { ge2: { mode: "access", vlan: 10 } }, disabledPorts: [], poeOff: [] }],
       users: [],
       policies: [],
+      firmware: {},
     });
     expect(validateDocument(doc)).toEqual([]);
     // Changement de site : la configuration suit l'équipement.
@@ -133,7 +134,7 @@ describe("Cloud Manager : organisation, sites et inventaire", () => {
     const legacy = projectWith(["pc1", "PC"]);
     const { cloud: _none, ...previous } = legacy;
     const migrated = parseNfgValue({ ...previous, schemaVersion: 25, models: { catalog: 4 } });
-    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([null, 7]);
+    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([null, 8]);
   });
 });
 

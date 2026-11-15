@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 11 — Cloud Manager simulé
 
-**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE) et 3b (politiques de groupe et trafic par client) terminées et vérifiées le 2026-11-15.
+**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client) et 4a (micrologiciels, alertes, journal) terminées et vérifiées le 2026-11-15.
 
 ### Périmètre retenu
 
@@ -36,7 +36,9 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
   3. **Ports, PoE et politiques de groupe**, découpée (D-077) :
      - 3a : gestion des ports (activation, VLAN, PoE) ; budget PoE (point d'accès alimenté par le switch) ;
      - 3b : politiques de groupe (catégories de sites bloquées, limite de débit pédagogique) ; catégories de trafic simulées par client.
-  4. **Exploitation** : alertes ; journal des événements ; mises à jour fictives (version, redémarrage) ; outils de diagnostic (ping depuis l'équipement, état des ports) ; rôles (administration, lecture seule) dans le Cloud Manager du projet.
+  4. **Exploitation**, découpée (D-079) :
+     - 4a : alertes ; journal des événements ; mises à jour fictives (version, redémarrage) ;
+     - 4b : outils de diagnostic (ping depuis l'équipement, état des ports) ; rôles (administration, lecture seule) dans le Cloud Manager du projet.
   5. **Plusieurs sites** : modèles de configuration appliqués à plusieurs sites ; carte schématique des sites (sans service de cartes externe) ; topologie d'un site ; VPN intersites établi automatiquement entre les pare-feux des sites.
 - Exclus (restent dans la feuille de route) : propagation radio, puissance, canaux et itinérance ; cryptographie réelle (WPA, 802.1X, TLS) ; service cloud réel, compte ou API externes (tout reste local au projet) ; fonds de carte externes ; micrologiciels réels ; rôles liés aux comptes réels (phase 17).
 - Données : aucune donnée personnelle ; numéros de série, organisation, sites, SSID et identifiants 802.1X fictifs, stockés dans le projet (nouvelles versions du format, migrations explicites) ; aucun secret réel (phrases et identifiants pédagogiques signalés comme tels).
@@ -49,8 +51,26 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 | Wi-Fi | Association selon la sécurité du SSID (phrase ou identifiants faux refusés), VLAN par SSID, portail captif bloquant avant acceptation, liste des clients cohérente avec le moteur | atteint : `engine/wifi.test.ts` (SSID reçus à l'adoption sans phrase transmise, point d'accès non revendiqué, WPA2 juste et faux, bail et ping dans le VLAN du SSID, relais entre portables, 802.1X accepté, refusé et contrôleur injoignable à 5 s, portail captif, dissociation, point d'accès le plus proche), `project/wifi.test.ts`, `i18n/simulation.test.ts`, `fingerprint.test.ts`, `wifi.spec.ts` (association au formulaire, clients du point d'accès et du Cloud Manager, 802.1X refusé et portail captif à la console) ; [fiche](protocols/wifi.md) |
 | PoE et ports | Point d'accès sans budget PoE non démarré ; port désactivé observable | atteint : `engine/poe.test.ts` (budget épuisé, AP éteint invisible du contrôleur, câble coupé puis rétabli sans reprise de puissance, PoE coupé et port désactivé appliqués à l'adoption, switch sans PoE), `project/poe.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (PoE coupé au formulaire, point d'accès éteint) ; [fiche](protocols/cloud-manager.md) |
 | Politiques | Politique de groupe bloquant une catégorie ; limite de débit observable ; trafic par catégorie et par client | atteint : `engine/wifi-policy.test.ts` (page 403 du point d'accès en HTTP, réinitialisation en HTTPS, serveur jamais atteint, SSID sans politique, sérialisation à 10 Mb/s contre 300, trafic classé et rapporté au contrôleur), `project/policy.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (blocage à la console, trafic du client, politique créée et refusée au formulaire) ; [fiche](protocols/wifi.md) |
-| Exploitation | Alerte à la perte d'un équipement ; mise à jour fictive observable (redémarrage, hors ligne pendant ce temps) ; rôle en lecture seule sans modification possible | à faire |
+| Exploitation | Alerte à la perte d'un équipement ; mise à jour fictive observable (redémarrage, hors ligne pendant ce temps) | atteint : `engine/cloud-operations.test.ts` (mise à jour d'AP1 et de SW1 : téléchargement en service, redémarrage hors service, réseau et PoE coupés, alertes, journal, retour avec la nouvelle version ; alerte à la perte et levée), `project/firmware.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (version cible au formulaire, journal, alerte en lecture accélérée) ; [fiche](protocols/cloud-manager.md) |
+| Diagnostic et rôles | Ping depuis un équipement géré et état de ses ports dans le Cloud Manager ; rôle en lecture seule sans modification possible | à faire |
 | Plusieurs sites | Modèle appliqué à deux sites ; VPN intersites établi automatiquement et traversé ; carte et topologie cohérentes | à faire |
+
+### Vérifications de la tranche micrologiciels, alertes et journal (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 3b commitée (`8f28fe9`).
+- Aucune source : micrologiciels, durées et alertes sont des choix NetForge documentés (D-079).
+- Aucune modification de comportement sans version cible : les 340 tests du moteur antérieurs passent, après une seule attente enrichie (la vue du contrôleur porte désormais le micrologiciel annoncé et la version cible).
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **830 tests : format 283, moteur 343, interface 149, contrats 2, API 53 sur PostgreSQL réel** ;
+  - bundle principal 1 770 kB (497 kB gzip), Worker 467 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **69 parcours** réussis, dont les 5 de `wifi.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15). Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : la section « Alertes », d'abord placée sous l'inventaire, est remontée sous l'organisation pour rester visible.
+- Défauts trouvés et corrigés en route :
+  - ordre de mise à jour journalisé deux fois : l'équipement se signale encore pendant son téléchargement ; le contrôleur retient désormais l'ordre donné ;
+  - titre d'un test promettant une perte de clients que le test n'exerçait pas : titre corrigé.
+- Format **v30**, catalogue **8**, moteur **0.28.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche politiques de groupe et trafic par client (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

@@ -34,7 +34,7 @@ import {
 } from "@netforge/engine";
 import { addStaticRoute, disconnect, setDefaultGateway, setDnsServer, setFirewallPolicy, setInterfaceIpv4, setListeningPort, setSwitchport, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
-import { firewallLogText } from "./firewall";
+import { firewallLogText, managedLines } from "./firewall";
 import { showPoe } from "./poe";
 import { accessPointClientLines, formatTraffic } from "./wifi";
 import {
@@ -1207,7 +1207,14 @@ describe("Cloud Manager : textes", () => {
     }
     return { trace, snapshot: sim.snapshot() };
   }
-  const runs = [cloudRun({}, true), cloudRun({ claimed: false }, false)];
+  /** Mise à jour fictive d'AP1 : ordre, téléchargement, redémarrage, retour. */
+  function updateRun() {
+    const created = createSimulation(wifiScenario({ firmware: { "AP-1": "1.1.0" } }));
+    if (!created.ok) throw new Error("document refusé");
+    const trace = [...created.simulation.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace];
+    return { trace, snapshot: created.simulation.snapshot() };
+  }
+  const runs = [cloudRun({}, true), cloudRun({ claimed: false }, false), updateRun()];
 
   it("explique rendez-vous, adoption, non-revendication, perte et retour du contrôleur aux deux niveaux, sans paramètre manquant", () => {
     const seen = new Set<string>();
@@ -1406,5 +1413,24 @@ describe("Politiques de groupe : textes", () => {
     expect(formatTraffic([{ category: "news", bytes: 12_345 }, { category: "dns", bytes: 420 }])).toBe("Actualités 12,3 ko · DNS 420 o");
     const client = snapshot.devices.find((device) => device.deviceId === "ap1")?.accessPoint?.clients[0];
     expect(client && accessPointClientLines({ ssids: [], clients: [client] })[0]?.detail).toMatch(/ · politique Lycee \(10 Mb\/s\) · depuis .+ · trafic : .*Jeux/);
+  });
+});
+
+describe("Micrologiciels : textes", () => {
+  it("formule l'ordre, le redémarrage et le retour ; l'état de gestion montre la version installée", () => {
+    const created = createSimulation(wifiScenario({ firmware: { "AP-1": "1.1.0" } }));
+    if (!created.ok) throw new Error("document refusé");
+    const trace = created.simulation.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace;
+    const snapshot = created.simulation.snapshot();
+    const names = buildNameIndex(snapshot.devices);
+    const text = (code: string) => {
+      const entry = trace.find((item) => item.code === code);
+      return entry ? formatTrace(entry, names) : "";
+    };
+    expect(text("cloud.update-ordered")).toBe("CLOUD ordonne à NFS-0000-0002 de passer son micrologiciel de 1.0.0 à 1.1.0.");
+    expect(text("cloud.update-reboot")).toBe("AP1 redémarre pour installer le micrologiciel 1.1.0 : hors service pendant 45 s.");
+    expect(text("cloud.update-done")).toBe("AP1 a redémarré avec le micrologiciel 1.1.0.");
+    const managed = snapshot.devices.find((device) => device.deviceId === "ap1")?.managed;
+    expect(managed && managedLines(managed).detail).toMatch(/ · micrologiciel 1\.1\.0 · /);
   });
 });

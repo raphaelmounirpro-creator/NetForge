@@ -20,7 +20,7 @@ import {
   type FirewallConfig,
   type FirewallPolicy,
 } from "./firewall.js";
-import { CATALOG_VERSION, findPort, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
+import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
 import { CLOUD_LIMITS, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
@@ -547,7 +547,7 @@ function withCloud(doc: NfgDocument, cloud: CloudConfig | null): CommandResult {
 export function setCloudOrganization(doc: NfgDocument, params: { name: string }): CommandResult {
   const name = params.name.trim();
   if (name.length === 0 || name.length > CLOUD_LIMITS.organizationLength) return fail(error("cloud.invalid-organization", { max: CLOUD_LIMITS.organizationLength }));
-  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [], users: [], policies: [] });
+  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [], users: [], policies: [], firmware: {} });
 }
 
 /** Contrôleur : un équipement CLOUD-1 du projet, ou null. */
@@ -649,6 +649,22 @@ export function setCloudPolicy(doc: NfgDocument, params: { name: string; value: 
   // Catégories dans l'ordre de la table : même politique, même version de configuration.
   const policy = { name: params.name, blockedCategories: WEB_CATEGORIES.filter((item) => value.blockedCategories.includes(item)), rateLimitMbps: rate };
   return withCloud(doc, { ...cloud, policies: exists ? cloud.policies.map((item) => (item.name === params.name ? policy : item)) : [...cloud.policies, policy] });
+}
+
+/**
+ * Micrologiciel cible d'un modèle géré (v30) : version fictive du catalogue ;
+ * null revient au micrologiciel d'usine (aucune mise à jour ordonnée).
+ */
+export function setCloudFirmware(doc: NfgDocument, params: { model: string; version: string | null }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  const model = DEVICE_MODEL_IDS.find((id) => id === params.model);
+  const firmware = model ? firmwareOf(model) : null;
+  if (!model || !firmware || (params.version !== null && !firmware.available.includes(params.version))) {
+    return fail(error("firmware.invalid", { model: params.model, version: params.version ?? "", versions: firmware?.available.join(", ") ?? "" }));
+  }
+  const { [model]: _previous, ...others } = cloud.firmware;
+  return withCloud(doc, { ...cloud, firmware: params.version === null ? others : { ...others, [model]: params.version } });
 }
 
 /** Compte 802.1X pédagogique (v27) : identité et mot de passe, vérifiés par le contrôleur ; null le retire. */

@@ -187,7 +187,7 @@ export interface CloudMessage {
    * 802.1X pédagogique d'un client sans fil, demandée par le point d'accès
    * (le contrôleur y joue le rôle d'un serveur RADIUS).
    */
-  readonly type: "checkin" | "config" | "current" | "unclaimed" | "auth-request" | "auth-accept" | "auth-reject";
+  readonly type: "checkin" | "config" | "current" | "unclaimed" | "upgrade" | "auth-request" | "auth-accept" | "auth-reject";
   readonly serial: string;
   readonly model: string | null;
   /** Rendez-vous : version appliquée par l'équipement ; réponse : version du contrôleur. */
@@ -196,6 +196,8 @@ export interface CloudMessage {
   readonly site: string | null;
   /** Configuration de ports envoyée (type « config ») ; null sinon. */
   readonly ports: ReadonlyArray<{ readonly port: string; readonly switchport: Switchport }> | null;
+  /** Micrologiciel (v30) : version de l'équipement (rendez-vous), ou version à installer (type « upgrade »). */
+  readonly firmware?: string;
   /** État des ports envoyé (type « config », v28) : ports désactivés, ports au PoE coupé. */
   readonly disabledPorts?: readonly string[];
   readonly poeOff?: readonly string[];

@@ -31,6 +31,8 @@ import {
   CLOUD_LIMITS,
   credentialDigest,
   poeDemandW,
+  firmwareOf,
+  type DeviceModelId,
   type SsidSecurity,
   type WebCategory,
 } from "@netforge/project";
@@ -162,6 +164,8 @@ export interface RuntimeDevice {
   readonly poeBudgetW: number | null;
   /** Équipement alimenté par PoE (v28) : puissance réservée à sa source, en watts ; null ailleurs. */
   readonly poeDemandW: number | null;
+  /** Équipement géré (v30) : micrologiciel d'usine, au démarrage de chaque simulation ; null ailleurs. */
+  readonly firmware: string | null;
 }
 
 /** Politique compilée : ensembles d'adresses et de services résolus une fois pour toutes. */
@@ -255,6 +259,8 @@ export interface RuntimeNetwork {
     >;
     /** Comptes 802.1X : identité → empreinte de l'identité et du mot de passe. */
     readonly users: ReadonlyMap<string, string>;
+    /** Micrologiciel cible par modèle (v30). */
+    readonly firmware: ReadonlyMap<string, string>;
   } | null;
   /** Position sur le canevas au démarrage : un poste s'associe au point d'accès le plus proche (pas de modèle radio). */
   readonly positions: ReadonlyMap<string, { readonly x: number; readonly y: number }>;
@@ -414,6 +420,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       model: device.model,
       poeBudgetW: model.poeBudgetW ?? null,
       poeDemandW: poeDemandW(device.model),
+      firmware: firmwareOf(device.model)?.factory ?? null,
     });
   }
   // Modèle de chaque numéro de série : seul un point d'accès reçoit les SSID de son site.
@@ -456,6 +463,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
           }),
         ),
         users: new Map(doc.cloud.users.map((user) => [user.identity, credentialDigest(user.identity, user.password)] as const)),
+        firmware: new Map(Object.entries(doc.cloud.firmware).flatMap(([model, version]) => (firmwareOf(model as DeviceModelId) === null ? [] : [[model, version] as const]))),
       }
     : null;
   const positions = new Map(Object.entries(doc.layout.devices).map(([id, position]) => [id, { x: position.x, y: position.y }] as const));

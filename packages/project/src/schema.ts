@@ -29,7 +29,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 29;
+export const CURRENT_SCHEMA_VERSION = 30;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -488,6 +488,8 @@ export const nfgDocumentSchema = z.strictObject({
           }),
         )
         .max(CLOUD_LIMITS.policies),
+      /** Micrologiciel cible par modèle géré (v30) : le contrôleur fait mettre à jour les équipements qui en ont un autre. */
+      firmware: z.partialRecord(z.enum(DEVICE_MODEL_IDS), z.string().regex(/^\d{1,2}\.\d{1,2}\.\d{1,2}$/)),
       /** Comptes 802.1X pédagogiques (v27), vérifiés par le contrôleur. */
       users: z.array(z.strictObject({ identity: z.string().regex(IDENTITY_PATTERN), password: z.string().regex(USER_PASSWORD_PATTERN) })).max(CLOUD_LIMITS.users),
       inventory: z

@@ -150,6 +150,7 @@ import type {
   TrafficView,
   PoeReason,
   PoeView,
+  ControllerEventKind,
 } from "./views.js";
 
 // ---------------------------------------------------------------- Événements
@@ -192,6 +193,7 @@ type EventValue =
   | { readonly type: "mgmt-out"; readonly deviceId: string; readonly frame: EthernetFrame; readonly exchange: string | null }
   | { readonly type: "cloud-tick"; readonly deviceId: string }
   | { readonly type: "poe-start" }
+  | { readonly type: "cloud-update"; readonly deviceId: string; readonly generation: number }
   | {
       readonly type: "wifi-assoc";
       readonly deviceId: string;
@@ -493,7 +495,10 @@ interface PowerState {
 }
 
 interface ManagedState {
-  status: "off" | "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
+  status: "off" | "rebooting" | "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
+  /** Micrologiciel installé ; mise à jour en cours (génération : une extinction l'annule). */
+  firmware: string;
+  update: { version: string; phase: "download" | "reboot"; until: SimTime; generation: number } | null;
   site: string | null;
   appliedVersion: string | null;
   lastContact: SimTime | null;
@@ -511,7 +516,18 @@ interface ControllerEntry {
   reportedVersion: string | null;
   online: boolean;
   clients: readonly CloudClientReport[];
+  firmware: string | null;
+  /** Instant du passage hors ligne (alerte active). */
+  offlineSince: SimTime | null;
+  /** Version dont la mise à jour est déjà ordonnée (ordre répété sans être journalisé). */
+  upgradeOrdered: string | null;
 }
+
+/** Durées fictives d'une mise à jour de micrologiciel (choix NetForge). */
+const FIRMWARE_DOWNLOAD_SECONDS = 10;
+const FIRMWARE_REBOOT_SECONDS = 45;
+/** Taille du journal du contrôleur. */
+const CONTROLLER_LOG_LIMIT = 200;
 
 /** Délai de la vérification 802.1X par le contrôleur (choix NetForge). */
 const WIFI_AUTH_TIMEOUT_SECONDS = 5;
@@ -1039,6 +1055,11 @@ export class Simulation {
   private readonly portDisabled = new Map<string, ReadonlySet<string>>();
   private readonly poeOffPorts = new Map<string, ReadonlySet<string>>();
   private readonly power = new Map<string, PowerState>();
+  /** Équipements en redémarrage (mise à jour), hors service comme un équipement sans courant. */
+  private readonly rebooting = new Set<string>();
+  /** Journal des événements du contrôleur. */
+  private readonly controllerLog: Array<{ time: SimTime; serial: string; kind: ControllerEventKind; detail: string | null }> = [];
+  private nextUpdate = 1;
   /** Postes de l'accès distant, par pare-feu puis par adresse attribuée. */
   private readonly remoteClients = new Map<string, Map<string, RemoteClientState>>();
 
@@ -1191,7 +1212,17 @@ export class Simulation {
     // Cloud Manager : premier rendez-vous à 0 s (échange), puis toutes les 10 s ; le contrôleur vérifie les absences toutes les 10 s.
     for (const device of this.network.devices.values()) {
       if (device.serial === null) continue;
-      this.managed.set(device.id, { status: this.powered(device.id) ? "no-address" : "off", site: null, appliedVersion: null, lastContact: null, pending: false, missed: 0, sequence: 0 });
+      this.managed.set(device.id, {
+        status: this.powered(device.id) ? "no-address" : "off",
+        site: null,
+        appliedVersion: null,
+        lastContact: null,
+        pending: false,
+        missed: 0,
+        sequence: 0,
+        firmware: device.firmware ?? "",
+        update: null,
+      });
       this.schedule(0, { type: "cloud-tick", deviceId: device.id });
     }
     const controllerId = this.network.cloud?.controller ?? null;
@@ -1700,6 +1731,9 @@ export class Simulation {
       case "poe-start":
         this.onPoeStart();
         return;
+      case "cloud-update":
+        this.onCloudUpdate(value.deviceId, value.generation);
+        return;
       case "wifi-assoc":
         this.onWifiAssoc(value);
         return;
@@ -1825,7 +1859,7 @@ export class Simulation {
   };
 
   private powered(deviceId: string): boolean {
-    return this.power.get(deviceId)?.powered ?? true;
+    return !this.rebooting.has(deviceId) && (this.power.get(deviceId)?.powered ?? true);
   }
 
   /** Port désactivé à distance (Cloud Manager). */
@@ -2062,6 +2096,7 @@ export class Simulation {
       managementAddress: port.ipv4.address,
       site: null,
       ports: null,
+      firmware: state.firmware,
       ...(device.kind === "ap" ? { clients: this.clientReports(device.id) } : {}),
     };
     const exchange = `cloud-${device.id}#${String(state.sequence)}`;
@@ -2102,12 +2137,21 @@ export class Simulation {
       reportedVersion: message.version,
       online: true,
       clients: message.clients ?? [],
+      firmware: message.firmware ?? null,
+      offlineSince: null,
+      upgradeOrdered: message.firmware !== undefined && known?.upgradeOrdered === message.firmware ? null : (known?.upgradeOrdered ?? null),
     });
+    if (!known?.online) this.logController(message.serial, "online", packet.source);
+    if (!known && !entry) this.logController(message.serial, "unclaimed", null);
+    if (known?.firmware && message.firmware && known.firmware !== message.firmware) this.logController(message.serial, "updated", message.firmware);
+    const target = message.model === null ? undefined : this.network.cloud?.firmware.get(message.model);
     this.dirtyDevices.add(device.id);
     this.emit("cloud.checkin-received", { serial: message.serial, from: packet.source, managementAddress: message.managementAddress, claimed: entry !== undefined }, { device, port: port ?? undefined, exchange, pdu: message });
     if (!known?.online) this.emit("cloud.device-online", { serial: message.serial, from: packet.source, site: entry?.site ?? null }, { device, exchange });
     const reply: CloudMessage = !entry
       ? { kind: "cloud", type: "unclaimed", serial: message.serial, model: null, version: null, managementAddress: null, site: null, ports: null }
+      : target !== undefined && message.firmware !== undefined && message.firmware !== target
+        ? { kind: "cloud", type: "upgrade", serial: message.serial, model: null, version: entry.version, managementAddress: null, site: entry.site, ports: null, firmware: target }
       : message.version === entry.version
         ? { kind: "cloud", type: "current", serial: message.serial, model: null, version: entry.version, managementAddress: null, site: entry.site, ports: null }
         : {
@@ -2123,7 +2167,16 @@ export class Simulation {
             poeOff: entry.poeOff,
             ...(entry.ssids ? { ssids: entry.ssids } : {}),
           };
-    if (reply.type === "config") this.emit("cloud.config-sent", { serial: message.serial, version: entry?.version ?? null, site: entry?.site ?? null, ports: entry?.ports.length ?? 0, to: packet.source }, { device, exchange, pdu: reply });
+    if (reply.type === "config") {
+      this.emit("cloud.config-sent", { serial: message.serial, version: entry?.version ?? null, site: entry?.site ?? null, ports: entry?.ports.length ?? 0, to: packet.source }, { device, exchange, pdu: reply });
+      this.logController(message.serial, "config", entry?.version ?? null);
+    }
+    const seen = this.controllerDevices.get(message.serial);
+    if (reply.type === "upgrade" && target !== undefined && seen && seen.upgradeOrdered !== target) {
+      seen.upgradeOrdered = target;
+      this.emit("cloud.update-ordered", { serial: message.serial, from: message.firmware ?? null, to: target }, { device, exchange, pdu: reply });
+      this.logController(message.serial, "update-ordered", target);
+    }
     this.sendLocal(device, { source: packet.destination, destination: packet.source, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: CLOUD_PORT, destinationPort: datagram.sourcePort, payload: reply } }, { kind: "local" }, exchange);
   }
 
@@ -2141,6 +2194,10 @@ export class Simulation {
     }
     state.status = "adopted";
     state.site = message.site;
+    if (message.type === "upgrade" && message.firmware !== undefined) {
+      this.startUpdate(device, state, message.firmware, exchange);
+      return;
+    }
     if (message.type !== "config" || !message.ports) return;
     // Configuration reçue : remplace celle des ports (les ports absents reviennent au réglage d'usine).
     this.cloudPorts.set(device.id, new Map(message.ports.map((item) => [item.port, item.switchport])));
@@ -2158,6 +2215,8 @@ export class Simulation {
     for (const [serial, entry] of this.controllerDevices) {
       if (entry.online && this.clock - entry.lastSeen > limit) {
         entry.online = false;
+        entry.offlineSince = this.clock;
+        this.logController(serial, "offline", null);
         this.dirtyDevices.add(deviceId);
         this.emit("cloud.device-offline", { serial, lastSeen: entry.lastSeen }, { device });
       }
@@ -2197,7 +2256,9 @@ export class Simulation {
             ? "link-down"
             : !pse || budget === null
               ? "no-pse"
-              : this.portOff(pse.id, peer.portId)
+              : !this.powered(pse.id)
+                ? "pse-off"
+                : this.portOff(pse.id, peer.portId)
                 ? "port-disabled"
                 : this.poeOffPorts.get(pse.id)?.has(peer.portId) === true
                   ? "poe-off"
@@ -2260,6 +2321,15 @@ export class Simulation {
    */
   private powerDown(device: RuntimeDevice, state: PowerState, exchange: string | null): void {
     this.emit("poe.power-lost", this.poeParams(device, state), { device, exchange });
+    this.shutDown(device, exchange);
+  }
+
+  /**
+   * Équipement hors service (sans courant ou en redémarrage) : clients sans
+   * fil perdus, configuration reçue, bail et tables oubliés, liens tombés ;
+   * une source PoE qui s'arrête prive de courant les équipements qu'elle alimente.
+   */
+  private shutDown(device: RuntimeDevice, exchange: string | null): void {
     for (const entry of this.apClients.get(device.id)?.values() ?? []) {
       const laptop = this.network.devices.get(entry.deviceId);
       const port = laptop ? this.wirelessPort(laptop) : undefined;
@@ -2283,7 +2353,11 @@ export class Simulation {
     this.portDisabled.delete(device.id);
     this.poeOffPorts.delete(device.id);
     const managed = this.managed.get(device.id);
-    if (managed) Object.assign(managed, { status: "off", site: null, appliedVersion: null, lastContact: null, pending: false, missed: 0 });
+    if (managed) {
+      Object.assign(managed, { status: this.rebooting.has(device.id) ? "rebooting" : "off", site: null, appliedVersion: null, lastContact: null, pending: false, missed: 0 });
+      // Sans courant, une mise à jour en cours est abandonnée ; un redémarrage la poursuit.
+      if (!this.rebooting.has(device.id)) managed.update = null;
+    }
     for (const port of device.ports) {
       const client = this.dhcpClients.get(dhcpClientKey(device.id, port.portId));
       if (!client) continue;
@@ -2299,29 +2373,76 @@ export class Simulation {
     tables.pending.clear();
     tables.macTable.clear();
     this.dirtyDevices.add(device.id);
-    const link = this.poweredLink(device);
-    if (link?.up) this.linkStateChanged(link, false);
+    for (const link of this.linksOf(device)) if (link.up) this.linkStateChanged(link, false);
+    if (device.poeBudgetW !== null) this.updatePower(exchange);
   }
 
   private powerUp(device: RuntimeDevice, state: PowerState, exchange: string | null): void {
     this.emit("poe.powered", this.poeParams(device, state), { device, exchange });
+    this.startUp(device, exchange);
+  }
+
+  /** Démarrage : liens rétablis, client DHCP de l'interface de gestion, ou rendez-vous immédiat avec une adresse fixe. */
+  private startUp(device: RuntimeDevice, exchange: string | null): void {
     const managed = this.managed.get(device.id);
     if (managed) managed.status = "no-address";
     this.dirtyDevices.add(device.id);
-    const link = this.poweredLink(device);
-    if (link?.up) this.linkStateChanged(link, true);
-    // Démarrage : client DHCP de l'interface de gestion, ou rendez-vous immédiat avec une adresse fixe.
+    for (const link of this.linksOf(device)) if (link.up) this.linkStateChanged(link, true);
     for (const port of device.ports) {
       const client = this.dhcpClients.get(dhcpClientKey(device.id, port.portId));
       if (client) this.startDiscover(client);
     }
     if (managed) this.cloudCheckin(device, managed);
+    if (device.poeBudgetW !== null) this.updatePower(exchange);
   }
 
-  /** Câble par lequel un équipement alimenté reçoit son courant. */
-  private poweredLink(device: RuntimeDevice): RuntimeLink | undefined {
-    const port = device.ports.find((item) => item.role === "physical" && item.linkId !== null);
-    return port?.linkId ? this.network.links.get(port.linkId) : undefined;
+  /** Câbles d'un équipement. */
+  private linksOf(device: RuntimeDevice): RuntimeLink[] {
+    return device.ports.flatMap((port) => {
+      const link = port.role === "physical" && port.parent === null && port.linkId !== null ? this.network.links.get(port.linkId) : undefined;
+      return link ? [link] : [];
+    });
+  }
+
+  /** Mise à jour ordonnée : téléchargement (l'équipement reste en service), puis redémarrage hors service. */
+  private startUpdate(device: RuntimeDevice, state: ManagedState, version: string, exchange: string | null): void {
+    if (state.update !== null) return;
+    const generation = this.nextUpdate;
+    this.nextUpdate += 1;
+    state.update = { version, phase: "download", until: this.clock + fromSeconds(FIRMWARE_DOWNLOAD_SECONDS), generation };
+    this.emit("cloud.update-download", { serial: device.serial, from: state.firmware, to: version, seconds: FIRMWARE_DOWNLOAD_SECONDS }, { device, exchange });
+    this.schedule(state.update.until, { type: "cloud-update", deviceId: device.id, generation });
+  }
+
+  private onCloudUpdate(deviceId: string, generation: number): void {
+    const device = this.device(deviceId);
+    const state = this.managed.get(deviceId);
+    const update = state?.update;
+    if (!state || update?.generation !== generation) return;
+    if (update.phase === "download") {
+      update.phase = "reboot";
+      update.until = this.clock + fromSeconds(FIRMWARE_REBOOT_SECONDS);
+      this.emit("cloud.update-reboot", { serial: device.serial, to: update.version, seconds: FIRMWARE_REBOOT_SECONDS }, { device });
+      this.rebooting.add(deviceId);
+      this.shutDown(device, null);
+      this.schedule(update.until, { type: "cloud-update", deviceId, generation });
+      return;
+    }
+    state.firmware = update.version;
+    state.update = null;
+    this.rebooting.delete(deviceId);
+    this.emit("cloud.update-done", { serial: device.serial, version: state.firmware }, { device });
+    // Un point d'accès privé de courant entre-temps reste éteint.
+    if (this.powered(deviceId)) this.startUp(device, null);
+    else if (state.status === "rebooting") state.status = "off";
+    this.dirtyDevices.add(deviceId);
+  }
+
+  private logController(serial: string, kind: ControllerEventKind, detail: string | null): void {
+    this.controllerLog.push({ time: this.clock, serial, kind, detail });
+    if (this.controllerLog.length > CONTROLLER_LOG_LIMIT) this.controllerLog.shift();
+    const controller = this.network.cloud?.controller;
+    if (controller) this.dirtyDevices.add(controller);
   }
 
   /** État des ports reçu du contrôleur : ports désactivés (lien coupé aux deux bouts) et PoE ; puis nouvelle répartition du courant. */
@@ -8168,7 +8289,17 @@ export class Simulation {
       managed: (() => {
         const state = this.managed.get(device.id);
         return state && device.serial !== null
-          ? { serial: device.serial, status: state.status, controller: this.controllerAddress(), site: state.site, appliedVersion: state.appliedVersion, lastContact: state.lastContact, missed: state.missed }
+          ? {
+              serial: device.serial,
+              status: state.status,
+              controller: this.controllerAddress(),
+              site: state.site,
+              appliedVersion: state.appliedVersion,
+              lastContact: state.lastContact,
+              missed: state.missed,
+              firmware: state.firmware,
+              update: state.update ? { version: state.update.version, phase: state.update.phase, until: state.update.until } : null,
+            }
           : null;
       })(),
       controller:
@@ -8190,8 +8321,14 @@ export class Simulation {
                     managementAddress: entry.managementAddress,
                     reportedVersion: entry.reportedVersion,
                     expectedVersion: claim?.version ?? null,
+                    firmware: entry.firmware,
+                    targetFirmware: entry.model === null ? null : (this.network.cloud?.firmware.get(entry.model) ?? null),
                   };
                 }),
+              alerts: [...this.controllerDevices.entries()]
+                .flatMap(([serial, entry]) => (entry.online || entry.offlineSince === null ? [] : [{ serial, kind: "offline" as const, since: entry.offlineSince }]))
+                .sort((a, b) => a.since - b.since || (a.serial < b.serial ? -1 : 1)),
+              events: this.controllerLog.map((item) => ({ ...item })),
               clients: [...this.controllerDevices.entries()]
                 .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
                 .flatMap(([serial, entry]) => entry.clients.map((client) => ({ serial, ...client }))),

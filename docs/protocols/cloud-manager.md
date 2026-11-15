@@ -77,6 +77,27 @@ Références consultées le 2026-11-15 : article « Power over Ethernet » de Wi
 - **Causes affichées** : aucun câble, câble coupé, pas de PoE en face (switch non géré, routeur…), port désactivé, PoE coupé, budget insuffisant.
 - **Affichage** : vue Simulation (section « PoE » de la source et du point d'accès), `show poe`, formulaire « État des ports » du Cloud Manager.
 
+## Exploitation : micrologiciels, alertes, journal (tranche 4a)
+
+- **Micrologiciels fictifs** (aucun micrologiciel réel) :
+  - versions 1.0.0 (usine), 1.1.0 et 1.2.0 pour le SC-24P et l'AP-1 ;
+  - chaque simulation démarre avec le micrologiciel d'usine : comme toute configuration, la version installée n'est pas gardée d'une exécution à l'autre ;
+  - le Cloud Manager fixe une version cible par modèle (formulaire « Micrologiciels », console `firmware`).
+- **Mise à jour** :
+  - le rendez-vous annonce la version installée ;
+  - si elle diffère de la cible de son modèle, le contrôleur répond par un ordre de mise à jour, avant toute configuration ; il le répète à chaque rendez-vous, sans le journaliser de nouveau ;
+  - l'équipement télécharge pendant 10 s en restant en service, puis redémarre pendant 45 s (durées NetForge) ;
+  - pendant le redémarrage, il est hors service comme un équipement sans courant : ports et interface de gestion tombés, trames perdues, configuration oubliée, et les points d'accès qu'il alimente s'éteignent ;
+  - au démarrage, il annonce sa nouvelle version et redemande sa configuration.
+  - Une extinction (PoE) pendant le téléchargement annule la mise à jour, que le rendez-vous suivant réordonnera.
+- **Alertes** : un équipement que le contrôleur voit hors ligne (plus de 30 s sans rendez-vous) fait l'objet d'une alerte active, levée à son retour. Une mise à jour en déclenche donc une, puisque le redémarrage dure 45 s.
+- **Journal des événements** du contrôleur (200 au plus) :
+  - en ligne, hors ligne ;
+  - non revendiqué (premier rendez-vous) ;
+  - configuration envoyée ;
+  - mise à jour ordonnée ;
+  - micrologiciel installé (nouvelle version annoncée).
+
 ## Simplifications et limites
 
 - Protocole de gestion propre à NetForge, en clair, sans authentification de l'équipement ni du contrôleur.
@@ -104,6 +125,8 @@ Références consultées le 2026-11-15 : article « Power over Ethernet » de Wi
 - `packages/project/src/cloud.test.ts` : numéros de série, ports locaux refusés, version de configuration, organisation, sites, inventaire, refus, adressage de gestion pris en compte, console équivalente et rejouable, migration v25 → v26.
 - `apps/web/src/i18n/simulation.test.ts` : chaque code expliqué aux deux niveaux sur des traces réelles, message de gestion dans l'inspecteur.
 - `apps/web/e2e/cloud.spec.ts` : vue Cloud Manager, adoption pendant la simulation, effet sur le ping, `show cloud`, formulaires et console équivalents.
+- `packages/engine/src/cloud-operations.test.ts` : mise à jour d'AP1 (téléchargement en service, redémarrage hors service, retour en 1.1.0 avec sa configuration, journal du contrôleur) ; redémarrage de SW1 (réseau et PoE coupés, alertes des deux équipements, retour) ; alerte à la perte d'un équipement, levée à son retour.
+- `packages/project/src/firmware.test.ts` : versions du catalogue, version cible (refus), console équivalente et rejouable, migration v29 → v30.
 - `packages/engine/src/poe.test.ts` (scénario `wifiScenario`, options `thirdAp`, `poeOff`, `disabled`) :
   - budget épuisé (AP3 éteint, invisible du contrôleur) ;
   - câble coupé : client perdu, budget libéré pour AP3 ; câble rétabli sans reprise de puissance ;

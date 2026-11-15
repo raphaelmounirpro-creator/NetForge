@@ -36,6 +36,8 @@ describe("Cloud Manager : adoption par numéro de série", () => {
         managementAddress: "192.168.10.2",
         reportedVersion: null,
         expectedVersion,
+        firmware: "1.0.0",
+        targetFirmware: null,
       },
     ]);
   });

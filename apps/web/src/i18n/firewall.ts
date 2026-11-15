@@ -117,6 +117,8 @@ export function managedLines(view: NonNullable<DeviceView["managed"]>): { label:
     detail: fill(r.managedDetail, {
       controller: view.controller ?? r.none,
       version: view.appliedVersion ?? r.none,
+      firmware: view.firmware,
+      update: view.update === null ? "" : fill(r.managedUpdate, { version: view.update.version, phase: r.updatePhases[view.update.phase], until: formatSimTime(view.update.until) }),
       contact: view.lastContact === null ? r.none : formatSimTime(view.lastContact),
       missed: view.missed === 0 ? "" : fill(r.managedMissed, { missed: view.missed }),
     }),
@@ -133,6 +135,8 @@ export function controllerLines(view: NonNullable<DeviceView["controller"]>): Ar
       management: device.managementAddress ?? r.none,
       reported: device.reportedVersion ?? r.none,
       expected: device.expectedVersion ?? r.none,
+      firmware: device.firmware ?? r.none,
+      target: device.targetFirmware === null ? "" : fill(r.controllerTarget, { version: device.targetFirmware }),
       seen: formatSimTime(device.lastSeen),
     }),
     online: device.status === "online",

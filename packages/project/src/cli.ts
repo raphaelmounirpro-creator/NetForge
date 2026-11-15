@@ -42,6 +42,7 @@ import {
   setCloudPortState,
   setCloudSsid,
   setCloudPolicy,
+  setCloudFirmware,
   setCloudUser,
   setHaVirtualAddress,
   deleteFirewallPolicy,
@@ -1852,6 +1853,20 @@ const COMMANDS: readonly CommandSpec[] = [
     },
   },
   {
+    id: "firmware",
+    words: ["firmware"],
+    syntax: "<modèle> <version> | <modèle> default",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["modèle", "version"],
+    maxArgs: 2,
+    run: ({ mode, args }) => {
+      const [model = "", version = ""] = args;
+      const modelId = model.toUpperCase();
+      return ok(mode, { edit: (doc) => setCloudFirmware(doc, { model: modelId, version: version.toLowerCase() === "default" ? null : version }) });
+    },
+  },
+  {
     id: "group-policy",
     words: ["group-policy"],
     syntax: "<nom> [block <catégorie>,…] [limit <Mb/s>] | <nom> delete",
@@ -2333,6 +2348,7 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     if (cloud && (cloud.controller === device.id || (cloud.controller === null && firstCloud?.id === device.id))) {
       lines.push(`organization ${cloud.organization}`);
       if (cloud.controller === device.id) lines.push("cloud controller");
+      for (const [model, version] of Object.entries(cloud.firmware)) lines.push(`firmware ${model} ${version}`);
       // Politiques avant les SSID qui les utilisent : la configuration se rejoue dans l'ordre.
       for (const policy of cloud.policies) {
         const parts = [`group-policy ${policy.name}`];

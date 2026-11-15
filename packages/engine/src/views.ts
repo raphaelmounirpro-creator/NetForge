@@ -477,7 +477,10 @@ export type WifiPortalState = "none" | "pending" | "accepted";
 export type WifiReason = "not-found" | "passphrase" | "credentials" | "timeout" | "controller" | "client" | "ap-lost";
 
 /** Cause d'un équipement alimenté par PoE resté sans courant. */
-export type PoeReason = "no-link" | "link-down" | "no-pse" | "port-disabled" | "poe-off" | "budget";
+export type PoeReason = "no-link" | "link-down" | "no-pse" | "pse-off" | "port-disabled" | "poe-off" | "budget";
+
+/** Événement du journal du contrôleur. */
+export type ControllerEventKind = "online" | "offline" | "unclaimed" | "config" | "update-ordered" | "updated";
 
 export type PoeView =
   | {
@@ -582,7 +585,10 @@ export interface DeviceView {
   /** Équipement géré : état de sa gestion par le Cloud Manager (null ailleurs). */
   readonly managed: {
     readonly serial: string;
-    readonly status: "off" | "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
+    readonly status: "off" | "rebooting" | "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
+    /** Micrologiciel installé, et mise à jour en cours (téléchargement ou redémarrage, fin prévue). */
+    readonly firmware: string;
+    readonly update: { readonly version: string; readonly phase: "download" | "reboot"; readonly until: SimTime } | null;
     readonly controller: string | null;
     readonly site: string | null;
     readonly appliedVersion: string | null;
@@ -603,7 +609,14 @@ export interface DeviceView {
       readonly managementAddress: string | null;
       readonly reportedVersion: string | null;
       readonly expectedVersion: string | null;
+      /** Micrologiciel annoncé au dernier rendez-vous, et version cible de son modèle. */
+      readonly firmware: string | null;
+      readonly targetFirmware: string | null;
     }>;
+    /** Alertes actives : équipements hors ligne, depuis quand. */
+    readonly alerts: ReadonlyArray<{ readonly serial: string; readonly kind: "offline"; readonly since: SimTime }>;
+    /** Journal des événements du contrôleur, dans l'ordre chronologique (200 au plus). */
+    readonly events: ReadonlyArray<{ readonly time: SimTime; readonly serial: string; readonly kind: ControllerEventKind; readonly detail: string | null }>;
     /** Clients sans fil rapportés par les points d'accès à leur dernier rendez-vous, triés par point d'accès puis MAC. */
     readonly clients: ReadonlyArray<{
       readonly serial: string;

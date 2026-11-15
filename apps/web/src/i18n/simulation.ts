@@ -697,6 +697,7 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
             : [[f.cloudSsids, pdu.ssids.length === 0 ? v.ikeNone : pdu.ssids.map((ssid) => `${ssid.name} (${messages.wifi.securities[ssid.security]}, VLAN ${String(ssid.vlan)}${ssid.policy ? `, politique ${ssid.policy.name}` : ""})`).join(", ")] as const]),
           ...(pdu.clients === undefined ? [] : [[f.cloudClients, pdu.clients.length === 0 ? v.ikeNone : pdu.clients.map((client) => `${names.mac(client.mac)} · ${client.ssid}`).join(", ")] as const]),
           ...(pdu.auth === undefined ? [] : [[f.cloudAuth, `${pdu.auth.identity} · ${names.mac(pdu.auth.client)}`] as const]),
+          ...(pdu.firmware === undefined ? [] : [[f.cloudFirmware, pdu.firmware] as const]),
           ...(pdu.disabledPorts === undefined ? [] : [[f.cloudDisabled, pdu.disabledPorts.length === 0 ? v.ikeNone : pdu.disabledPorts.join(", ")] as const]),
           ...(pdu.poeOff === undefined ? [] : [[f.cloudPoeOff, pdu.poeOff.length === 0 ? v.ikeNone : pdu.poeOff.join(", ")] as const]),
         ]),

@@ -518,3 +518,12 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Rapport au rythme des rendez-vous** : le trafic change à chaque trame. Le rapporter aussitôt multiplierait les messages de gestion ; l'état en direct reste visible sur le point d'accès.
 - **Libellé de statut neutre** : une requête web bloquée s'affiche « bloquée (page de blocage) », puisqu'un point d'accès peut désormais bloquer, pas seulement un pare-feu.
 - **Versions** : format v29 (migration : aucune politique, aucun SSID sous politique), catalogue inchangé (7), moteur 0.27.0. Correcteur inchangé (v15), exercices inchangés (v5).
+
+## D-079 — Micrologiciels fictifs, redémarrage, alertes et journal du contrôleur, format v30 (phase 11)
+
+- **Tranche 4 découpée** : 4a (micrologiciels, alertes, journal), puis 4b (diagnostic, rôles).
+- **Version cible par modèle**, dans le Cloud Manager du projet ; les versions disponibles sont fictives et dans le catalogue (v8). La version installée n'est pas gardée d'une simulation à l'autre : le projet décrit l'intention, et rien de l'exécution n'y est écrit (D-022).
+- **Mise à jour = ordre au rendez-vous**, avant la configuration, puis téléchargement en service et redémarrage hors service. Durées NetForge de 10 s et 45 s : le redémarrage dépasse les 30 s du passage hors ligne, pour que l'élève voie l'alerte et la coupure du réseau (un switch entraîne ses points d'accès alimentés en PoE).
+- **Redémarrage = équipement hors service**, avec le même mécanisme que l'extinction PoE (`shutDown` et `startUp` communs) : une seule règle, déjà testée, et tout ce qui arrive à l'équipement est perdu.
+- **Alertes dérivées de l'état du contrôleur** (hors ligne) plutôt que configurées : ce qu'on observe ne dépend que du réseau simulé. Le journal est tenu par le contrôleur, borné à 200 entrées. Un ordre répété n'est journalisé qu'une fois, pour éviter un doublon trouvé en test.
+- **Versions** : format v30 (migration : aucune version cible), catalogue 8 (micrologiciels des modèles gérés), moteur 0.28.0. Correcteur inchangé (v15), exercices inchangés (v5).

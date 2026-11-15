@@ -154,6 +154,38 @@ test("Politique de groupe : jeux bloqués sur Eleves par AP1, trafic par catégo
   await page.screenshot({ path: "test-results/wifi-policies-1440.png" });
 });
 
+test("Exploitation : micrologiciel d'AP1 mis à jour (journal du contrôleur), alerte à la perte d'AP1", async ({ page }) => {
+  await load(page);
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  const firmware = page.getByRole("form", { name: "Micrologiciels", exact: true });
+  await firmware.getByLabel("Modèle", { exact: true }).selectOption("AP-1");
+  await firmware.getByLabel("Version cible", { exact: true }).selectOption("1.1.0");
+  await firmware.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Micrologiciels par modèle", exact: true })).toContainText("AP-1 · usine 1.0.0 · cible 1.1.0");
+
+  await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();
+  const reset = page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration" });
+  const pingButton = actions(page).getByRole("button", { name: "Lancer le ping" });
+  await expect(reset.or(pingButton)).toBeVisible();
+  if (await reset.isVisible()) await reset.click();
+  await expect(pingButton).toBeEnabled();
+  await finish(page);
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  const events = page.getByRole("list", { name: "Événements du contrôleur", exact: true });
+  await expect(events).toContainText("NFS-0000-0002 (AP1) · mise à jour ordonnée · 1.1.0");
+  await expect(events).toContainText("NFS-0000-0002 (AP1) · hors ligne");
+  await expect(events).toContainText("NFS-0000-0002 (AP1) · micrologiciel installé · 1.1.0");
+  await expect(page.getByRole("region", { name: "Alertes", exact: true })).toContainText("Aucune alerte.");
+
+  await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();
+  await actions(page).getByRole("button", { name: /^Couper le câble (SW1 ge2 ↔ AP1 eth0|AP1 eth0 ↔ SW1 ge2)$/ }).click();
+  await bar(page).getByLabel("Vitesse d'observation").selectOption({ label: "Rapide (×100)" });
+  await bar(page).getByRole("button", { name: "Lecture", exact: true }).click();
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Alertes actives", exact: true })).toContainText("NFS-0000-0002 (AP1) · hors ligne depuis", { timeout: 15_000 });
+  await page.screenshot({ path: "test-results/cloud-operations-1440.png" });
+});
+
 test("Wi-Fi : console du portable, 802.1X refusé, portail captif ; SSID ajouté par le formulaire et la console", async ({ page }) => {
   await load(page);
   await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();

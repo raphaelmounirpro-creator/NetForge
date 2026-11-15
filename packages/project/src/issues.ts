@@ -232,6 +232,7 @@ export const ISSUE_CODES = [
   "policy.invalid",
   "policy.unknown",
   "policy.in-use",
+  "firmware.invalid",
   "wifi.invalid-ssid",
   "wifi.duplicate-ssid",
   "wifi.unknown-ssid",

@@ -407,6 +407,17 @@ function migrateV28toV29(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v29 → v30 : aucune version cible de micrologiciel ; catalogue 8 (micrologiciels des modèles gérés). */
+function migrateV29toV30(doc: Record<string, unknown>): Record<string, unknown> {
+  const cloud = doc["cloud"];
+  return {
+    ...doc,
+    schemaVersion: 30,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 7 ? { ...doc["models"], catalog: 8 } : doc["models"],
+    cloud: isRecord(cloud) ? { ...cloud, firmware: {} } : cloud,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -440,6 +451,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   26: migrateV26toV27,
   27: migrateV27toV28,
   28: migrateV28toV29,
+  29: migrateV29toV30,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

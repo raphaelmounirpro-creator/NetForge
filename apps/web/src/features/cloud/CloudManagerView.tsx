@@ -13,6 +13,9 @@ import {
   setCloudSsid,
   setCloudUser,
   setCloudPolicy,
+  setCloudFirmware,
+  firmwareOf,
+  DEVICE_MODEL_IDS,
   WEB_CATEGORIES,
   type WebCategory,
   SSID_SECURITIES,
@@ -99,6 +102,7 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
         <OrganizationSection doc={doc} apply={apply} />
         {cloud && (
           <>
+            <AlertsSection doc={doc} controllerView={controllerView} running={session !== null} />
             <SitesSection doc={doc} apply={apply} />
             <InventorySection doc={doc} apply={apply} controllerView={controllerView} devices={session?.devices ?? null} />
             <PortsSection doc={doc} apply={apply} />
@@ -107,6 +111,8 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
             <SsidsSection doc={doc} apply={apply} />
             <UsersSection doc={doc} apply={apply} />
             <ClientsSection doc={doc} controllerView={controllerView} running={session !== null} />
+            <FirmwareSection doc={doc} apply={apply} />
+            <EventsSection doc={doc} controllerView={controllerView} running={session !== null} />
           </>
         )}
       </div>
@@ -778,6 +784,123 @@ function PoliciesSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
         </fieldset>
         <Button type="submit" size="sm" variant="secondary" className="self-start">
           {t.policyApply}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Nom de l'équipement du projet qui porte un numéro de série (sinon le numéro lui-même). */
+function deviceNameOf(doc: NfgDocument, serial: string): string {
+  return managedDevices(doc).find((device) => device.serial === serial)?.name ?? serial;
+}
+
+/** Alertes actives du contrôleur : équipements hors ligne. */
+function AlertsSection({ doc, controllerView, running }: { doc: NfgDocument; controllerView: DeviceView["controller"]; running: boolean }) {
+  const titleId = useId();
+  const alerts = controllerView?.alerts ?? [];
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.alertsTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.alertsHint}</p>
+      {!running ? (
+        <p className="text-sm text-text-muted">{t.statusUnknown}</p>
+      ) : alerts.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.alertsNone}</p>
+      ) : (
+        <ul aria-label={t.alertsList} aria-live="polite" className="flex flex-col gap-1">
+          {alerts.map((alert) => (
+            <li key={alert.serial} className="rounded-sm border border-danger px-2 py-1 text-sm font-semibold text-danger">
+              {`⚠ ${fill(t.alertLine, { serial: alert.serial, name: deviceNameOf(doc, alert.serial), since: formatSimTime(alert.since) })}`}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Journal des événements du contrôleur, du plus récent au plus ancien. */
+function EventsSection({ doc, controllerView, running }: { doc: NfgDocument; controllerView: DeviceView["controller"]; running: boolean }) {
+  const titleId = useId();
+  const events = [...(controllerView?.events ?? [])].reverse();
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.eventsTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.eventsHint}</p>
+      {!running ? (
+        <p className="text-sm text-text-muted">{t.statusUnknown}</p>
+      ) : events.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.eventsNone}</p>
+      ) : (
+        <ol aria-label={t.eventsList} className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+          {events.map((event, index) => (
+            <li key={String(events.length - index)} className="rounded-sm border border-border px-2 py-1 font-mono text-xs text-text">
+              {fill(t.eventLine, {
+                time: formatSimTime(event.time),
+                serial: event.serial,
+                name: deviceNameOf(doc, event.serial),
+                kind: t.eventKinds[event.kind],
+                detail: event.detail === null ? "" : fill(t.eventDetail, { detail: event.detail }),
+              })}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/** Version cible des micrologiciels, par modèle géré. */
+function FirmwareSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const models = DEVICE_MODEL_IDS.filter((id) => firmwareOf(id) !== null);
+  const [model, setModel] = useState<string>(models[0] ?? "");
+  const [version, setVersion] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud) return null;
+  const selected = models.find((id) => id === model) ?? models[0];
+  const firmware = selected ? firmwareOf(selected) : null;
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    if (!selected) return;
+    setError(apply((doc) => setCloudFirmware(doc, { model: selected, version: version === "" ? null : version })));
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.firmwareTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.firmwareHint}</p>
+      <ul aria-label={t.firmwareList} className="flex flex-col gap-1">
+        {models.map((id) => {
+          const target = cloud.firmware[id];
+          return (
+            <li key={id} className="rounded-sm border border-border px-2 py-1 font-mono text-xs text-text">
+              {fill(t.firmwareLine, { model: id, factory: firmwareOf(id)?.factory ?? "", target: target === undefined ? t.firmwareNoTarget : fill(t.firmwareTarget, { version: target }) })}
+            </li>
+          );
+        })}
+      </ul>
+      <form onSubmit={submit} noValidate aria-label={t.firmwareTitle} className="flex flex-wrap items-end gap-2">
+        <SelectField label={t.firmwareModel} value={selected ?? ""} className="w-36" options={models.map((id) => ({ value: id, label: id }))} onChange={(event) => { setModel(event.target.value); }} />
+        <SelectField
+          label={t.firmwareVersion}
+          value={version}
+          className="w-52"
+          options={[{ value: "", label: t.firmwareFactory }, ...(firmware?.available ?? []).map((item) => ({ value: item, label: item }))]}
+          onChange={(event) => {
+            setVersion(event.target.value);
+          }}
+        />
+        <Button type="submit" size="sm" variant="secondary">
+          {t.firmwareApply}
         </Button>
       </form>
       <ErrorLine error={error} />

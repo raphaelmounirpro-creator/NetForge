@@ -40,6 +40,7 @@ import {
   setCloudUser,
   setCloudPortState,
   setCloudPolicy,
+  setCloudFirmware,
   MANAGEMENT_INTERFACE,
   type SsidSecurity,
   type Switchport,
@@ -330,9 +331,12 @@ export function cloudScenario(options: { claimed?: boolean; dhcp?: boolean; http
  * 192.168.10.4, sur SW1 ge4 en trunk), plus proche de LAP2 ; troisième AP3
  * (gestion 192.168.10.5, sur SW1 ge5 en trunk). SW1 alimente ses points
  * d'accès en PoE (60 W, 30 W chacun) : AP3 n'a plus de budget avec AP1 et
- * AP2. Ports de SW1 au PoE coupé ou désactivés par le Cloud Manager.
+ * AP2. Ports de SW1 au PoE coupé ou désactivés par le Cloud Manager ;
+ * micrologiciel cible par modèle (mise à jour fictive au premier rendez-vous).
  */
-export function wifiScenario(options: { claimed?: boolean; secondAp?: boolean; thirdAp?: boolean; poeOff?: readonly string[]; disabled?: readonly string[] } = {}): NfgDocument {
+export function wifiScenario(
+  options: { claimed?: boolean; secondAp?: boolean; thirdAp?: boolean; poeOff?: readonly string[]; disabled?: readonly string[]; firmware?: Readonly<Record<string, string>> } = {},
+): NfgDocument {
   const trunk: Switchport = { mode: "trunk", nativeVlan: 1, allowedVlans: "all" };
   const builder = new ScenarioBuilder("wifi", "Wi-Fi : SSID, 802.1X et portail captif")
     .device("cloud", "CLOUD-1", 900, 220).device("r2", "R-200", 700, 220).device("r1", "R-200", 500, 220)
@@ -365,6 +369,7 @@ export function wifiScenario(options: { claimed?: boolean; secondAp?: boolean; t
     .claim("sw1", "Lyon", { ge1: trunk, ge2: trunk, ge3: { mode: "access", vlan: 20 }, ...(options.secondAp === true ? { ge4: trunk } : {}), ...(options.thirdAp === true ? { ge5: trunk } : {}) });
   for (const port of options.poeOff ?? []) builder.portState("sw1", port, { poe: false });
   for (const port of options.disabled ?? []) builder.portState("sw1", port, { enabled: false });
+  for (const [model, version] of Object.entries(options.firmware ?? {})) builder.firmware(model, version);
   if (options.claimed !== false) builder.claim("ap1", "Lyon");
   if (options.secondAp === true) builder.claim("ap2", "Lyon");
   if (options.thirdAp === true) builder.claim("ap3", "Lyon");
@@ -938,6 +943,12 @@ export class ScenarioBuilder {
   /** SSID d'un site (phrase pour un SSID personnel), avec sa politique de groupe éventuelle. */
   ssid(site: string, name: string, security: SsidSecurity, passphrase: string | null, vlan: number, captivePortal = false, policy: string | null = null): this {
     this.doc = ok(setCloudSsid(this.doc, { site, name, value: { security, passphrase, vlan, captivePortal, policy } }));
+    return this;
+  }
+
+  /** Micrologiciel cible d'un modèle géré. */
+  firmware(model: string, version: string): this {
+    this.doc = ok(setCloudFirmware(this.doc, { model, version }));
     return this;
   }
 

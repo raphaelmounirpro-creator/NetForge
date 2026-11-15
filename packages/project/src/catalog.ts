@@ -10,7 +10,7 @@
  * Version 5 : ajout du contrôleur CLOUD-1 et du switch géré SC-24P (aucun modèle existant modifié).
  * Version 6 : ajout du point d'accès AP-1 et du portable LAPTOP-1 (aucun modèle existant modifié).
  */
-export const CATALOG_VERSION = 7;
+export const CATALOG_VERSION = 8;
 
 export type DeviceKind = "pc" | "cloud" | "switch" | "ap" | "router" | "firewall" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
 
@@ -62,6 +62,16 @@ export interface DeviceModelSpec {
   poeBudgetW?: number;
   /** Équipement alimenté par PoE (v28) : classe IEEE 802.3 annoncée. */
   poeClass?: PoeClass;
+  /** Équipement géré (v30) : micrologiciel d'usine et versions fictives disponibles. */
+  firmware?: { readonly factory: string; readonly available: readonly string[] };
+}
+
+/** Versions fictives des micrologiciels NetForge (aucun micrologiciel réel). */
+const NETFORGE_FIRMWARE = { factory: "1.0.0", available: ["1.0.0", "1.1.0", "1.2.0"] } as const;
+
+/** Micrologiciel d'un modèle géré (null pour un modèle non géré). */
+export function firmwareOf(modelId: DeviceModelId): { readonly factory: string; readonly available: readonly string[] } | null {
+  return getModel(modelId).firmware ?? null;
 }
 
 export type PoeClass = 0 | 1 | 2 | 3 | 4;
@@ -124,8 +134,8 @@ export const DEVICE_MODELS = {
   PC: { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0) },
   "CLOUD-1": { kind: "cloud", namePrefix: "CLOUD", ipCapable: true, ports: rj45Ports("eth", 0, 0) },
   "S-24": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24) },
-  "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24), managed: true, poeBudgetW: 60 },
-  "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0), managed: true, poeClass: 4 },
+  "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE },
+  "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
   "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
   "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3) },
   "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5) },

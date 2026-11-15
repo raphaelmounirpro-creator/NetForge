@@ -1,4 +1,4 @@
-import { findPort, getModel, hasHostStack, isForwarding, isManagedModel } from "./catalog.js";
+import { findPort, firmwareOf, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
@@ -69,6 +69,10 @@ function checkCloud(doc: NfgDocument): Issue[] {
       const personal = ssid.security === "wpa2-psk" || ssid.security === "wpa3-sae";
       if (personal !== (ssid.passphrase !== null)) issues.push(error("wifi.invalid-passphrase", { name: ssid.name }));
     }
+  }
+  for (const [model, version] of Object.entries(cloud.firmware)) {
+    const firmware = firmwareOf(model as DeviceModelId);
+    if (!firmware?.available.includes(version)) issues.push(error("firmware.invalid", { model, version, versions: firmware?.available.join(", ") ?? "" }));
   }
   const policyNames = cloud.policies.map((policy) => policy.name);
   for (const name of policyNames.filter((item, index) => policyNames.indexOf(item) !== index)) issues.push(error("policy.invalid", { name, min: 1, max: 1000 }));
