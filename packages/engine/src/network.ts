@@ -32,6 +32,7 @@ import {
   credentialDigest,
   poeDemandW,
   type SsidSecurity,
+  type WebCategory,
 } from "@netforge/project";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
 import type { SimTime } from "./time.js";
@@ -88,6 +89,13 @@ export function ssidPortId(index: number): string {
 /** Uplink d'un point d'accès en réglage d'usine : trunk, VLAN natif 1, tous les VLAN (les SSID y sont étiquetés). */
 export const AP_UPLINK: Switchport = { mode: "trunk", nativeVlan: 1, allowedVlans: "all" };
 
+/** Politique de groupe appliquée par un point d'accès aux clients d'un SSID (v29). */
+export interface RuntimePolicy {
+  readonly name: string;
+  readonly blockedCategories: readonly WebCategory[];
+  readonly rateLimitMbps: number | null;
+}
+
 /** SSID diffusé : la phrase n'est jamais transmise, seule son empreinte l'est (comparée par le point d'accès). */
 export interface RuntimeSsid {
   readonly name: string;
@@ -95,6 +103,7 @@ export interface RuntimeSsid {
   readonly keyDigest: string | null;
   readonly vlan: number;
   readonly captivePortal: boolean;
+  readonly policy: RuntimePolicy | null;
 }
 
 export interface PortRef {
@@ -420,7 +429,11 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
         controller: doc.cloud.controller,
         inventory: new Map(
           doc.cloud.inventory.map((entry) => {
-            const ssids = kindOfSerial.get(entry.serial) === "ap" ? (doc.cloud?.sites.find((site) => site.name === entry.site)?.ssids ?? []) : null;
+            // Politique résolue dans les SSID : modifier une politique change la version de configuration du point d'accès.
+            const ssids =
+              kindOfSerial.get(entry.serial) === "ap"
+                ? (doc.cloud?.sites.find((site) => site.name === entry.site)?.ssids ?? []).map((ssid) => ({ ...ssid, policy: doc.cloud?.policies.find((policy) => policy.name === ssid.policy) ?? null }))
+                : null;
             return [
               entry.serial,
               {
@@ -436,6 +449,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
                     keyDigest: ssid.passphrase === null ? null : credentialDigest(ssid.name, ssid.passphrase),
                     vlan: ssid.vlan,
                     captivePortal: ssid.captivePortal,
+                    policy: ssid.policy,
                   })) ?? null,
               },
             ] as const;

@@ -1,4 +1,4 @@
-import type { DeviceKind, FirewallAction, FirewallZone, SsidSecurity, WeekDay } from "@netforge/project";
+import type { DeviceKind, FirewallAction, FirewallZone, SsidSecurity, WebCategory, WeekDay } from "@netforge/project";
 import type { MacAddress } from "./mac.js";
 import type { BlockReason, HttpResponse, IcmpError } from "./pdu.js";
 import type { InactiveReason, RouteKind } from "./routing.js";
@@ -462,6 +462,14 @@ export interface BgpView {
   readonly table: readonly BgpRouteView[];
 }
 
+/** Catégorie de trafic d'un client sans fil : catégorie web du site, ou service (v29). */
+export type TrafficClass = WebCategory | "dns" | "dhcp" | "icmp" | "other";
+
+export interface TrafficView {
+  readonly category: TrafficClass;
+  readonly bytes: number;
+}
+
 /** Portail captif : sans portail, conditions à accepter, conditions acceptées. */
 export type WifiPortalState = "none" | "pending" | "accepted";
 
@@ -506,6 +514,9 @@ export interface WifiClientView {
   readonly identity: string | null;
   readonly portal: WifiPortalState;
   readonly reason: WifiReason | null;
+  /** Politique de groupe du SSID (associé uniquement) et sa limite de débit. */
+  readonly policy: string | null;
+  readonly rateLimitMbps: number | null;
 }
 
 export interface AccessPointView {
@@ -529,6 +540,10 @@ export interface AccessPointView {
     readonly identity: string | null;
     readonly portal: WifiPortalState;
     readonly since: SimTime;
+    readonly policy: string | null;
+    readonly rateLimitMbps: number | null;
+    /** Octets échangés par catégorie, du plus gros volume au plus petit. */
+    readonly traffic: readonly TrafficView[];
   }>;
 }
 
@@ -597,6 +612,7 @@ export interface DeviceView {
       readonly ssid: string;
       readonly identity: string | null;
       readonly portal: WifiPortalState;
+      readonly traffic: readonly TrafficView[];
     }>;
   } | null;
   /** PoE (v28) : source (switch géré) ou équipement alimenté (point d'accès) ; null ailleurs. */

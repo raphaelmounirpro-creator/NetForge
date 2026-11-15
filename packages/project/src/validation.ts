@@ -70,6 +70,11 @@ function checkCloud(doc: NfgDocument): Issue[] {
       if (personal !== (ssid.passphrase !== null)) issues.push(error("wifi.invalid-passphrase", { name: ssid.name }));
     }
   }
+  const policyNames = cloud.policies.map((policy) => policy.name);
+  for (const name of policyNames.filter((item, index) => policyNames.indexOf(item) !== index)) issues.push(error("policy.invalid", { name, min: 1, max: 1000 }));
+  for (const site of cloud.sites) {
+    for (const ssid of site.ssids) if (ssid.policy !== null && !policyNames.includes(ssid.policy)) issues.push(error("policy.unknown", { name: ssid.policy }));
+  }
   const identities = cloud.users.map((user) => user.identity);
   for (const identity of identities.filter((item, index) => identities.indexOf(item) !== index)) issues.push(error("wifi.invalid-user", { identity }));
   for (const name of siteNames.filter((item, index) => siteNames.indexOf(item) !== index)) issues.push(error("cloud.duplicate-site", { name }));

@@ -1,9 +1,29 @@
-import type { DeviceView } from "@netforge/engine";
+import type { DeviceView, TrafficView } from "@netforge/engine";
 import { fill, messages } from "./index";
 import { formatSimTime } from "./simulation";
 
 /** Textes de l'état Wi-Fi (portable et point d'accès), partagés par le panneau, la console et le formulaire. */
 const w = messages.wifi;
+
+/** Volume en octets, au format français (ko au-delà de 1 000 octets). */
+export function formatBytes(bytes: number): string {
+  return bytes < 1000 ? fill(w.bytes, { value: bytes }) : fill(w.kilobytes, { value: (Math.round(bytes / 100) / 10).toFixed(1).replace(".", ",") });
+}
+
+/** Trafic d'un client par catégorie (du plus gros volume au plus petit). */
+export function formatTraffic(traffic: readonly TrafficView[]): string {
+  if (traffic.length === 0) return w.trafficNone;
+  return traffic
+    .map((item) => {
+      const label = item.category in w.trafficClasses ? w.trafficClasses[item.category as keyof typeof w.trafficClasses] : messages.firewall.categories[item.category as keyof typeof messages.firewall.categories];
+      return fill(w.trafficItem, { category: label, bytes: formatBytes(item.bytes) });
+    })
+    .join(" · ");
+}
+
+function policyText(policy: string | null, limit: number | null): string {
+  return policy === null ? "" : fill(w.policyText, { policy, limit: limit === null ? "" : fill(w.policyLimitText, { limit }) });
+}
 
 export function wifiClientLine(view: NonNullable<DeviceView["wifi"]>): { label: string; detail: string; ok: boolean } {
   const associated = view.status === "associated";
@@ -20,6 +40,7 @@ export function wifiClientLine(view: NonNullable<DeviceView["wifi"]>): { label: 
       vlan: view.vlan ?? w.none,
       identity: view.identity === null ? "" : fill(w.clientIdentity, { identity: view.identity }),
       portal: w.portals[view.portal],
+      policy: policyText(view.policy, view.rateLimitMbps),
     }),
     ok: associated,
   };
@@ -41,7 +62,9 @@ export function accessPointClientLines(view: NonNullable<DeviceView["accessPoint
       address: client.address ?? w.none,
       identity: client.identity === null ? "" : fill(w.clientIdentity, { identity: client.identity }),
       portal: w.portals[client.portal],
+      policy: policyText(client.policy, client.rateLimitMbps),
       since: formatSimTime(client.since),
+      traffic: formatTraffic(client.traffic),
     }),
   }));
 }

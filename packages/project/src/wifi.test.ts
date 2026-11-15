@@ -46,9 +46,9 @@ describe("Wi-Fi : SSID et comptes 802.1X", () => {
     doc = expectOk(setCloudSsid(doc, { site: "Lyon", name: "Invites", value: { security: "open", passphrase: "ignorée", vlan: 30, captivePortal: true } }));
     doc = expectOk(setCloudSsid(doc, { site: "Lyon", name: "Profs", value: { security: "wpa2-enterprise", passphrase: null, vlan: 10, captivePortal: false } }));
     expect(doc.cloud?.sites[0]?.ssids).toEqual([
-      { name: "Eleves", security: "wpa2-psk", passphrase: "phrase-de-test", vlan: 20, captivePortal: false },
-      { name: "Invites", security: "open", passphrase: null, vlan: 30, captivePortal: true },
-      { name: "Profs", security: "wpa2-enterprise", passphrase: null, vlan: 10, captivePortal: false },
+      { name: "Eleves", security: "wpa2-psk", passphrase: "phrase-de-test", vlan: 20, captivePortal: false, policy: null },
+      { name: "Invites", security: "open", passphrase: null, vlan: 30, captivePortal: true, policy: null },
+      { name: "Profs", security: "wpa2-enterprise", passphrase: null, vlan: 10, captivePortal: false, policy: null },
     ]);
     doc = expectOk(setCloudSsid(doc, { site: "Lyon", name: "Eleves", value: { security: "wpa3-sae", passphrase: "autre-phrase", vlan: 20, captivePortal: false } }));
     expect(doc.cloud?.sites[0]?.ssids[0]?.security).toBe("wpa3-sae");
@@ -101,6 +101,6 @@ describe("Wi-Fi : SSID et comptes 802.1X", () => {
     const legacy = projectWith(["pc1", "PC"]);
     const old = { ...legacy, schemaVersion: 26, models: { catalog: 5 }, cloud: { organization: "Lycée", controller: null, sites: [{ name: "Lyon" }], inventory: [] } };
     const migrated = parseNfgValue(old);
-    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([{ organization: "Lycée", controller: null, sites: [{ name: "Lyon", ssids: [] }], inventory: [], users: [] }, 7]);
+    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([{ organization: "Lycée", controller: null, sites: [{ name: "Lyon", ssids: [] }], inventory: [], users: [], policies: [] }, 7]);
   });
 });

@@ -21,7 +21,7 @@ import {
   type FirewallPolicy,
 } from "./firewall.js";
 import { CATALOG_VERSION, findPort, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
-import { CLOUD_LIMITS, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
+import { CLOUD_LIMITS, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_PRIORITY_MAX, isOspfCost, isOspfPriority, parseOspfArea, type OspfInterface } from "./ospf.js";
@@ -547,7 +547,7 @@ function withCloud(doc: NfgDocument, cloud: CloudConfig | null): CommandResult {
 export function setCloudOrganization(doc: NfgDocument, params: { name: string }): CommandResult {
   const name = params.name.trim();
   if (name.length === 0 || name.length > CLOUD_LIMITS.organizationLength) return fail(error("cloud.invalid-organization", { max: CLOUD_LIMITS.organizationLength }));
-  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [], users: [] });
+  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [], users: [], policies: [] });
 }
 
 /** Contrôleur : un équipement CLOUD-1 du projet, ou null. */
@@ -599,7 +599,7 @@ export function claimCloudDevice(doc: NfgDocument, params: { serial: string; sit
  */
 export function setCloudSsid(
   doc: NfgDocument,
-  params: { site: string; name: string; value: { security: string; passphrase: string | null; vlan: number; captivePortal: boolean } | null },
+  params: { site: string; name: string; value: { security: string; passphrase: string | null; vlan: number; captivePortal: boolean; policy?: string | null } | null },
 ): CommandResult {
   if (!doc.cloud) return fail(error("cloud.not-configured", {}));
   const cloud = doc.cloud;
@@ -615,10 +615,40 @@ export function setCloudSsid(
   if (!SSID_PATTERN.test(params.name) || !isSsidSecurity(value.security) || !isVlanId(value.vlan)) return fail(error("wifi.invalid-ssid", { name: params.name }));
   const personal = value.security === "wpa2-psk" || value.security === "wpa3-sae";
   if (personal && (value.passphrase === null || !PASSPHRASE_PATTERN.test(value.passphrase))) return fail(error("wifi.invalid-passphrase", { name: params.name }));
+  const policy = value.policy ?? null;
+  if (policy !== null && !cloud.policies.some((item) => item.name === policy)) return fail(error("policy.unknown", { name: policy }));
   const exists = others.length !== site.ssids.length;
   if (!exists && site.ssids.length >= CLOUD_LIMITS.ssidsPerSite) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.ssidsPerSite }));
-  const ssid = { name: params.name, security: value.security, passphrase: personal ? value.passphrase : null, vlan: value.vlan, captivePortal: value.captivePortal };
+  const ssid = { name: params.name, security: value.security, passphrase: personal ? value.passphrase : null, vlan: value.vlan, captivePortal: value.captivePortal, policy };
   return update(exists ? site.ssids.map((item) => (item.name === params.name ? ssid : item)) : [...site.ssids, ssid]);
+}
+
+/**
+ * Politique de groupe (v29) : catégories web bloquées et limite de débit par
+ * client (Mb/s, ou null) ; null la retire, refusé tant qu'un SSID l'utilise.
+ */
+export function setCloudPolicy(doc: NfgDocument, params: { name: string; value: { blockedCategories: readonly string[]; rateLimitMbps: number | null } | null }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  const others = cloud.policies.filter((item) => item.name !== params.name);
+  if (params.value === null) {
+    if (others.length === cloud.policies.length) return fail(error("policy.unknown", { name: params.name }));
+    const user = cloud.sites.flatMap((site) => site.ssids.filter((ssid) => ssid.policy === params.name).map((ssid) => ssid.name))[0];
+    if (user !== undefined) return fail(error("policy.in-use", { name: params.name, ssid: user }));
+    return withCloud(doc, { ...cloud, policies: others });
+  }
+  const value = params.value;
+  const rate = value.rateLimitMbps;
+  const valid =
+    CLOUD_POLICY_PATTERN.test(params.name) &&
+    value.blockedCategories.every((item) => (WEB_CATEGORIES as readonly string[]).includes(item)) &&
+    (rate === null || (Number.isInteger(rate) && rate >= POLICY_RATE_MIN && rate <= POLICY_RATE_MAX));
+  if (!valid) return fail(error("policy.invalid", { name: params.name, min: POLICY_RATE_MIN, max: POLICY_RATE_MAX }));
+  const exists = others.length !== cloud.policies.length;
+  if (!exists && cloud.policies.length >= CLOUD_LIMITS.policies) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.policies }));
+  // Catégories dans l'ordre de la table : même politique, même version de configuration.
+  const policy = { name: params.name, blockedCategories: WEB_CATEGORIES.filter((item) => value.blockedCategories.includes(item)), rateLimitMbps: rate };
+  return withCloud(doc, { ...cloud, policies: exists ? cloud.policies.map((item) => (item.name === params.name ? policy : item)) : [...cloud.policies, policy] });
 }
 
 /** Compte 802.1X pédagogique (v27) : identité et mot de passe, vérifiés par le contrôleur ; null le retire. */

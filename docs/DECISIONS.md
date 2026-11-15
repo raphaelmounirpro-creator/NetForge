@@ -508,3 +508,13 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Pas de réactivation en cours d'exécution** : la configuration n'arrive qu'une fois par démarrage (D-022), le chemin « port réactivé » n'a pas été écrit.
 - **Validation** : un switch géré revendiqué est désormais jugé sur la configuration de ports du Cloud Manager (avertissements VLAN). Avant, un faux « port d'accès » était signalé face aux sous-interfaces d'un routeur, défaut de la tranche 1.
 - **Versions** : format v28 (migration : aucun port désactivé, PoE partout activé), catalogue 7 (PoE du SC-24P et de l'AP-1), moteur 0.26.0. Correcteur inchangé (v15), exercices inchangés (v5).
+
+## D-078 — Politiques de groupe au point d'accès et trafic par client, format v29 (phase 11)
+
+- **Politique au niveau de l'organisation, référencée par les SSID** : une même politique sert plusieurs SSID et sites (préparation des modèles multi-sites, tranche 5) ; son retrait est refusé tant qu'un SSID l'utilise.
+- **Blocage au point d'accès, comme le pare-feu** : même table de sites fictifs, même page 403 ou réinitialisation en HTTPS. L'élève retrouve le comportement de la phase 10, appliqué au bord du réseau sans fil, sans nouveau mécanisme à apprendre.
+- **Limite de débit = sérialisation plus lente dans l'air**, mesurable sur les traces (départ et arrivée). Pas de file d'attente ni de seau à jetons : le moteur ne modélise pas les débits soutenus ailleurs non plus.
+- **Catégories de trafic apprises comme un vrai point d'accès** : par les réponses DNS remises au client et par les requêtes web, plutôt qu'en lisant directement la table depuis l'adresse. Une connexion à une adresse inconnue reste « autre » jusqu'à sa requête ; ce cas est documenté.
+- **Rapport au rythme des rendez-vous** : le trafic change à chaque trame. Le rapporter aussitôt multiplierait les messages de gestion ; l'état en direct reste visible sur le point d'accès.
+- **Libellé de statut neutre** : une requête web bloquée s'affiche « bloquée (page de blocage) », puisqu'un point d'accès peut désormais bloquer, pas seulement un pare-feu.
+- **Versions** : format v29 (migration : aucune politique, aucun SSID sous politique), catalogue inchangé (7), moteur 0.27.0. Correcteur inchangé (v15), exercices inchangés (v5).

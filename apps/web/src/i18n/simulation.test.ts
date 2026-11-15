@@ -36,6 +36,7 @@ import { addStaticRoute, disconnect, setDefaultGateway, setDnsServer, setFirewal
 import { describe, expect, it } from "vitest";
 import { firewallLogText } from "./firewall";
 import { showPoe } from "./poe";
+import { accessPointClientLines, formatTraffic } from "./wifi";
 import {
   buildNameIndex,
   connectionOutcome,
@@ -1295,7 +1296,7 @@ describe("Wi-Fi : textes", () => {
       }
     }
     // « wifi.not-associated » est un garde-fou (comme « eth.no-link ») : tout émetteur vérifie d'abord que l'interface est active.
-    for (const code of TRACE_CODES.filter((item) => (item.startsWith("wifi.") || item.startsWith("command.wifi-")) && item !== "wifi.not-associated" && item !== "wifi.ap-lost")) expect(seen, code).toContain(code);
+    for (const code of TRACE_CODES.filter((item) => (item.startsWith("wifi.") || item.startsWith("command.wifi-")) && item !== "wifi.not-associated" && item !== "wifi.ap-lost" && item !== "wifi.policy-blocked")) expect(seen, code).toContain(code);
     expect([traceCategory("wifi.associated"), traceCategory("command.wifi-connect")]).toEqual(["wifi", "wifi"]);
   });
 
@@ -1313,7 +1314,7 @@ describe("Wi-Fi : textes", () => {
     const sent = run.trace.find((entry) => entry.code === "cloud.config-sent" && entry.params["serial"] === "NFS-0000-0002");
     if (!sent?.pdu) throw new Error("message attendu");
     const fields = pduLayers(sent.pdu, names)[0]?.fields ?? [];
-    expect(fields.find(([label]) => label === "SSID envoyés")?.[1]).toBe("Eleves (WPA2 personnel, VLAN 20), Invites (ouvert, VLAN 30), Profs (802.1X, VLAN 20)");
+    expect(fields.find(([label]) => label === "SSID envoyés")?.[1]).toBe("Eleves (WPA2 personnel, VLAN 20, politique Lycee), Invites (ouvert, VLAN 30), Profs (802.1X, VLAN 20)");
     expect(JSON.stringify(fields)).not.toContain("phrase-eleves");
   });
 
@@ -1371,5 +1372,39 @@ describe("PoE : textes", () => {
     expect(showPoe(sw1?.poe ?? null, names)).toEqual(["Budget 60 W · 60 W réservés", "ge2 · refusé · AP1", "ge4 · alimente · AP2 · 30 W", "ge5 · alimente · AP3 · 30 W"]);
     const ap1 = cut.snapshot.devices.find((device) => device.deviceId === "ap1");
     expect(showPoe(ap1?.poe ?? null, names)).toEqual(["Éteint : budget PoE de SW1 insuffisant (30 W demandés)"]);
+  });
+});
+
+describe("Politiques de groupe : textes", () => {
+  const created = createSimulation(wifiScenario());
+  if (!created.ok) throw new Error("document refusé");
+  const sim = created.simulation;
+  const trace: TraceEntry[] = [...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace];
+  for (const step of [
+    { type: "wifi-connect", deviceId: "lap1", ssid: "Eleves", passphrase: "phrase-eleves", identity: null, password: null },
+    { type: "web", deviceId: "lap1", url: "http://jeu.example/" },
+    { type: "web", deviceId: "lap1", url: "https://social.example/" },
+  ] as const satisfies readonly SimCommand[]) {
+    if (!sim.enqueue(step).ok) throw new Error(`commande refusée : ${step.type}`);
+    trace.push(...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace);
+  }
+  const snapshot = sim.snapshot();
+  const names = buildNameIndex(snapshot.devices);
+
+  it("explique le blocage (page ou réinitialisation) et la limite de débit aux deux niveaux, sans paramètre manquant", () => {
+    const blocked = trace.filter((entry) => entry.code === "wifi.policy-blocked");
+    expect(blocked.map((entry) => entry.params["action"])).toEqual(["page", "reset"]);
+    for (const entry of [...blocked, ...trace.filter((item) => item.code === "wifi.transmit")]) {
+      for (const level of ["beginner", "technical"] as const) expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+    }
+    expect(blocked[0] && formatTrace(blocked[0], names)).toBe("AP1 bloque la requête vers jeu.example (Jeux) : catégorie interdite par la politique Lycee du SSID Eleves.");
+    const limited = trace.find((entry) => entry.code === "wifi.transmit" && entry.params["limitMbps"] === 10);
+    expect(limited && formatTrace(limited, names)).toMatch(/débit limité à 10 Mb\/s par la politique de groupe\)\.$/);
+  });
+
+  it("affiche le trafic par catégorie du client, en octets ou kilo-octets", () => {
+    expect(formatTraffic([{ category: "news", bytes: 12_345 }, { category: "dns", bytes: 420 }])).toBe("Actualités 12,3 ko · DNS 420 o");
+    const client = snapshot.devices.find((device) => device.deviceId === "ap1")?.accessPoint?.clients[0];
+    expect(client && accessPointClientLines({ ssids: [], clients: [client] })[0]?.detail).toMatch(/ · politique Lycee \(10 Mb\/s\) · depuis .+ · trafic : .*Jeux/);
   });
 });

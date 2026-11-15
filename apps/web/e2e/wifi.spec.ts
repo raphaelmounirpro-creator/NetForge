@@ -115,6 +115,45 @@ test("PoE : SW1 alimente AP1 ; PoE coupé dans le Cloud Manager, AP1 reste étei
   await page.screenshot({ path: "test-results/poe-1440.png" });
 });
 
+test("Politique de groupe : jeux bloqués sur Eleves par AP1, trafic par catégorie ; politique créée au formulaire", async ({ page }) => {
+  await load(page);
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Politiques de groupe", exact: true })).toContainText("Lycee · bloque : Jeux, Réseaux sociaux · 10 Mb/s par client");
+  await expect(page.getByRole("list", { name: "SSID du site Lyon", exact: true })).toContainText("Eleves · WPA2 personnel · VLAN 20 · politique Lycee");
+
+  await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();
+  await expect(actions(page).getByRole("button", { name: "Lancer le ping" })).toBeEnabled();
+  await finish(page);
+  await consoleOf(page, "LAP1");
+  await line(page, "wifi connect Eleves key phrase-eleves");
+  await finish(page);
+  await line(page, "web http://jeu.example/");
+  await finish(page);
+  await expect(log(page)).toContainText("Bloquée par AP1");
+  await line(page, "web http://actu.example/");
+  await finish(page);
+  await expect(log(page)).toContainText("200");
+  await runtime(page).getByLabel("Équipement inspecté").selectOption({ label: "AP1" });
+  const clients = runtime(page).getByRole("region", { name: "Clients associés", exact: true });
+  await expect(clients).toContainText("politique Lycee (10 Mb/s)");
+  await expect(clients).toContainText("Actualités");
+  await expect(clients).toContainText("Jeux");
+
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  const form = page.getByRole("form", { name: "Politiques de groupe", exact: true });
+  await form.getByLabel("Nom de la politique", { exact: true }).fill("Invites");
+  await form.getByLabel("Limite par client (Mb/s)", { exact: true }).fill("2000");
+  await form.getByRole("button", { name: "Enregistrer la politique", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("limite entière de 1 à 1000 Mb/s");
+  await form.getByLabel("Limite par client (Mb/s)", { exact: true }).fill("2");
+  await form.getByLabel("Sites malveillants", { exact: true }).check();
+  await form.getByRole("button", { name: "Enregistrer la politique", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Politiques de groupe", exact: true })).toContainText("Invites · bloque : Sites malveillants · 2 Mb/s par client");
+  await page.getByRole("button", { name: "Retirer la politique Lycee", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("utilisée par le SSID Eleves");
+  await page.screenshot({ path: "test-results/wifi-policies-1440.png" });
+});
+
 test("Wi-Fi : console du portable, 802.1X refusé, portail captif ; SSID ajouté par le formulaire et la console", async ({ page }) => {
   await load(page);
   await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();

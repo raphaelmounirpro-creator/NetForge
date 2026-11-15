@@ -395,6 +395,18 @@ function migrateV27toV28(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v28 → v29 : politiques de groupe (aucune) et politique des SSID (aucune). */
+function migrateV28toV29(doc: Record<string, unknown>): Record<string, unknown> {
+  const cloud = doc["cloud"];
+  const withPolicy = (site: unknown) =>
+    isRecord(site) && Array.isArray(site["ssids"]) ? { ...site, ssids: site["ssids"].map((ssid: unknown) => (isRecord(ssid) ? { ...ssid, policy: null } : ssid)) } : site;
+  return {
+    ...doc,
+    schemaVersion: 29,
+    cloud: isRecord(cloud) ? { ...cloud, sites: Array.isArray(cloud["sites"]) ? cloud["sites"].map(withPolicy) : cloud["sites"], policies: [] } : cloud,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -427,6 +439,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   25: migrateV25toV26,
   26: migrateV26toV27,
   27: migrateV27toV28,
+  28: migrateV28toV29,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

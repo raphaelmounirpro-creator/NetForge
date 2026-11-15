@@ -106,7 +106,8 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `cloud-port <numéro de série> <port> enable \| disable` / `cloud-port <numéro de série> <port> poe on \| off` | configuration (CLOUD-1) | Port activé ou désactivé ; PoE activé ou coupé (switch géré SC-24P) |
 | `show poe` | tous (switch géré, point d'accès) | Budget PoE et ports qui alimentent un équipement, ou alimentation du point d'accès (état d'exécution) |
 | `show cloud` | tous (équipement géré, CLOUD-1) | État de la gestion d'un équipement géré, ou équipements vus par le contrôleur (état d'exécution) |
-| `ssid <site> <nom> open \| wpa2 <phrase> \| wpa3 <phrase> \| enterprise vlan <n> [portal]` / `ssid <site> <nom> delete` | configuration (CLOUD-1) | SSID d'un site : sécurité (phrase pédagogique de 8 à 63 caractères pour WPA2 et WPA3), VLAN, portail captif |
+| `ssid <site> <nom> open \| wpa2 <phrase> \| wpa3 <phrase> \| enterprise vlan <n> [portal] [policy <politique>]` / `ssid <site> <nom> delete` | configuration (CLOUD-1) | SSID d'un site : sécurité (phrase pédagogique de 8 à 63 caractères pour WPA2 et WPA3), VLAN, portail captif, politique de groupe |
+| `group-policy <nom> [block <catégorie>,…] [limit <Mb/s>]` / `group-policy <nom> delete` | configuration (CLOUD-1) | Politique de groupe : catégories web bloquées (news, finance, games, entertainment, social, malicious, unclassified), limite de débit par client (1 à 1 000 Mb/s) |
 | `user <identité> password <mot de passe>` / `user <identité> delete` | configuration (CLOUD-1) | Compte 802.1X pédagogique, vérifié par le contrôleur |
 | `wifi connect <ssid> [key <phrase>] [user <identité> password <mot de passe>]` | opération (portable) | Association au point d'accès le plus proche qui diffuse ce SSID (action de simulation, non enregistrée dans le projet) |
 | `wifi disconnect` / `wifi accept` | opération (portable) | Dissociation ; acceptation des conditions du portail captif |

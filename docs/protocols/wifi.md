@@ -84,6 +84,24 @@ Les normes IEEE 802.11 (SSID, BSSID, association, WPA2 et WPA3-SAE) et IEEE 802.
   - il se signale aussitôt au contrôleur quand un client s'associe, part ou change d'adresse, en plus des rendez-vous toutes les 10 s.
   - La vue Cloud Manager affiche ces clients rapportés, la vue Simulation et `show wifi` l'état du point d'accès.
 
+## Politiques de groupe et trafic par client (tranche 3b)
+
+- **Politique de groupe** (Cloud Manager du projet, 8 au plus) : nom, catégories web bloquées, limite de débit par client (1 à 1 000 Mb/s, ou aucune). Un SSID peut en utiliser une. Une politique utilisée ne peut pas être retirée.
+- Elle est envoyée au point d'accès avec ses SSID ; la modifier change sa version de configuration.
+- **Catégories bloquées** :
+  - le point d'accès lit le nom d'hôte de chaque requête web d'un client du SSID, lisible même en HTTPS, comme l'indication de nom de serveur ;
+  - la catégorie vient de la table des sites fictifs du pare-feu ([pare-feu.md](pare-feu.md)) ;
+  - catégorie interdite en clair : page de blocage 403 envoyée au client au nom du serveur, connexion réinitialisée (RST) côté serveur, qui ne voit jamais la requête ;
+  - en HTTPS : réinitialisation des deux côtés, aucune page ne pouvant être insérée dans un contenu chiffré.
+  - C'est le comportement du pare-feu de la phase 10, appliqué au bord du réseau sans fil.
+- **Limite de débit** : chaque trame dans l'air entre le client et le point d'accès est sérialisée au débit le plus faible entre les deux interfaces (300 Mb/s) et la limite. Simplification : pas de file ni de jeton, et la limite s'applique à chaque trame, dans les deux sens.
+- **Trafic par catégorie** (choix NetForge), compté en octets de trame par le point d'accès, dans les deux sens :
+  - ICMP, DHCP (UDP 67 et 68), DNS (UDP 53) ;
+  - TCP : catégorie web de l'adresse distante. Le point d'accès l'apprend des réponses DNS qu'il remet au client (nom résolu, donc catégorie) et des requêtes web du client ;
+  - le reste, ARP compris : « autre » ;
+  - une connexion vers une adresse jamais résolue ni demandée par son nom reste « autre » jusqu'à sa requête web.
+- **Affichage** : le trafic est rapporté au contrôleur à chaque rendez-vous (toutes les 10 s), pas aussitôt. La vue Simulation et `show wifi` sur le point d'accès l'affichent en direct.
+
 ## Simplifications et limites
 
 - Pas de radio : ni portée, ni puissance, ni canaux, ni interférences, ni débit partagé dépendant de la distance, ni itinérance. Le point d'accès est choisi une fois, à l'association.
@@ -113,6 +131,8 @@ Les normes IEEE 802.11 (SSID, BSSID, association, WPA2 et WPA3-SAE) et IEEE 802.
 - `packages/project/src/wifi.test.ts` : modèles, SSID et comptes (création, remplacement, retrait, refus), empreinte, console équivalente et rejouable, commandes du portable, migration v26 → v27.
 - `apps/web/src/i18n/simulation.test.ts` : chaque code expliqué aux deux niveaux sur des traces réelles ; le garde-fou `wifi.not-associated` n'a qu'un gabarit vérifié. SSID dans l'inspecteur, sans phrase.
 - `apps/web/src/features/simulation/fingerprint.test.ts` : Cloud Manager et positions des équipements sans fil dans l'empreinte.
+- `packages/engine/src/wifi-policy.test.ts` : jeux bloqués en HTTP (page 403 du point d'accès, serveur jamais atteint), réseau social bloqué en HTTPS (réinitialisation), SSID sans politique, limite de 10 Mb/s mesurée sur la sérialisation, trafic par catégorie et rapport au contrôleur.
+- `packages/project/src/policy.test.ts` : politiques (création, remplacement, retrait, refus), politique d'un SSID, console équivalente et rejouable, migration v28 → v29.
 - `apps/web/e2e/wifi.spec.ts` :
   - SSID dans le Cloud Manager, association par le formulaire, clients du point d'accès et du contrôleur ;
   - console du portable : 802.1X refusé, portail captif ;

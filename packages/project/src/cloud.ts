@@ -17,7 +17,12 @@ export const CLOUD_SERIAL_PATTERN = /^NFS-[0-9A-F]{4}-[0-9A-F]{4}$/;
 /** Nom de site : lettre initiale, puis lettres, chiffres, « _ », « . » ou « - » (32 caractères au plus). */
 export const CLOUD_SITE_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,31}$/;
 
-export const CLOUD_LIMITS = { organizationLength: 64, sites: 16, inventory: 64, ssidsPerSite: 4, users: 32 } as const;
+export const CLOUD_LIMITS = { organizationLength: 64, sites: 16, inventory: 64, ssidsPerSite: 4, users: 32, policies: 8 } as const;
+
+/** Politique de groupe (v29) : nom comme un site ; limite de débit par client, en Mb/s. */
+export const CLOUD_POLICY_PATTERN = CLOUD_SITE_PATTERN;
+export const POLICY_RATE_MIN = 1;
+export const POLICY_RATE_MAX = 1000;
 
 /** SSID : 1 à 32 lettres, chiffres, « _ », « . » ou « - » (sans espace, pour la console). */
 export const SSID_PATTERN = /^[A-Za-z0-9_.-]{1,32}$/;

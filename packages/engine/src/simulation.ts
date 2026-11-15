@@ -21,6 +21,7 @@ import {
   isBridge,
   type SsidSecurity,
   type Switchport,
+  type WebCategory,
   type WeekDay,
   DEFAULT_SWITCHPORT,
   formatIpv4,
@@ -145,6 +146,8 @@ import type {
   WifiClientView,
   WifiPortalState,
   WifiReason,
+  TrafficClass,
+  TrafficView,
   PoeReason,
   PoeView,
 } from "./views.js";
@@ -524,6 +527,7 @@ interface WifiClientState {
   portal: WifiPortalState;
   reason: WifiReason | null;
   generation: number;
+  policy: { readonly name: string; readonly rateLimitMbps: number | null } | null;
 }
 
 /** Client associé, vu par le point d'accès. */
@@ -537,6 +541,9 @@ interface ApClient {
   address: string | null;
   readonly since: SimTime;
   readonly generation: number;
+  /** Octets par catégorie, et catégorie web connue de chaque adresse distante (réponses DNS, requêtes web). */
+  readonly traffic: Map<TrafficClass, number>;
+  readonly hosts: Map<string, WebCategory>;
 }
 
 /** Vérification 802.1X en attente de la réponse du contrôleur. */
@@ -2391,7 +2398,7 @@ export class Simulation {
   private clientReports(deviceId: string): CloudClientReport[] {
     return [...(this.apClients.get(deviceId)?.values() ?? [])]
       .sort((a, b) => (a.mac < b.mac ? -1 : a.mac > b.mac ? 1 : 0))
-      .map((entry) => ({ mac: entry.mac, address: entry.address, ssid: entry.ssid, identity: entry.identity, portal: entry.portal }));
+      .map((entry) => ({ mac: entry.mac, address: entry.address, ssid: entry.ssid, identity: entry.identity, portal: entry.portal, traffic: trafficOf(entry) }));
   }
 
   /** Changement de clients (association, départ, adresse) : le point d'accès se signale aussitôt au contrôleur. */
@@ -2451,6 +2458,7 @@ export class Simulation {
       portal: "none",
       reason: null,
       generation,
+      policy: null,
     };
     this.wifiClients.set(device.id, state);
     this.dirtyDevices.add(device.id);
@@ -2658,7 +2666,7 @@ export class Simulation {
 
   private admitClient(device: RuntimeDevice, port: RuntimePort, ssid: RuntimeSsid, client: RuntimeDevice, clientPort: RuntimePort, identity: string | null, generation: number, exchange: string): void {
     const portal: WifiPortalState = ssid.captivePortal ? "pending" : "none";
-    this.apClientsOf(device.id).set(clientPort.mac, { deviceId: client.id, mac: clientPort.mac, portId: port.portId, ssid: ssid.name, identity, portal, address: null, since: this.clock, generation });
+    this.apClientsOf(device.id).set(clientPort.mac, { deviceId: client.id, mac: clientPort.mac, portId: port.portId, ssid: ssid.name, identity, portal, address: null, since: this.clock, generation, traffic: new Map(), hosts: new Map() });
     this.dirtyDevices.add(device.id);
     this.emit("wifi.associated", { ssid: ssid.name, mac: clientPort.mac, client: client.name, vlan: ssid.vlan, identity, portal: ssid.captivePortal }, { device, port, exchange });
     this.schedule(this.clock + this.airDelay(), { type: "wifi-reply", deviceId: client.id, apId: device.id, ssid, reason: null, generation, exchange });
@@ -2683,6 +2691,7 @@ export class Simulation {
     state.vlan = value.ssid.vlan;
     state.security = value.ssid.security;
     state.portal = value.ssid.captivePortal ? "pending" : "none";
+    state.policy = value.ssid.policy ? { name: value.ssid.policy.name, rateLimitMbps: value.ssid.policy.rateLimitMbps } : null;
     this.emit("wifi.connected", { ssid: state.ssid, ap: ap?.name ?? value.apId, security: value.ssid.security, portal: value.ssid.captivePortal }, { device, port, exchange: value.exchange });
     const dhcp = this.dhcpClients.get(dhcpClientKey(device.id, port.portId));
     if (dhcp) this.startDiscover(dhcp);
@@ -2739,7 +2748,9 @@ export class Simulation {
     for (const entry of targets) {
       const client = this.network.devices.get(entry.deviceId);
       const clientPort = client ? this.wirelessPort(client) : undefined;
-      if (client && clientPort) this.airTransmit(device, port, client, clientPort, bare, exchange);
+      if (!client || !clientPort) continue;
+      this.accountTraffic(device, entry, bare, false);
+      this.airTransmit(device, port, client, clientPort, bare, exchange, this.ssidOfPort(port)?.policy?.rateLimitMbps ?? null);
     }
   }
 
@@ -2759,19 +2770,22 @@ export class Simulation {
       this.emit("wifi.not-associated", { ssid: state?.ssid ?? null }, { device, port, exchange, pdu: frame });
       return false;
     }
-    this.airTransmit(device, port, ap, apPort, frame, exchange);
+    this.airTransmit(device, port, ap, apPort, frame, exchange, this.ssidOfPort(apPort)?.policy?.rateLimitMbps ?? null);
     return true;
   }
 
-  /** Trame dans l'air : sérialisation au débit le plus faible des deux extrémités, puis propagation. */
-  private airTransmit(from: RuntimeDevice, fromPort: RuntimePort, to: RuntimeDevice, toPort: RuntimePort, frame: EthernetFrame, exchange: string | null): void {
+  /**
+   * Trame dans l'air : sérialisation au débit le plus faible des deux
+   * extrémités, ou à la limite de la politique de groupe du client, puis propagation.
+   */
+  private airTransmit(from: RuntimeDevice, fromPort: RuntimePort, to: RuntimeDevice, toPort: RuntimePort, frame: EthernetFrame, exchange: string | null, limitMbps: number | null): void {
     const bytes = frameBytes(frame);
-    const speed = Math.min(fromPort.speedMbps, toPort.speedMbps);
+    const speed = Math.min(fromPort.speedMbps, toPort.speedMbps, limitMbps ?? Number.POSITIVE_INFINITY);
     const serialization = Math.ceil(((bytes + ETHERNET_WIRE_OVERHEAD_BYTES) * 8 * 1000) / speed);
     const departure = Math.max(this.clock + this.latency(from), fromPort.txFreeAt);
     fromPort.txFreeAt = departure + serialization;
     const arrival = departure + serialization + this.parameters.propagationDelay;
-    this.emit("wifi.transmit", { toDeviceId: to.id, toPortId: toPort.portId, bytes, departure, arrival }, { device: from, port: fromPort, exchange, pdu: frame });
+    this.emit("wifi.transmit", { toDeviceId: to.id, toPortId: toPort.portId, bytes, departure, arrival, limitMbps }, { device: from, port: fromPort, exchange, pdu: frame });
     this.schedule(arrival, { type: "wifi-frame", deviceId: to.id, portId: toPort.portId, from: from.id, frame, exchange });
   }
 
@@ -2807,6 +2821,8 @@ export class Simulation {
       this.emit("wifi.portal-blocked", { ssid: entry.ssid, destination: frame.payload.kind === "ipv4" ? frame.payload.destination : null }, where);
       return;
     }
+    this.accountTraffic(device, entry, frame, true);
+    if (this.blockedByPolicy(device, port, ssid, frame, exchange)) return;
     // Relais entre clients du même SSID : individuel, il ne quitte pas l'air ; diffusé, il est aussi commuté.
     const group = frame.destination === BROADCAST_MAC || isGroupMac(frame.destination);
     const peer = group ? undefined : this.apClients.get(device.id)?.get(frame.destination);
@@ -2820,10 +2836,79 @@ export class Simulation {
     this.switchFrame(device, port, frame, exchange, ssid.vlan);
   }
 
+  /**
+   * Catégorie d'une trame d'un client (choix NetForge) : ICMP, DHCP, DNS, ou
+   * catégorie web de l'adresse distante, apprise des réponses DNS remises au
+   * client et des requêtes web qu'il envoie ; sinon « autre ».
+   */
+  private accountTraffic(device: RuntimeDevice, entry: ApClient, frame: EthernetFrame, uplink: boolean): void {
+    let category: TrafficClass = "other";
+    if (frame.payload.kind === "ipv4") {
+      const packet = frame.payload;
+      const payload = packet.payload;
+      const remote = uplink ? packet.destination : packet.source;
+      if (payload.kind === "icmp") category = "icmp";
+      else if (payload.kind === "udp") {
+        const ports = [payload.sourcePort, payload.destinationPort];
+        category = ports.includes(DHCP_SERVER_PORT) || ports.includes(DHCP_CLIENT_PORT) ? "dhcp" : ports.includes(DNS_SERVER_PORT) ? "dns" : "other";
+        const message = payload.payload;
+        if (!uplink && message.kind === "dns" && message.response) for (const answer of message.answers) entry.hosts.set(answer.address, siteOf(answer.name).category);
+      } else if (payload.kind === "tcp") {
+        const message = payload.payload;
+        if (uplink && message?.kind === "http" && message.type === "request") entry.hosts.set(remote, siteOf(message.host).category);
+        category = entry.hosts.get(remote) ?? "other";
+      }
+    }
+    entry.traffic.set(category, (entry.traffic.get(category) ?? 0) + frameBytes(frame));
+    this.dirtyDevices.add(device.id);
+  }
+
+  /**
+   * Politique de groupe : une requête web vers une catégorie bloquée est
+   * arrêtée par le point d'accès, qui renvoie au client une page de blocage
+   * (ou une réinitialisation en HTTPS, contenu illisible) et réinitialise la
+   * connexion côté serveur, comme le pare-feu (phase 10).
+   */
+  private blockedByPolicy(device: RuntimeDevice, port: RuntimePort, ssid: RuntimeSsid, frame: EthernetFrame, exchange: string | null): boolean {
+    const policy = ssid.policy;
+    if (!policy || policy.blockedCategories.length === 0 || frame.payload.kind !== "ipv4") return false;
+    const packet = frame.payload;
+    const segment = packet.payload;
+    if (segment.kind !== "tcp" || segment.payload?.kind !== "http" || segment.payload.type !== "request") return false;
+    const request = segment.payload;
+    const category = siteOf(request.host).category;
+    if (!policy.blockedCategories.includes(category)) return false;
+    const readable = !request.encrypted;
+    this.emit("wifi.policy-blocked", { ssid: ssid.name, policy: policy.name, host: request.host, category, action: readable ? "page" : "reset", encrypted: request.encrypted }, { device, port, exchange, pdu: frame });
+    const page: HttpResponse = { kind: "http", type: "response", status: 403, file: null, bytes: BLOCK_PAGE_BYTES, encrypted: request.encrypted, block: { device: device.name, reason: "category", detail: category } };
+    const flags = (rst: boolean) => ({ syn: false, ack: true, rst, fin: false });
+    const toClient: EthernetFrame = {
+      kind: "ethernet",
+      source: frame.destination,
+      destination: frame.source,
+      payload: { kind: "ipv4", source: packet.destination, destination: packet.source, ttl: 64, identification: 0, payload: { kind: "tcp", sourcePort: segment.destinationPort, destinationPort: segment.sourcePort, sequence: 0, acknowledgment: 0, flags: flags(!readable), payload: readable ? page : null } },
+    };
+    const toServer: EthernetFrame = {
+      kind: "ethernet",
+      source: frame.source,
+      destination: frame.destination,
+      payload: { kind: "ipv4", source: packet.source, destination: packet.destination, ttl: 64, identification: 0, payload: { kind: "tcp", sourcePort: segment.sourcePort, destinationPort: segment.destinationPort, sequence: 0, acknowledgment: 0, flags: flags(true), payload: null } },
+    };
+    this.toWireless(device, port, toClient, exchange);
+    this.switchFrame(device, port, toServer, exchange, ssid.vlan);
+    return true;
+  }
+
+  /** Politique de groupe du SSID d'un client. */
+  private clientPolicy(device: RuntimeDevice, entry: ApClient): RuntimeSsid["policy"] {
+    const port = device.portById.get(entry.portId);
+    return port ? (this.ssidOfPort(port)?.policy ?? null) : null;
+  }
+
   private wifiView(device: RuntimeDevice): WifiClientView | null {
     if (!this.wirelessPort(device)) return null;
     const state = this.wifiClients.get(device.id);
-    if (!state) return { status: "idle", ssid: null, apId: null, apName: null, bssid: null, security: null, vlan: null, identity: null, portal: "none", reason: null };
+    if (!state) return { status: "idle", ssid: null, apId: null, apName: null, bssid: null, security: null, vlan: null, identity: null, portal: "none", reason: null, policy: null, rateLimitMbps: null };
     const associated = state.status === "associated";
     const ap = state.apId === null ? undefined : this.network.devices.get(state.apId);
     return {
@@ -2837,6 +2922,8 @@ export class Simulation {
       identity: state.identity,
       portal: associated ? state.portal : "none",
       reason: state.reason,
+      policy: associated ? (state.policy?.name ?? null) : null,
+      rateLimitMbps: associated ? (state.policy?.rateLimitMbps ?? null) : null,
     };
   }
 
@@ -2865,6 +2952,9 @@ export class Simulation {
         identity: entry.identity,
         portal: entry.portal,
         since: entry.since,
+        policy: this.clientPolicy(device, entry)?.name ?? null,
+        rateLimitMbps: this.clientPolicy(device, entry)?.rateLimitMbps ?? null,
+        traffic: trafficOf(entry),
       })),
     };
   }
@@ -8194,6 +8284,11 @@ function offerOf(message: DhcpMessage, current: DhcpOffer | null = null): DhcpOf
 
 function reject(code: CommandErrorCode, params: TraceParams): CommandOutcome {
   return { ok: false, code, params };
+}
+
+/** Trafic d'un client, du plus gros volume au plus petit (à égalité, par nom). */
+function trafficOf(entry: { readonly traffic: ReadonlyMap<TrafficClass, number> }): TrafficView[] {
+  return [...entry.traffic.entries()].map(([category, bytes]) => ({ category, bytes })).sort((a, b) => b.bytes - a.bytes || (a.category < b.category ? -1 : a.category > b.category ? 1 : 0));
 }
 
 /** Portail captif en attente : seuls passent ARP, DHCP et DNS (la page du portail est simplifiée en « wifi accept »). */

@@ -283,6 +283,8 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
       return params["ok"] === false ? "wifi.key-checked.failed" : entry.code;
     case "wifi.auth-checked":
       return params["accepted"] === false ? "wifi.auth-checked.rejected" : entry.code;
+    case "wifi.policy-blocked":
+      return params["action"] === "reset" ? "wifi.policy-blocked.reset" : entry.code;
     case "command.link-down":
     case "command.link-up":
       return params["changed"] === false ? `${entry.code}.unchanged` : entry.code;
@@ -391,6 +393,9 @@ function wifiValues(params: TraceEntry["params"], code: string): Record<string, 
   else if (typeof reason === "string" && reason in w.reasons) values["reasonText"] = w.reasons[reason as keyof typeof w.reasons];
   values["identityText"] = typeof params["identity"] === "string" ? fill(w.identityText, { identity: params["identity"] }) : "";
   values["portalText"] = params["portal"] === true ? w.portalText : "";
+  const category = params["category"];
+  if (typeof category === "string" && category in messages.firewall.categories) values["categoryText"] = messages.firewall.categories[category as keyof typeof messages.firewall.categories];
+  values["limitText"] = typeof params["limitMbps"] === "number" ? fill(w.limitText, { limit: params["limitMbps"] }) : "";
   return values;
 }
 
@@ -687,7 +692,9 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           ...(pdu.managementAddress === null ? [] : [[f.cloudManagement, pdu.managementAddress] as const]),
           ...(pdu.site === null ? [] : [[f.cloudSite, pdu.site] as const]),
           ...(pdu.ports === null ? [] : [[f.cloudPorts, pdu.ports.length === 0 ? v.ikeNone : pdu.ports.map((item) => `${item.port} : ${item.switchport.mode === "access" ? fill(t.cloudAccess, { vlan: item.switchport.vlan }) : fill(t.cloudTrunk, { native: item.switchport.nativeVlan })}`).join(", ")] as const]),
-          ...(pdu.ssids === undefined ? [] : [[f.cloudSsids, pdu.ssids.length === 0 ? v.ikeNone : pdu.ssids.map((ssid) => `${ssid.name} (${messages.wifi.securities[ssid.security]}, VLAN ${String(ssid.vlan)})`).join(", ")] as const]),
+          ...(pdu.ssids === undefined
+            ? []
+            : [[f.cloudSsids, pdu.ssids.length === 0 ? v.ikeNone : pdu.ssids.map((ssid) => `${ssid.name} (${messages.wifi.securities[ssid.security]}, VLAN ${String(ssid.vlan)}${ssid.policy ? `, politique ${ssid.policy.name}` : ""})`).join(", ")] as const]),
           ...(pdu.clients === undefined ? [] : [[f.cloudClients, pdu.clients.length === 0 ? v.ikeNone : pdu.clients.map((client) => `${names.mac(client.mac)} · ${client.ssid}`).join(", ")] as const]),
           ...(pdu.auth === undefined ? [] : [[f.cloudAuth, `${pdu.auth.identity} · ${names.mac(pdu.auth.client)}`] as const]),
           ...(pdu.disabledPorts === undefined ? [] : [[f.cloudDisabled, pdu.disabledPorts.length === 0 ? v.ikeNone : pdu.disabledPorts.join(", ")] as const]),

@@ -69,9 +69,9 @@ describe("Wi-Fi : SSID personnel (WPA2)", () => {
     settle(sim);
     expect(result()?.attempts[0]?.status).toBe("reply");
     expect(viewOf(sim, "ap1")?.accessPoint?.clients).toEqual([
-      { deviceId: "lap1", deviceName: "LAP1", mac: macOf(sim, "lap1"), address: "192.168.20.100", ssid: "Eleves", identity: null, portal: "none", since: expect.any(Number) as number },
+      { deviceId: "lap1", deviceName: "LAP1", mac: macOf(sim, "lap1"), address: "192.168.20.100", ssid: "Eleves", identity: null, portal: "none", since: expect.any(Number) as number, policy: "Lycee", rateLimitMbps: 10, traffic: expect.any(Array) as unknown[] },
     ]);
-    expect(viewOf(sim, "cloud")?.controller?.clients).toEqual([{ serial: "NFS-0000-0002", mac: macOf(sim, "lap1"), address: "192.168.20.100", ssid: "Eleves", identity: null, portal: "none" }]);
+    expect(viewOf(sim, "cloud")?.controller?.clients).toEqual([{ serial: "NFS-0000-0002", mac: macOf(sim, "lap1"), address: "192.168.20.100", ssid: "Eleves", identity: null, portal: "none", traffic: expect.any(Array) as unknown[] }]);
   });
 
   it("mauvaise phrase ou phrase absente : association refusée, aucun bail", () => {

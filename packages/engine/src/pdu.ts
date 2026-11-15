@@ -1,6 +1,6 @@
-import type { FirewallZone, SsidSecurity, Switchport } from "@netforge/project";
+import type { FirewallZone, SsidSecurity, Switchport, WebCategory } from "@netforge/project";
 import type { MacAddress } from "./mac.js";
-import type { FirewallSessionState } from "./views.js";
+import type { FirewallSessionState, TrafficView } from "./views.js";
 
 /**
  * Unités de données réellement modélisées, en unions discriminées qui
@@ -200,7 +200,14 @@ export interface CloudMessage {
   readonly disabledPorts?: readonly string[];
   readonly poeOff?: readonly string[];
   /** Point d'accès : SSID envoyés (type « config »), empreintes des phrases seulement. */
-  readonly ssids?: ReadonlyArray<{ readonly name: string; readonly security: SsidSecurity; readonly keyDigest: string | null; readonly vlan: number; readonly captivePortal: boolean }>;
+  readonly ssids?: ReadonlyArray<{
+    readonly name: string;
+    readonly security: SsidSecurity;
+    readonly keyDigest: string | null;
+    readonly vlan: number;
+    readonly captivePortal: boolean;
+    readonly policy: { readonly name: string; readonly blockedCategories: readonly WebCategory[]; readonly rateLimitMbps: number | null } | null;
+  }>;
   /** Point d'accès : clients associés, rapportés à chaque rendez-vous. */
   readonly clients?: readonly CloudClientReport[];
   /** Vérification 802.1X : client, identité et empreinte des identifiants (jamais le mot de passe). */
@@ -213,6 +220,8 @@ export interface CloudClientReport {
   readonly ssid: string;
   readonly identity: string | null;
   readonly portal: "none" | "pending" | "accepted";
+  /** Trafic par catégorie depuis l'association (v29). */
+  readonly traffic: readonly TrafficView[];
 }
 
 /**

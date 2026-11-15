@@ -39,6 +39,7 @@ import {
   setCloudSsid,
   setCloudUser,
   setCloudPortState,
+  setCloudPolicy,
   MANAGEMENT_INTERFACE,
   type SsidSecurity,
   type Switchport,
@@ -319,8 +320,12 @@ export function cloudScenario(options: { claimed?: boolean; dhcp?: boolean; http
  * en accès VLAN 20 vers PC1 (192.168.20.10). AP1 (AP-1, gestion 192.168.10.3)
  * et deux portables LAP1 (près d'AP1) et LAP2 en DHCP. SSID de Lyon : Eleves
  * (WPA2, « phrase-eleves », VLAN 20), Invites (ouvert, VLAN 30, portail
- * captif), Profs (802.1X, VLAN 20) ; compte alice / Prof-2026.
- * Câbles : l1 CLOUD–R2, l2 R2–R1, l3 R1–SW1, l4 SW1–AP1, l5 SW1–PC1.
+ * captif), Profs (802.1X, VLAN 20) ; compte alice / Prof-2026. Politique de
+ * groupe « Lycee » sur Eleves : jeux et réseaux sociaux bloqués, 10 Mb/s par
+ * client. Serveur web SRV (192.0.2.10, TCP 80 et 443) derrière R2 (ge2
+ * 192.0.2.1) ; R1 sert le DNS (actu.example, jeu.example, social.example →
+ * SRV) aux portables.
+ * Câbles : l1 CLOUD–R2, l2 R2–R1, l3 R1–SW1, l4 SW1–AP1, l5 SW1–PC1, l6 R2–SRV.
  * Options : AP1 non revendiqué ; second point d'accès AP2 (gestion
  * 192.168.10.4, sur SW1 ge4 en trunk), plus proche de LAP2 ; troisième AP3
  * (gestion 192.168.10.5, sur SW1 ge5 en trunk). SW1 alimente ses points
@@ -335,6 +340,9 @@ export function wifiScenario(options: { claimed?: boolean; secondAp?: boolean; t
     .device("lap1", "LAPTOP-1", 60, 60).device("lap2", "LAPTOP-1", 60, 380)
     .link("cloud", "eth0", "r2", "ge1").link("r2", "ge0", "r1", "ge2").link("r1", "ge0", "sw1", "ge1")
     .link("sw1", "ge2", "ap1", "eth0").link("sw1", "ge3", "pc1", "eth0")
+    .device("srv", "PC", 700, 380).link("r2", "ge2", "srv", "eth0")
+    .ip("r2", "ge2", "192.0.2.1/24").ip("srv", "eth0", "192.0.2.10/24").gateway("srv", "192.0.2.1").listen("srv", "tcp", 80).listen("srv", "tcp", 443)
+    .dnsRecord("r1", "actu.example", "192.0.2.10").dnsRecord("r1", "jeu.example", "192.0.2.10").dnsRecord("r1", "social.example", "192.0.2.10")
     .ip("cloud", "eth0", "198.51.100.10/24").gateway("cloud", "198.51.100.1")
     .ip("r2", "ge0", "203.0.113.1/30").ip("r2", "ge1", "198.51.100.1/24").route("r2", "192.168.0.0/16", "203.0.113.2")
     .ip("r1", "ge2", "203.0.113.2/30").route("r1", "0.0.0.0/0", "203.0.113.1")
@@ -344,12 +352,13 @@ export function wifiScenario(options: { claimed?: boolean; secondAp?: boolean; t
     .dhcpPool("r1", "ge0.30", "192.168.30.100", "192.168.30.150", "192.168.30.1")
     .management("sw1", "192.168.10.2/24", "192.168.10.1").management("ap1", "192.168.10.3/24", "192.168.10.1")
     .ip("pc1", "eth0", "192.168.20.10/24").gateway("pc1", "192.168.20.1")
-    .dhcpClient("lap1", "wlan0").dhcpClient("lap2", "wlan0");
+    .dhcpClient("lap1", "wlan0").dhcpClient("lap2", "wlan0").dnsServer("lap1", "192.168.20.1").dnsServer("lap2", "192.168.20.1");
   if (options.secondAp === true) builder.device("ap2", "AP-1", 140, 380).link("sw1", "ge4", "ap2", "eth0").management("ap2", "192.168.10.4/24", "192.168.10.1");
   if (options.thirdAp === true) builder.device("ap3", "AP-1", 300, 60).link("sw1", "ge5", "ap3", "eth0").management("ap3", "192.168.10.5/24", "192.168.10.1");
   builder
     .cloud("Lycée Pasteur", "cloud", ["Lyon"])
-    .ssid("Lyon", "Eleves", "wpa2-psk", "phrase-eleves", 20)
+    .groupPolicy("Lycee", ["games", "social"], 10)
+    .ssid("Lyon", "Eleves", "wpa2-psk", "phrase-eleves", 20, false, "Lycee")
     .ssid("Lyon", "Invites", "open", null, 30, true)
     .ssid("Lyon", "Profs", "wpa2-enterprise", null, 20)
     .wifiUser("alice", "Prof-2026")
@@ -926,9 +935,15 @@ export class ScenarioBuilder {
     return this;
   }
 
-  /** SSID d'un site (phrase pour un SSID personnel). */
-  ssid(site: string, name: string, security: SsidSecurity, passphrase: string | null, vlan: number, captivePortal = false): this {
-    this.doc = ok(setCloudSsid(this.doc, { site, name, value: { security, passphrase, vlan, captivePortal } }));
+  /** SSID d'un site (phrase pour un SSID personnel), avec sa politique de groupe éventuelle. */
+  ssid(site: string, name: string, security: SsidSecurity, passphrase: string | null, vlan: number, captivePortal = false, policy: string | null = null): this {
+    this.doc = ok(setCloudSsid(this.doc, { site, name, value: { security, passphrase, vlan, captivePortal, policy } }));
+    return this;
+  }
+
+  /** Politique de groupe : catégories web bloquées, limite de débit par client. */
+  groupPolicy(name: string, blockedCategories: readonly WebCategory[], rateLimitMbps: number | null): this {
+    this.doc = ok(setCloudPolicy(this.doc, { name, value: { blockedCategories, rateLimitMbps } }));
     return this;
   }
 

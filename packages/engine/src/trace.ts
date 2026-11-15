@@ -216,6 +216,7 @@ export const TRACE_CODES = [
   "poe.frame-lost",
   "switch.port-disabled",
   "wifi.ap-lost",
+  "wifi.policy-blocked",
   "command.wifi-connect",
   "command.wifi-disconnect",
   "command.wifi-accept",

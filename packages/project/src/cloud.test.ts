@@ -70,6 +70,7 @@ describe("Cloud Manager : organisation, sites et inventaire", () => {
       sites: [{ name: "Lyon", ssids: [] }, { name: "Paris", ssids: [] }],
       inventory: [{ serial: "NFS-0000-0001", site: "Lyon", ports: { ge2: { mode: "access", vlan: 10 } }, disabledPorts: [], poeOff: [] }],
       users: [],
+      policies: [],
     });
     expect(validateDocument(doc)).toEqual([]);
     // Changement de site : la configuration suit l'équipement.

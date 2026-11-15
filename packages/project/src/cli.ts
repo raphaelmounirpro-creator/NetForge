@@ -41,6 +41,7 @@ import {
   setCloudPort,
   setCloudPortState,
   setCloudSsid,
+  setCloudPolicy,
   setCloudUser,
   setHaVirtualAddress,
   deleteFirewallPolicy,
@@ -1816,11 +1817,11 @@ const COMMANDS: readonly CommandSpec[] = [
   {
     id: "ssid",
     words: ["ssid"],
-    syntax: "<site> <nom> open|wpa2 <phrase>|wpa3 <phrase>|enterprise vlan <n> [portal] | <site> <nom> delete",
+    syntax: "<site> <nom> open|wpa2 <phrase>|wpa3 <phrase>|enterprise vlan <n> [portal] [policy <politique>] | <site> <nom> delete",
     modes: ["config"],
     devices: ["cloud"],
     required: ["site", "nom"],
-    maxArgs: 7,
+    maxArgs: 9,
     run: ({ mode, args }) => {
       const [site = "", name = "", securityWord, ...rest] = args;
       const word = securityWord?.toLowerCase();
@@ -1832,20 +1833,46 @@ const COMMANDS: readonly CommandSpec[] = [
       if (personal && passphrase === null) return fail(mode, "cli.missing-argument", { argument: "phrase" });
       let vlan = Number.NaN;
       let captivePortal = false;
+      let policy: string | null = null;
       for (let index = 0; index < rest.length; index += 1) {
         const keyword = (rest[index] ?? "").toLowerCase();
         if (keyword === "portal") {
           captivePortal = true;
           continue;
         }
-        if (keyword !== "vlan") return fail(mode, "cli.unexpected-argument", { word: rest[index] ?? "" });
+        if (keyword !== "vlan" && keyword !== "policy") return fail(mode, "cli.unexpected-argument", { word: rest[index] ?? "" });
         const value = rest[index + 1];
-        if (value === undefined) return fail(mode, "cli.missing-argument", { argument: "vlan" });
-        vlan = vlanNumber(value) ?? Number.NaN;
+        if (value === undefined) return fail(mode, "cli.missing-argument", { argument: keyword === "vlan" ? "vlan" : "politique" });
+        if (keyword === "vlan") vlan = vlanNumber(value) ?? Number.NaN;
+        else policy = value;
         index += 1;
       }
       if (Number.isNaN(vlan)) return fail(mode, "cli.missing-argument", { argument: "vlan" });
-      return ok(mode, { edit: (doc) => setCloudSsid(doc, { site, name, value: { security, passphrase, vlan, captivePortal } }) });
+      return ok(mode, { edit: (doc) => setCloudSsid(doc, { site, name, value: { security, passphrase, vlan, captivePortal, policy } }) });
+    },
+  },
+  {
+    id: "group-policy",
+    words: ["group-policy"],
+    syntax: "<nom> [block <catégorie>,…] [limit <Mb/s>] | <nom> delete",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["nom"],
+    maxArgs: 5,
+    run: ({ mode, args }) => {
+      const [name = "", ...rest] = args;
+      if (rest.length === 1 && rest[0]?.toLowerCase() === "delete") return ok(mode, { edit: (doc) => setCloudPolicy(doc, { name, value: null }) });
+      let blockedCategories: string[] = [];
+      let rateLimitMbps: number | null = null;
+      for (let index = 0; index < rest.length; index += 2) {
+        const keyword = (rest[index] ?? "").toLowerCase();
+        const value = rest[index + 1];
+        if (keyword !== "block" && keyword !== "limit") return fail(mode, "cli.unexpected-argument", { word: rest[index] ?? "" });
+        if (value === undefined) return fail(mode, "cli.missing-argument", { argument: keyword === "block" ? "catégories" : "Mb/s" });
+        if (keyword === "block") blockedCategories = value.toLowerCase().split(",").filter((item) => item !== "");
+        else rateLimitMbps = /^\d{1,4}$/.test(value) ? Number(value) : Number.NaN;
+      }
+      return ok(mode, { edit: (doc) => setCloudPolicy(doc, { name, value: { blockedCategories, rateLimitMbps } }) });
     },
   },
   {
@@ -2306,11 +2333,18 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     if (cloud && (cloud.controller === device.id || (cloud.controller === null && firstCloud?.id === device.id))) {
       lines.push(`organization ${cloud.organization}`);
       if (cloud.controller === device.id) lines.push("cloud controller");
+      // Politiques avant les SSID qui les utilisent : la configuration se rejoue dans l'ordre.
+      for (const policy of cloud.policies) {
+        const parts = [`group-policy ${policy.name}`];
+        if (policy.blockedCategories.length > 0) parts.push(`block ${policy.blockedCategories.join(",")}`);
+        if (policy.rateLimitMbps !== null) parts.push(`limit ${String(policy.rateLimitMbps)}`);
+        lines.push(parts.join(" "));
+      }
       for (const site of cloud.sites) {
         lines.push(`site ${site.name}`);
         for (const ssid of site.ssids) {
           const security = ssid.security === "open" ? "open" : ssid.security === "wpa2-psk" ? `wpa2 ${ssid.passphrase ?? ""}` : ssid.security === "wpa3-sae" ? `wpa3 ${ssid.passphrase ?? ""}` : "enterprise";
-          lines.push(`ssid ${site.name} ${ssid.name} ${security} vlan ${String(ssid.vlan)}${ssid.captivePortal ? " portal" : ""}`);
+          lines.push(`ssid ${site.name} ${ssid.name} ${security} vlan ${String(ssid.vlan)}${ssid.captivePortal ? " portal" : ""}${ssid.policy === null ? "" : ` policy ${ssid.policy}`}`);
         }
       }
       for (const user of cloud.users) lines.push(`user ${user.identity} password ${user.password}`);

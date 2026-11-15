@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 11 — Cloud Manager simulé
 
-**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique) et 3a (état des ports et PoE) terminées et vérifiées le 2026-11-15.
+**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE) et 3b (politiques de groupe et trafic par client) terminées et vérifiées le 2026-11-15.
 
 ### Périmètre retenu
 
@@ -48,9 +48,24 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 | Adoption | Un switch revendiqué par son numéro de série et joignant le contrôleur est adopté et applique la configuration de ports du Cloud Manager sans configuration locale ; non revendiqué, il reste en attente ; perte du contrôleur : plan de données inchangé, équipement hors ligne après le délai ; navigateur, application et connectivité simulée distingués | atteint : `engine/cloud-manager.test.ts` (adoption à travers le NAT, adresse publique vue, VLAN appliqué au plan de données, non revendiqué, DHCP, perte et retour du contrôleur avec plan de données conservé, canal bloqué par un pare-feu, déterminisme), `project/cloud.test.ts`, `i18n/simulation.test.ts`, `cloud.spec.ts` (vue Cloud Manager avec les trois états, adoption, effet sur le ping) ; [fiche](protocols/cloud-manager.md) |
 | Wi-Fi | Association selon la sécurité du SSID (phrase ou identifiants faux refusés), VLAN par SSID, portail captif bloquant avant acceptation, liste des clients cohérente avec le moteur | atteint : `engine/wifi.test.ts` (SSID reçus à l'adoption sans phrase transmise, point d'accès non revendiqué, WPA2 juste et faux, bail et ping dans le VLAN du SSID, relais entre portables, 802.1X accepté, refusé et contrôleur injoignable à 5 s, portail captif, dissociation, point d'accès le plus proche), `project/wifi.test.ts`, `i18n/simulation.test.ts`, `fingerprint.test.ts`, `wifi.spec.ts` (association au formulaire, clients du point d'accès et du Cloud Manager, 802.1X refusé et portail captif à la console) ; [fiche](protocols/wifi.md) |
 | PoE et ports | Point d'accès sans budget PoE non démarré ; port désactivé observable | atteint : `engine/poe.test.ts` (budget épuisé, AP éteint invisible du contrôleur, câble coupé puis rétabli sans reprise de puissance, PoE coupé et port désactivé appliqués à l'adoption, switch sans PoE), `project/poe.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (PoE coupé au formulaire, point d'accès éteint) ; [fiche](protocols/cloud-manager.md) |
-| Politiques | Politique de groupe bloquant une catégorie ; limite de débit observable ; trafic par catégorie et par client | à faire |
+| Politiques | Politique de groupe bloquant une catégorie ; limite de débit observable ; trafic par catégorie et par client | atteint : `engine/wifi-policy.test.ts` (page 403 du point d'accès en HTTP, réinitialisation en HTTPS, serveur jamais atteint, SSID sans politique, sérialisation à 10 Mb/s contre 300, trafic classé et rapporté au contrôleur), `project/policy.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (blocage à la console, trafic du client, politique créée et refusée au formulaire) ; [fiche](protocols/wifi.md) |
 | Exploitation | Alerte à la perte d'un équipement ; mise à jour fictive observable (redémarrage, hors ligne pendant ce temps) ; rôle en lecture seule sans modification possible | à faire |
 | Plusieurs sites | Modèle appliqué à deux sites ; VPN intersites établi automatiquement et traversé ; carte et topologie cohérentes | à faire |
+
+### Vérifications de la tranche politiques de groupe et trafic par client (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 3a commitée (`4b1d53a`).
+- Aucune source nouvelle : catégories et page de blocage reprises du pare-feu de la phase 10 ([pare-feu.md](protocols/pare-feu.md)) ; limite et classement par catégorie documentés comme choix NetForge (D-078).
+- Le scénario `wifiScenario` gagne un serveur web, un DNS et la politique « Lycee » sur Eleves. Les 336 tests du moteur antérieurs passent, après une seule attente enrichie : la liste exacte des clients porte désormais politique, limite et trafic.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **823 tests : format 280, moteur 340, interface 148, contrats 2, API 53 sur PostgreSQL réel** ;
+  - bundle principal 1 758 kB (494 kB gzip), Worker 463 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **68 parcours** réussis, dont les 4 de `wifi.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15). Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : section « Politiques de groupe » du Cloud Manager (liste, formulaire, refus du retrait d'une politique utilisée).
+- Défaut trouvé et corrigé : le statut d'une requête web bloquée disait « bloquée par un pare-feu », faux quand le point d'accès bloque ; libellé rendu neutre.
+- Format **v29**, catalogue **7**, moteur **0.27.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche état des ports et PoE (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

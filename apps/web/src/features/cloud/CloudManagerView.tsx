@@ -12,6 +12,9 @@ import {
   setCloudSite,
   setCloudSsid,
   setCloudUser,
+  setCloudPolicy,
+  WEB_CATEGORIES,
+  type WebCategory,
   SSID_SECURITIES,
   isSsidSecurity,
   type SsidSecurity,
@@ -28,6 +31,7 @@ import { fill, formatIssue, messages } from "../../i18n";
 import { formatSimTime } from "../../i18n/simulation";
 import { useLabStore, type OpenProject } from "../lab/store";
 import { useSimulationStore } from "../simulation/store";
+import { formatTraffic } from "../../i18n/wifi";
 
 const t = messages.cloud;
 
@@ -99,6 +103,7 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
             <InventorySection doc={doc} apply={apply} controllerView={controllerView} devices={session?.devices ?? null} />
             <PortsSection doc={doc} apply={apply} />
             <PortStateSection doc={doc} apply={apply} />
+            <PoliciesSection doc={doc} apply={apply} />
             <SsidsSection doc={doc} apply={apply} />
             <UsersSection doc={doc} apply={apply} />
             <ClientsSection doc={doc} controllerView={controllerView} running={session !== null} />
@@ -423,15 +428,17 @@ function SsidsSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
   const [passphrase, setPassphrase] = useState("");
   const [vlan, setVlan] = useState("10");
   const [portal, setPortal] = useState(false);
+  const [policy, setPolicy] = useState("");
   const [error, setError] = useState<string | null>(null);
   if (!cloud) return null;
   const current = cloud.sites.find((item) => item.name === site) ?? cloud.sites[0];
+  const selectedPolicy = cloud.policies.some((item) => item.name === policy) ? policy : "";
   const personal = security === "wpa2-psk" || security === "wpa3-sae";
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!current) return;
     const message = apply((doc) =>
-      setCloudSsid(doc, { site: current.name, name: name.trim(), value: { security, passphrase: personal ? passphrase : null, vlan: Number(vlan), captivePortal: portal } }),
+      setCloudSsid(doc, { site: current.name, name: name.trim(), value: { security, passphrase: personal ? passphrase : null, vlan: Number(vlan), captivePortal: portal, policy: selectedPolicy === "" ? null : selectedPolicy } }),
     );
     setError(message);
     if (message === null) {
@@ -465,7 +472,7 @@ function SsidsSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
               {current.ssids.map((ssid) => (
                 <li key={ssid.name} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm">
                   <span className="text-text">
-                    {fill(t.ssidLine, { name: ssid.name, security: messages.wifi.securities[ssid.security], vlan: ssid.vlan, portal: ssid.captivePortal ? t.ssidPortal : "" })}
+                    {fill(t.ssidLine, { name: ssid.name, security: messages.wifi.securities[ssid.security], vlan: ssid.vlan, portal: ssid.captivePortal ? t.ssidPortal : "", policy: ssid.policy === null ? "" : fill(t.ssidPolicyText, { policy: ssid.policy }) })}
                   </span>
                   <Button
                     size="sm"
@@ -497,6 +504,15 @@ function SsidsSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
               <TextField label={t.ssidPassphrase} hint={t.ssidPassphraseHint} value={passphrase} autoComplete="off" spellCheck={false} className="w-56" onChange={(event) => { setPassphrase(event.target.value); }} />
             )}
             <TextField label={t.ssidVlan} value={vlan} inputMode="numeric" className="w-24" onChange={(event) => { setVlan(event.target.value); }} />
+            <SelectField
+              label={t.ssidPolicy}
+              value={selectedPolicy}
+              className="w-44"
+              options={[{ value: "", label: t.ssidPolicyNone }, ...cloud.policies.map((item) => ({ value: item.name, label: item.name }))]}
+              onChange={(event) => {
+                setPolicy(event.target.value);
+              }}
+            />
             <div className="flex items-center gap-2 pb-2">
               <input id={portalId} type="checkbox" checked={portal} onChange={(event) => { setPortal(event.target.checked); }} />
               <label htmlFor={portalId} className="text-sm text-text">
@@ -595,6 +611,7 @@ function ClientsSection({ doc, controllerView, running }: { doc: NfgDocument; co
                   portal: messages.wifi.portals[client.portal],
                 })}
               </span>
+              <span className="block text-text-muted">{fill(t.clientTraffic, { traffic: formatTraffic(client.traffic) })}</span>
             </li>
           ))}
         </ul>
@@ -674,6 +691,93 @@ function PortStateSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
         )}
         <Button type="submit" size="sm" variant="secondary">
           {t.portStateApply}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Politiques de groupe : catégories web bloquées et limite de débit par client. */
+function PoliciesSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
+  const titleId = useId();
+  const categoriesId = useId();
+  const cloud = doc.cloud;
+  const [name, setName] = useState("");
+  const [blocked, setBlocked] = useState<readonly WebCategory[]>([]);
+  const [rate, setRate] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud) return null;
+  const categories = messages.firewall.categories;
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const text = rate.trim();
+    const message = apply((doc) => setCloudPolicy(doc, { name: name.trim(), value: { blockedCategories: blocked, rateLimitMbps: text === "" ? null : Number(text) } }));
+    setError(message);
+    if (message === null) {
+      setName("");
+      setBlocked([]);
+      setRate("");
+    }
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.policiesTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.policiesHint}</p>
+      {cloud.policies.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.policiesNone}</p>
+      ) : (
+        <ul aria-label={t.policiesList} className="flex flex-col gap-1">
+          {cloud.policies.map((policy) => (
+            <li key={policy.name} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm">
+              <span className="text-text">
+                {fill(t.policyLine, {
+                  name: policy.name,
+                  blocked: policy.blockedCategories.length === 0 ? t.policyBlockedNone : fill(t.policyBlocked, { list: policy.blockedCategories.map((item) => categories[item]).join(", ") }),
+                  limit: policy.rateLimitMbps === null ? t.policyNoLimit : fill(t.policyLimit, { limit: policy.rateLimitMbps }),
+                })}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={fill(t.policyRemove, { name: policy.name })}
+                onClick={() => {
+                  setError(apply((doc) => setCloudPolicy(doc, { name: policy.name, value: null })));
+                }}
+              >
+                {t.remove}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form onSubmit={submit} noValidate aria-label={t.policiesTitle} className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <TextField label={t.policyName} value={name} spellCheck={false} className="w-48" onChange={(event) => { setName(event.target.value); }} />
+          <TextField label={t.policyRate} hint={t.policyRateHint} value={rate} inputMode="numeric" className="w-48" onChange={(event) => { setRate(event.target.value); }} />
+        </div>
+        <fieldset aria-describedby={categoriesId} className="flex flex-wrap gap-x-4 gap-y-1">
+          <legend id={categoriesId} className="mb-1 text-sm font-semibold text-text">
+            {t.policyCategories}
+          </legend>
+          {WEB_CATEGORIES.map((category) => (
+            <label key={category} className="flex items-center gap-2 text-sm text-text">
+              <input
+                type="checkbox"
+                checked={blocked.includes(category)}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setBlocked((current) => (checked ? [...current, category] : current.filter((item) => item !== category)));
+                }}
+              />
+              {categories[category]}
+            </label>
+          ))}
+        </fieldset>
+        <Button type="submit" size="sm" variant="secondary" className="self-start">
+          {t.policyApply}
         </Button>
       </form>
       <ErrorLine error={error} />
