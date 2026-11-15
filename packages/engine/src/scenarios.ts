@@ -30,6 +30,7 @@ import {
   setVpnRemoteAccess,
   setFirewallHa,
   setHaVirtualAddress,
+  setFirewallDomain,
   type Application,
   type WebCategory,
   type WeekDay,
@@ -255,6 +256,33 @@ export function vpnScenario(options: { keyMismatch?: boolean; selectorMismatch?:
       .policy("fw1", 15, { from: ["dmz"], to: ["vpn"], log: true });
   }
   return builder.build();
+}
+
+/**
+ * Pare-feux logiques (v25) : FW1 héberge deux clients isolés. CLIENT-A :
+ * ge0 (LAN 10.1.0.0/24, PCA 10.1.0.10) et ge2 (sortie 203.0.113.2/30 vers
+ * R1) ; CLIENT-B : ge1 (LAN 10.2.0.0/24, PCB 10.2.0.10) et ge3 (sortie
+ * 192.0.2.2/30 vers R1). Une route par défaut par client. R1 dessert EXT
+ * (198.51.100.10, TCP 80). Politiques communes : 10 LAN → WAN avec NAT sur
+ * l'interface (journalisée), 20 LAN → LAN tout accepté (journalisée) : même
+ * elle ne laisse rien passer d'un client à l'autre.
+ */
+export function domainsScenario(): NfgDocument {
+  return new ScenarioBuilder("domains", "Pare-feu : pare-feux logiques")
+    .device("pca", "PC", 80, 120).device("pcb", "PC", 80, 320).device("fw1", "NG-100", 320, 220)
+    .device("r1", "R-200", 560, 220).device("ext", "PC", 800, 220)
+    .link("pca", "eth0", "fw1", "ge0").link("pcb", "eth0", "fw1", "ge1").link("fw1", "ge2", "r1", "ge0").link("fw1", "ge3", "r1", "ge1").link("r1", "ge2", "ext", "eth0")
+    .ip("pca", "eth0", "10.1.0.10/24").gateway("pca", "10.1.0.1")
+    .ip("pcb", "eth0", "10.2.0.10/24").gateway("pcb", "10.2.0.1")
+    .ip("fw1", "ge0", "10.1.0.1/24").ip("fw1", "ge1", "10.2.0.1/24").ip("fw1", "ge2", "203.0.113.2/30").ip("fw1", "ge3", "192.0.2.2/30")
+    .domain("fw1", "CLIENT-A", ["ge0", "ge2"]).domain("fw1", "CLIENT-B", ["ge1", "ge3"])
+    .route("fw1", "0.0.0.0/0", "203.0.113.1").route("fw1", "0.0.0.0/0", "192.0.2.1")
+    .ip("r1", "ge0", "203.0.113.1/30").ip("r1", "ge1", "192.0.2.1/30").ip("r1", "ge2", "198.51.100.1/24")
+    .ip("ext", "eth0", "198.51.100.10/24").gateway("ext", "198.51.100.1").listen("ext", "tcp", 80)
+    .zone("fw1", "ge0", "lan").zone("fw1", "ge1", "lan").zone("fw1", "ge2", "wan").zone("fw1", "ge3", "wan")
+    .policy("fw1", 10, { from: ["lan"], to: ["wan"], sourceNat: "interface", log: true })
+    .policy("fw1", 20, { from: ["lan"], to: ["lan"], log: true })
+    .build();
 }
 
 /**
@@ -774,6 +802,12 @@ export class ScenarioBuilder {
       return { address, prefixLength: Number(prefix) };
     });
     this.doc = ok(setVpnRemoteAccess(this.doc, { deviceId, value: { interface: portId, poolStart, poolEnd, networks: list, keyId } }));
+    return this;
+  }
+
+  /** Pare-feu logique et ses interfaces. */
+  domain(deviceId: string, name: string, interfaces: readonly string[]): this {
+    this.doc = ok(setFirewallDomain(this.doc, { deviceId, name, interfaces }));
     return this;
   }
 

@@ -1,5 +1,5 @@
 import type { DeviceView, FirewallLogView, FirewallSessionView, FirewallView } from "@netforge/engine";
-import { formatClockTime, type FirewallConfig, type FirewallProfile, type FirewallSchedule, type FirewallVirtualIp } from "@netforge/project";
+import { formatClockTime, ROOT_DOMAIN, type FirewallConfig, type FirewallProfile, type FirewallSchedule, type FirewallVirtualIp } from "@netforge/project";
 import { fill, messages } from "./index";
 import { formatDuration, formatSimTime, spiText } from "./simulation";
 
@@ -29,10 +29,11 @@ export function firewallSessionText(session: FirewallSessionView): string {
     state: r.states[session.state],
     packets: session.packets,
     expires: formatSimTime(session.expiresAt),
-  });
+  }) + (session.domain === ROOT_DOMAIN ? "" : fill(r.domainSuffix, { domain: session.domain }));
 }
 
 export function firewallLogText(entry: FirewallLogView): string {
+  const domain = entry.domain === ROOT_DOMAIN ? "" : fill(r.domainSuffix, { domain: entry.domain });
   return fill(r.logEntry, {
     time: formatSimTime(entry.time),
     action: t.actions[entry.action],
@@ -47,7 +48,12 @@ export function firewallLogText(entry: FirewallLogView): string {
       entry.event === "traffic" || entry.detail === null
         ? ""
         : fill(r.logEvent, { event: t.events[entry.event], detail: entry.detail in t.categories ? t.categories[entry.detail as keyof typeof t.categories] : entry.detail in t.applications ? t.applications[entry.detail as keyof typeof t.applications] : entry.detail }),
-  });
+  }) + domain;
+}
+
+/** Pare-feux logiques : interfaces et sessions de chacun (vide sans pare-feu logique). */
+export function domainLines(view: FirewallView): string[] {
+  return view.domains.map((domain) => fill(r.domainLine, { name: domain.name, interfaces: domain.interfaces.length === 0 ? r.domainNone : domain.interfaces.join(", "), sessions: domain.sessions }));
 }
 
 export function profileText(item: FirewallProfile): string {
@@ -199,6 +205,7 @@ export function firewallObjectLines(firewall: FirewallConfig): string[] {
     ...firewall.virtualIps.map((item) => `${item.name}  ${vipText(item)}`),
     ...firewall.schedules.map((item) => `${item.name}  ${scheduleText(item)}`),
     ...firewall.profiles.map((item) => `${item.name}  ${profileText(item)}`),
+    ...firewall.domains.map((item) => `${item.name}  ${item.interfaces.join(", ")}`),
   ];
   return lines.length > 0 ? lines : [t.noObjects];
 }

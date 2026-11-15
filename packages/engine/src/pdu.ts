@@ -200,6 +200,7 @@ export interface HaSessionRecord {
   readonly state: FirewallSessionState;
   readonly firstFin: "original" | "reply" | null;
   readonly packets: number;
+  readonly domain: string;
 }
 
 export interface HaHeartbeat {

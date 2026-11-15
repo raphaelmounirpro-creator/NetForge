@@ -1,6 +1,7 @@
 import type { DirectionBudget, OpticalPath, OpticalReport } from "@netforge/engine";
 import type { NfgDocument } from "@netforge/project";
 import { fill, messages } from "../../i18n";
+import { csvDocument, type CsvCell } from "../storage/csv";
 import { deviceName, elementLabel, formatDb, formatFineDb, formatWavelength, pathLabel, statusText } from "./format";
 
 /**
@@ -11,20 +12,7 @@ import { deviceName, elementLabel, formatDb, formatFineDb, formatWavelength, pat
 const t = messages.optics;
 const e = t.exports;
 
-type Cell = { readonly text: string } | { readonly number: number };
-
-/** Nombre en notation française pour un tableur : virgule décimale, trois décimales, sans séparateur de milliers. */
-function csvNumber(value: number): string {
-  const fixed = value.toFixed(3);
-  return (fixed === "-0.000" ? "0.000" : fixed).replace(".", ",");
-}
-
-/** Cellule CSV : séparateur « ; », guillemets doublés ; un texte commençant par = + - @ est neutralisé (injection de formule). */
-function csvCell(cell: Cell): string {
-  if ("number" in cell) return csvNumber(cell.number);
-  const guarded = /^[=+\-@\t\r]/.test(cell.text) ? `'${cell.text}` : cell.text;
-  return /[;"\n\r]/.test(guarded) ? `"${guarded.replaceAll('"', '""')}"` : guarded;
-}
+type Cell = CsvCell;
 
 function directionRow(doc: NfgDocument, path: OpticalPath, budget: DirectionBudget, exercise: boolean): Cell[] {
   const figures = exercise ? budget.nominal : budget.actual;
@@ -61,7 +49,7 @@ function directionRow(doc: NfgDocument, path: OpticalPath, budget: DirectionBudg
 export function budgetCsv(doc: NfgDocument, report: OpticalReport, exercise: boolean): string {
   const headers = [...e.columns.slice(0, 17), ...(exercise ? [] : [e.faultColumn]), ...e.columns.slice(17)];
   const rows = report.paths.flatMap((path) => [directionRow(doc, path, path.downstream, exercise), directionRow(doc, path, path.upstream, exercise)]);
-  return [headers.map((text) => csvCell({ text })), ...rows.map((row) => row.map(csvCell))].map((cells) => cells.join(";")).join("\r\n") + "\r\n";
+  return csvDocument(headers, rows);
 }
 
 function directionLines(doc: NfgDocument, path: OpticalPath, budget: DirectionBudget, exercise: boolean, reserve: number): string[] {

@@ -28,7 +28,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 24;
+export const CURRENT_SCHEMA_VERSION = 25;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -264,6 +264,12 @@ const firewallSchema = z.strictObject({
       virtualAddresses: z.array(z.strictObject({ interface: portIdSchema, address: ipv4AddressSchema })).max(FIREWALL_LIMITS.haVirtualAddresses),
     })
     .nullable(),
+  /**
+   * Pare-feux logiques (v25) : interfaces de chacun ; une interface non
+   * attribuée appartient au pare-feu logique racine. Le trafic ne passe
+   * jamais d'un pare-feu logique à un autre.
+   */
+  domains: z.array(z.strictObject({ name: firewallName, interfaces: z.array(portIdSchema).min(1).max(16) })).max(FIREWALL_LIMITS.domains),
 });
 
 const deviceConfigSchema = z.strictObject({

@@ -38,6 +38,8 @@ export const FIREWALL_LIMITS = {
   /** Haute disponibilité : interfaces surveillées et adresses virtuelles, 8 au plus. */
   haMonitored: 8,
   haVirtualAddresses: 8,
+  /** Pare-feux logiques nommés (en plus du pare-feu logique racine implicite). */
+  domains: 4,
   sdwanMembers: 4,
   profiles: 16,
   pools: 16,
@@ -75,9 +77,19 @@ export type FirewallSdwan = NonNullable<FirewallConfig["sdwan"]>;
 export type FirewallTunnel = FirewallConfig["tunnels"][number];
 export type FirewallRemoteAccess = NonNullable<FirewallConfig["remoteAccess"]>;
 export type FirewallHa = NonNullable<FirewallConfig["ha"]>;
+export type FirewallDomain = FirewallConfig["domains"][number];
+
+/** Pare-feu logique implicite des interfaces non attribuées. */
+export const ROOT_DOMAIN = "root";
+
+/** Pare-feu logique d'une interface (sous-interface : celui de son port parent). */
+export function domainOf(firewall: Pick<FirewallConfig, "domains">, portId: string): string {
+  const parent = portId.split(".")[0] ?? portId;
+  return firewall.domains.find((domain) => domain.interfaces.includes(parent))?.name ?? ROOT_DOMAIN;
+}
 
 export function emptyFirewall(): FirewallConfig {
-  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK }, profiles: [], sdwan: null, tunnels: [], remoteAccess: null, ha: null };
+  return { zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { ...DEFAULT_FIREWALL_CLOCK }, profiles: [], sdwan: null, tunnels: [], remoteAccess: null, ha: null, domains: [] };
 }
 
 export function isWeekDay(value: string): value is WeekDay {

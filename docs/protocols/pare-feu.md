@@ -1,6 +1,6 @@
 # Pare-feu NG-100 : zones, politiques et suivi de connexions
 
-Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4), puis SD-WAN à sondes ICMP (tranche 5a), VPN IPsec site à site (tranche 5b) et d'accès distant (tranche 5c), pédagogiques, puis haute disponibilité actif/passif (tranche 6a).
+Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4), puis SD-WAN à sondes ICMP (tranche 5a), VPN IPsec site à site (tranche 5b) et d'accès distant (tranche 5c), pédagogiques, puis haute disponibilité actif/passif (tranche 6a), pare-feux logiques isolés et export du journal (tranche 6b).
 
 Le NG-100 est un équipement générique : il ne reproduit l'interface ni le comportement d'aucun produit commercial. Ses six ports RJ45 (ge0 à ge5) sont des interfaces routées. On peut leur donner une adresse IPv4 et des routes statiques, comme à un routeur. Il ne fait pas de routage dynamique et n'a pas de sous-interface.
 
@@ -142,6 +142,21 @@ Un pare-feu peut accepter des postes nomades : interface d'écoute, plage d'adre
 
 Exemple (scénario `remoteAccessScenario`) : NOM1 (192.0.2.10) se connecte à FW1 (203.0.113.2) et reçoit 10.8.0.10 ; son ping vers PC1 (192.168.1.10) passe la politique 10 (VPN → LAN) et PC1 voit la source 10.8.0.10. R1 ne voit que les adresses publiques.
 
+## Pare-feux logiques
+
+Un NG-100 peut héberger plusieurs pare-feux logiques (4 nommés au plus), par exemple un par client. Chacun reçoit des interfaces ; les interfaces non attribuées forment le pare-feu logique racine (`root`).
+
+- **Routes** : un pare-feu logique n'utilise que les routes qui sortent par ses interfaces. Une même destination (la route par défaut, par exemple) peut donc être déclarée une fois par pare-feu logique ; la validation ne signale un doublon qu'au sein d'un même pare-feu logique (celui de l'interface du prochain saut).
+- **Isolement** : un flux est refusé avant toute politique, même « tout accepter », si sa destination est mieux routée par un autre pare-feu logique (son réseau, par exemple) que par le sien, ou si elle est l'adresse d'une interface d'un autre pare-feu logique. Le refus est expliqué et journalisé (événement « isolement »). Un flux qui suit seulement la route par défaut de son pare-feu logique n'est pas concerné : il sort par sa propre sortie.
+- **Sessions et journal** : chaque session et chaque entrée du journal portent leur pare-feu logique ; le panneau d'exécution compte les sessions de chacun.
+- **Communs (simplification)** : politiques, objets, plages, profils, horaires, tunnels et haute disponibilité restent communs au pare-feu physique. Les adresses de deux pare-feux logiques ne doivent pas se recouvrir.
+
+Exemple (scénario `domainsScenario`) : CLIENT-A (ge0, ge2) et CLIENT-B (ge1, ge3) ont chacun leur route par défaut. Le ping de PCA vers EXT sort par ge2 traduit en 203.0.113.2, celui de PCB par ge3 en 192.0.2.2 ; le ping de PCA vers PCB est refusé par l'isolement, malgré la politique 20 « LAN → LAN, tout accepter ».
+
+## Export du journal
+
+Le journal du trafic d'un pare-feu (100 dernières entrées) s'exporte en CSV depuis le panneau d'exécution : temps simulé en secondes, action, politique, protocole, adresses, port, zones, pare-feu logique, événement et détail. Le fichier suit les règles de l'export des bilans : séparateur « ; », virgule décimale, UTF-8, texte ressemblant à une formule neutralisé. Il ne contient que des adresses et des décisions simulées.
+
 ## Haute disponibilité actif/passif
 
 Aucune norme ne décrit la haute disponibilité d'un pare-feu ; les constructeurs ont chacun leur protocole. NetForge en simule les notions observables avec un protocole à lui, décrit ici, sans reprendre celui d'un constructeur.
@@ -234,6 +249,10 @@ Exemple (scénario `sdwanScenario`) : ge2 (priorité 1) et ge3 (priorité 2), so
   - un pare-feu placé entre les deux extrémités refuse l'ESP qui le traverse (protocole non suivi) ;
   - aucune erreur ICMP n'est émise pour un paquet ESP perdu en route ; la perte est constatée par le contrôle de vivacité ;
   - vérification des sélecteurs à la réception seulement : l'émetteur encapsule tout flux routé vers le tunnel et autorisé par une politique.
+- **Pare-feux logiques** :
+  - politiques, objets et configuration réseau communs ; pas d'administrateur par pare-feu logique ;
+  - pas de lien entre pare-feux logiques (ni interface virtuelle, ni routage entre eux) ;
+  - adresses qui se recouvrent entre pare-feux logiques non prises en charge.
 - **Haute disponibilité** :
   - protocole de battement propre à NetForge, sans authentification ni chiffrement ;
   - un seul lien de battement, sans secours ;
@@ -290,6 +309,14 @@ Exemple (scénario `sdwanScenario`) : ge2 (priorité 1) et ge3 (priorité 2), so
   - déterminisme.
 - `apps/web/e2e/remote-access.spec.ts` : connexion au formulaire, ping, état du poste et du pare-feu, déconnexion à la console ; formulaire du pare-feu et console équivalents, identifiant refusé.
 - `apps/web/e2e/vpn.spec.ts` : tunnel établi, ping par le tunnel, en-tête ESP dans l'inspecteur, tunnel tombé après une coupure, `show vpn` ; formulaire et console équivalents.
+- `packages/engine/src/firewall-domains.test.ts` (scénario `domainsScenario`) :
+  - sorties distinctes par pare-feu logique, sessions et comptes par pare-feu logique ;
+  - isolement malgré une politique permissive, journalisé ;
+  - adresse d'une interface de l'autre pare-feu logique injoignable ;
+  - connexion TCP et déterminisme.
+- `packages/project/src/domains.test.ts` : attribution, pare-feu racine, routes par défaut par pare-feu logique, refus, console équivalente et rejouable, migration v24 → v25.
+- `apps/web/src/features/simulation/exportFirewallLog.test.ts` : contenu du CSV, formule neutralisée, nom du fichier.
+- `apps/web/e2e/domains.spec.ts` : isolement, sorties distinctes, journal et fichier CSV téléchargé ; formulaire et console équivalents.
 - `packages/engine/src/firewall-ha.test.ts` (scénario `haScenario`) :
   - élection au premier battement, ARP gratuit des adresses virtuelles ;
   - trafic par la MAC virtuelle, NAT sur l'adresse virtuelle, passif qui ne relaie rien, sessions recopiées ;

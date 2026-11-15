@@ -2,7 +2,9 @@ import type { DeviceView } from "@netforge/engine";
 import { useId, useMemo, type ReactNode } from "react";
 import { Button } from "../../components/ui/Button";
 import { compareNames, fill, messages } from "../../i18n";
-import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText, haLines, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
+import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText, domainLines, haLines, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
+import { downloadBlob } from "../storage/files";
+import { firewallLogCsv, firewallLogFileName } from "./exportFirewallLog";
 import { buildNameIndex, formatSimTime, ospfSequence, type NameIndex } from "../../i18n/simulation";
 import { useLabStore, type Selection } from "../lab/store";
 import { simulation } from "./services";
@@ -241,6 +243,15 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
               ))}
             </EntryList>
           )}
+          {device.firewall.domains.length > 0 && (
+            <EntryList title={messages.firewall.runtime.domains} empty={null}>
+              {domainLines(device.firewall).map((line) => (
+                <li key={line} className="text-xs text-text">
+                  {line}
+                </li>
+              ))}
+            </EntryList>
+          )}
           {(() => {
             const ha = haLines(device.firewall);
             return ha ? (
@@ -291,6 +302,18 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
               </li>
             ))}
           </EntryList>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="self-start"
+            disabled={device.firewall.log.length === 0}
+            onClick={() => {
+              if (!device.firewall) return;
+              downloadBlob(firewallLogFileName(device.name), new Blob(["\uFEFF", firewallLogCsv(device.firewall.log)], { type: "text/csv;charset=utf-8" }));
+            }}
+          >
+            {messages.firewall.runtime.exportLog}
+          </Button>
         </>
       )}
 

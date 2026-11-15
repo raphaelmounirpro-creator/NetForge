@@ -31,6 +31,7 @@ import {
   setVpnTunnel,
   setVpnRemoteAccess,
   setFirewallHa,
+  setFirewallDomain,
   setHaVirtualAddress,
   deleteFirewallPolicy,
   moveFirewallPolicy,
@@ -1643,6 +1644,23 @@ const COMMANDS: readonly CommandSpec[] = [
     },
   },
   {
+    id: "domain",
+    words: ["domain"],
+    syntax: "<nom> interfaces <port>[,…] | <nom> delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["nom"],
+    maxArgs: 3,
+    run: ({ device, mode, args }) => {
+      const [name = "", keyword, list] = args;
+      if (keyword?.toLowerCase() === "delete" && list === undefined) return ok(mode, { edit: (doc) => setFirewallDomain(doc, { deviceId: device.id, name, interfaces: null }) });
+      if (keyword === undefined || list === undefined) return fail(mode, "cli.missing-argument", { argument: "interfaces" });
+      if (keyword.toLowerCase() !== "interfaces") return fail(mode, "cli.unexpected-argument", { word: keyword });
+      const interfaces = list.split(",").map((item) => item.trim().toLowerCase()).filter((item) => item !== "");
+      return ok(mode, { edit: (doc) => setFirewallDomain(doc, { deviceId: device.id, name, interfaces }) });
+    },
+  },
+  {
     id: "ha",
     words: ["ha"],
     syntax: "group <1-255> priority <1-255> heartbeat <port> [monitor <port>[,…]] | delete",
@@ -2118,6 +2136,7 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
       lines.push(`vpn tunnel ${tunnel.name} interface ${tunnel.interface} peer ${tunnel.peer} local ${cidrs(tunnel.localNetworks)} remote ${cidrs(tunnel.remoteNetworks)} key ${tunnel.keyId}`);
     }
     const remote = firewall.remoteAccess;
+    for (const domain of firewall.domains) lines.push(`domain ${domain.name} interfaces ${domain.interfaces.join(",")}`);
     const ha = firewall.ha;
     if (ha) {
       lines.push(`ha group ${String(ha.group)} priority ${String(ha.priority)} heartbeat ${ha.heartbeat}${ha.monitored.length > 0 ? ` monitor ${ha.monitored.join(",")}` : ""}`);

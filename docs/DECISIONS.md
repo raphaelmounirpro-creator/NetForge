@@ -466,3 +466,11 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Sessions dans chaque battement** plutôt qu'une synchronisation au fil de l'eau : une seule règle, observable dans l'inspecteur, et un membre déchu transmet une dernière fois ses sessions. Une session créée moins d'une seconde avant une panne brutale peut être perdue, comme le montre la documentation.
 - **Lien de battement unique** : sa coupure produit deux actifs, comportement à faire observer plutôt qu'à masquer.
 - **Versions** : format v24 (migration : pas de HA), moteur 0.22.0. Correcteur inchangé (v15), exercices inchangés (v5).
+
+## D-074 — Pare-feux logiques et export du journal, format v25 (phase 10)
+
+- **Isolement par les interfaces et les routes** : un pare-feu logique possède des interfaces ; il n'utilise que les routes qui sortent par elles. C'est le minimum pour qu'il ait sa propre sortie (une route par défaut chacun) et que rien ne passe de l'un à l'autre. Politiques, objets et services restent communs : dupliquer toute la configuration par pare-feu logique aurait multiplié les formulaires sans nouvelle notion à observer.
+- **Refus explicite** : quand une destination est mieux routée par un autre pare-feu logique, NetForge refuse et l'explique, au lieu de laisser le paquet suivre la route par défaut du pare-feu logique d'entrée (ce qu'un vrai routage par domaine ferait, sans message). L'élève voit ainsi l'isolement plutôt qu'un échec lointain.
+- **Validation des routes** : le doublon de route est apprécié par pare-feu logique, celui de l'interface du prochain saut ; retirer un pare-feu logique qui rendrait deux routes identiques dans un même pare-feu logique est refusé.
+- **Export CSV du journal** dans le navigateur, avec les fonctions CSV de l'export des bilans, désormais partagées (`features/storage/csv.ts`) ; aucune donnée personnelle ni secret.
+- **Versions** : format v25 (migration : aucun pare-feu logique), moteur 0.23.0 (le journal et les sessions portent leur pare-feu logique). Correcteur inchangé (v15), exercices inchangés (v5).

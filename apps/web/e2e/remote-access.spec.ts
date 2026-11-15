@@ -88,6 +88,7 @@ test("accès distant : formulaire du pare-feu et console équivalents, identifia
   await page.screenshot({ path: "test-results/remote-access-form-1440.png" });
 
   await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await expect(actions(page).getByRole("button", { name: "Lancer le ping" })).toBeEnabled();
   await consoleOf(page, "FW1");
   await line(page, "show config");
   await expect(log(page)).toContainText("vpn remote-access interface ge2 pool 10.8.0.10-10.8.0.20 networks 192.168.1.0/24 key NOMADE");

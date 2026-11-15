@@ -200,6 +200,7 @@ export const TRACE_CODES = [
   "web.request-received",
   "web.response-received",
   "app.reset",
+  "fw.domain-isolated",
   "ha.heartbeat-sent",
   "ha.heartbeat-received",
   "ha.role",

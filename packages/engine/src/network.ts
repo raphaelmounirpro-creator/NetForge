@@ -155,6 +155,9 @@ export interface RuntimeFirewall {
   readonly sdwan: FirewallSdwan | null;
   /** Tunnels IPsec site à site : réseaux protégés (entiers non signés) et leur écriture « adresse/préfixe ». */
   readonly tunnels: readonly RuntimeTunnel[];
+  /** Pare-feux logiques : nom de chacun, interface → pare-feu logique (absente : racine). */
+  readonly domainNames: readonly string[];
+  readonly domains: ReadonlyMap<string, string>;
   /** Haute disponibilité : adresses virtuelles avec leur MAC virtuelle. */
   readonly ha: {
     readonly group: number;
@@ -316,6 +319,8 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
     virtualIps: config.virtualIps,
     clockStart: WEEK_DAYS.indexOf(config.clock.day) * MINUTES_PER_DAY + config.clock.minutes,
     sdwan: config.sdwan,
+    domainNames: config.domains.map((domain) => domain.name),
+    domains: new Map(config.domains.flatMap((domain) => domain.interfaces.map((portId) => [portId, domain.name] as const))),
     tunnels: config.tunnels.map((tunnel) => {
       const networks = (list: ReadonlyArray<{ address: string; prefixLength: number }>) =>
         list.map((item) => ({ network: (parseIpv4(item.address) ?? 0) >>> 0, prefixLength: item.prefixLength, text: `${item.address}/${String(item.prefixLength)}` }));

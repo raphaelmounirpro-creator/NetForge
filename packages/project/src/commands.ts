@@ -13,6 +13,7 @@ import {
   isFirewallName,
   isFirewallZone,
   isInterfaceZone,
+  ROOT_DOMAIN,
   VPN_KEY_PATTERN,
   isPredefinedAddress,
   isPredefinedService,
@@ -1133,6 +1134,35 @@ export function setVpnRemoteAccess(
     keyId: input.keyId,
   };
   return withFirewall(doc, context, { ...firewall, remoteAccess });
+}
+
+/**
+ * Pare-feu logique (v25) : nom et interfaces (une interface n'appartient
+ * qu'à un seul) ; null le retire, ses interfaces reviennent au pare-feu
+ * logique racine.
+ */
+export function setFirewallDomain(doc: NfgDocument, params: { deviceId: string; name: string; interfaces: readonly string[] | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { device, firewall } = context;
+  if (params.interfaces === null) {
+    if (!firewall.domains.some((item) => item.name === params.name)) return fail(error("domain.unknown", { name: params.name }));
+    return withFirewall(doc, context, { ...firewall, domains: firewall.domains.filter((item) => item.name !== params.name) });
+  }
+  if (!isFirewallName(params.name)) return fail(error("firewall.invalid-name", { value: params.name }));
+  if (params.name === ROOT_DOMAIN) return fail(error("firewall.reserved-name", { name: params.name }));
+  const interfaces = [...new Set(params.interfaces)];
+  if (interfaces.length === 0 || interfaces.length > 16) return fail(error("domain.invalid", { name: params.name }));
+  for (const portId of interfaces) {
+    if (!findPort(device.model, portId)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId }));
+    const other = firewall.domains.find((item) => item.name !== params.name && item.interfaces.includes(portId));
+    if (other) return fail(error("domain.interface-taken", { portId, domain: other.name }));
+  }
+  const exists = firewall.domains.some((item) => item.name === params.name);
+  if (!exists && firewall.domains.length >= FIREWALL_LIMITS.domains) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.domains }));
+  const order = getModel(device.model).ports.map((port) => port.id);
+  const domain = { name: params.name, interfaces: interfaces.sort((a, b) => order.indexOf(a) - order.indexOf(b)) };
+  return withFirewall(doc, context, { ...firewall, domains: upsertNamed(firewall.domains, domain) });
 }
 
 /**

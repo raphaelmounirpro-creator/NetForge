@@ -11,6 +11,7 @@ import {
   scheduleActive,
   WEEK_DAYS,
   VPN_KEY_PATTERN,
+  ROOT_DOMAIN,
   type WeekDay,
   DEFAULT_SWITCHPORT,
   formatIpv4,
@@ -379,6 +380,8 @@ interface FirewallSession {
   readonly policyId: number;
   /** Profil de sécurité de la politique qui a accepté le flux (null : aucune inspection). */
   readonly profile: FirewallProfile | null;
+  /** Pare-feu logique d'entrée du flux. */
+  readonly domain: string;
   state: FirewallSessionState;
   /** Sens qui a envoyé le premier FIN (TCP). */
   firstFin: "original" | "reply" | null;
@@ -1755,6 +1758,10 @@ export class Simulation {
     return device.firewall?.ha?.virtual.find((item) => item.value === value >>> 0 && (portId === null || item.portId === portId)) ?? null;
   }
 
+  private haVirtualPort(device: RuntimeDevice, value: number): string | null {
+    return this.haVirtual(device, null, value) ? (device.firewall?.ha?.virtual.find((item) => item.value === value >>> 0)?.portId ?? null) : null;
+  }
+
   /** Priorité effective : 0 si une interface surveillée est inactive. */
   private haEffective(device: RuntimeDevice): { readonly priority: number; readonly down: string | null } {
     const config = device.firewall?.ha;
@@ -3082,14 +3089,14 @@ export class Simulation {
   }
 
   /** Relais d'un routeur (ou d'un pare-feu après sa décision) : route, TTL décrémenté, résolution ARP. */
-  private forward(device: RuntimeDevice, packet: Ipv4Packet, exchange: string | null, where: Where): RuntimePort | null {
+  private forward(device: RuntimeDevice, packet: Ipv4Packet, exchange: string | null, where: Where, domain: string | null = null): RuntimePort | null {
     const destination = parseIpv4(packet.destination) ?? 0;
     const blackhole = device.firewall ? this.tunnelDown(device, destination) : null;
     if (blackhole) {
       this.emit("vpn.no-tunnel", { tunnel: blackhole.name, destination: packet.destination, status: blackhole.status, remote: blackhole.remote }, where);
       return null;
     }
-    const routes = this.routes(device);
+    const routes = this.domainRoutes(device, domain);
     const route = lookup(routes, destination);
     if (!route?.port) {
       this.emit("ip.no-route", { destination: packet.destination, reason: this.noRouteReason(device, routes) }, where);
@@ -3137,13 +3144,32 @@ export class Simulation {
   }
 
   /** Relais d'un paquet accepté (session ou nouveau flux) : TTL, puis route et émission comme un routeur. */
-  private firewallRelay(device: RuntimeDevice, packet: Ipv4Packet, exchange: string | null, where: Where): void {
+  private firewallRelay(device: RuntimeDevice, packet: Ipv4Packet, exchange: string | null, where: Where, domain: string): void {
     if (packet.ttl <= 1) {
       this.emit("ip.ttl-expired", { ttl: packet.ttl }, where);
       this.sendIcmpError(device, packet, "time-exceeded", 0, exchange);
       return;
     }
-    this.forward(device, packet, exchange, where);
+    this.forward(device, packet, exchange, where, domain);
+  }
+
+  /** Pare-feu logique d'une interface (sous-interface : celui de son port) ; « root » sans pare-feu logique. */
+  private domainOf(device: RuntimeDevice, port: RuntimePort): string {
+    return device.firewall?.domains.get(port.parent ?? port.portId) ?? ROOT_DOMAIN;
+  }
+
+  /** Routes d'un pare-feu logique : celles dont l'interface de sortie lui appartient (toutes sans pare-feu logique). */
+  private domainRoutes(device: RuntimeDevice, domain: string | null): Route[] {
+    const routes = this.routes(device);
+    if (domain === null || !device.firewall || device.firewall.domainNames.length === 0) return routes;
+    return routes.filter((route) => !route.port || this.domainOf(device, route.port) === domain);
+  }
+
+  /** Flux vers un autre pare-feu logique : refusé et journalisé, quelle que soit la politique. */
+  private domainIsolated(device: RuntimeDevice, state: FirewallState, flow: { protocol: "tcp" | "udp" | "icmp"; port: number | null }, packet: Ipv4Packet, fromDomain: string, toDomain: string, where: Where): void {
+    this.dirtyDevices.add(device.id);
+    this.logTraffic(state, { event: "isolation", detail: toDomain, policyId: 0, action: "deny", protocol: flow.protocol, source: packet.source, destination: packet.destination, port: flow.port, fromZone: null, toZone: null, domain: fromDomain });
+    this.emit("fw.domain-isolated", { protocol: flow.protocol, source: packet.source, destination: packet.destination, fromDomain, toDomain }, where);
   }
 
   /**
@@ -3170,6 +3196,7 @@ export class Simulation {
     const state = this.firewallState(device.id);
     const payload = packet.payload;
     const destinationValue = parseIpv4(packet.destination) ?? 0;
+    const ingressDomain = this.domainOf(device, port);
     // 1. Erreur ICMP : relayée seulement si le datagramme cité appartient à une session (trafic lié).
     if (payload.kind === "icmp" && isIcmpError(payload)) {
       const quoted = payload.original;
@@ -3196,7 +3223,7 @@ export class Simulation {
             payload: { ...payload, original: { ...quoted, source: session.natDestination, destination: session.natSource, header: rewriteHeader(header, session.natDestinationPort, session.natSourcePort) } },
           };
       this.emit("fw.related", { sessionId: session.id, type: payload.type, code: payload.code, translated: translated.destination !== packet.destination }, where);
-      this.firewallRelay(device, translated, exchange, { ...where, pdu: translated });
+      this.firewallRelay(device, translated, exchange, { ...where, pdu: translated }, session.domain);
       return;
     }
     const flow = flowOf(packet);
@@ -3215,7 +3242,7 @@ export class Simulation {
             : rewritePacket(packet, existing.destination, existing.destinationPort, existing.source, existing.sourcePort);
         this.advanceSession(device, existing, direction, packet);
         this.emit("fw.session", { sessionId: existing.id, direction, state: existing.state, policyId: existing.policyId, translated: translated.source !== packet.source || translated.destination !== packet.destination }, where);
-        this.firewallRelay(device, translated, exchange, { ...where, pdu: translated });
+        this.firewallRelay(device, translated, exchange, { ...where, pdu: translated }, existing.domain);
         return;
       }
     }
@@ -3227,6 +3254,14 @@ export class Simulation {
       : undefined;
     // 4. Paquet destiné au pare-feu lui-même : seul le ping autorisé sur l'interface de réception lui est remis.
     if (!vip && this.ownsAddress(device, destinationValue)) {
+      // Adresse d'une interface d'un autre pare-feu logique : injoignable, comme tout ce qui lui appartient.
+      const owner = device.ports.find((item) => item.ipv4?.value === destinationValue) ?? device.portById.get(this.haVirtualPort(device, destinationValue) ?? "");
+      const ownerDomain = owner ? this.domainOf(device, owner) : ingressDomain;
+      if (ownerDomain !== ingressDomain) {
+        const ports = flowOf(packet);
+        this.domainIsolated(device, state, { protocol: ports?.protocol ?? "icmp", port: ports && ports.protocol !== "icmp" ? ports.destinationPort : null }, packet, ingressDomain, ownerDomain, where);
+        return;
+      }
       if (payload.kind === "icmp" && payload.type === "echo-reply" && this.sdwanReply(device, packet, payload.identifier, payload.sequence, exchange)) return;
       if (!fromTunnel && payload.kind === "udp" && payload.destinationPort === IKE_PORT && payload.payload.kind === "ike") {
         this.onIke(device, port, packet, payload.payload, exchange);
@@ -3273,9 +3308,16 @@ export class Simulation {
       this.emit("vpn.no-tunnel", { tunnel: blackhole.name, destination: natDestination, status: blackhole.status, remote: blackhole.remote }, where);
       return;
     }
-    const route = lookup(this.routes(device), parseIpv4(natDestination) ?? 0);
+    const route = lookup(this.domainRoutes(device, ingressDomain), parseIpv4(natDestination) ?? 0);
+    // Destination mieux routée par un autre pare-feu logique (son réseau, par exemple) : refusée par l'isolement,
+    // au lieu de suivre une route moins précise (la route par défaut) du pare-feu logique d'entrée.
+    const elsewhere = firewall.domainNames.length > 0 ? lookup(this.routes(device), parseIpv4(natDestination) ?? 0) : null;
+    if (elsewhere?.port && this.domainOf(device, elsewhere.port) !== ingressDomain && elsewhere.prefixLength > (route?.prefixLength ?? -1)) {
+      this.domainIsolated(device, state, { protocol: flow.protocol, port: flow.protocol === "icmp" ? null : natDestinationPort }, dnat, ingressDomain, this.domainOf(device, elsewhere.port), where);
+      return;
+    }
     if (!route?.port) {
-      this.forward(device, dnat, exchange, where);
+      this.forward(device, dnat, exchange, where, ingressDomain);
       return;
     }
     const fromZone = fromTunnel ? "vpn" : (firewall.zones.get(port.portId) ?? null);
@@ -3301,12 +3343,12 @@ export class Simulation {
     this.dirtyDevices.add(device.id);
     if (!policy) {
       state.implicitHits += 1;
-      this.logTraffic(state, { event: "traffic", detail: null, policyId: 0, action: "deny", protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone });
+      this.logTraffic(state, { event: "traffic", detail: null, policyId: 0, action: "deny", protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone, domain: ingressDomain });
       this.emit("fw.deny", { ...flowParams, policyId: 0, reason: fromZone === null || toZone === null ? "no-zone" : "implicit", interface: fromZone === null ? port.portId : (route.port.parent ?? route.port.portId) }, where);
       return;
     }
     state.hits.set(policy.id, (state.hits.get(policy.id) ?? 0) + 1);
-    if (policy.log) this.logTraffic(state, { event: "traffic", detail: null, policyId: policy.id, action: policy.action, protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone });
+    if (policy.log) this.logTraffic(state, { event: "traffic", detail: null, policyId: policy.id, action: policy.action, protocol: flow.protocol, source: packet.source, destination: natDestination, port: servicePort, fromZone, toZone, domain: ingressDomain });
     if (policy.action !== "accept") {
       this.emit(policy.action === "deny" ? "fw.deny" : "fw.reject", { ...flowParams, policyId: policy.id, name: policy.name, reason: "policy" }, where);
       if (policy.action === "reject") this.sendIcmpError(device, packet, "destination-unreachable", ICMP_ADMIN_PROHIBITED, exchange);
@@ -3350,6 +3392,7 @@ export class Simulation {
       toZone: toZone ?? "lan",
       policyId: policy.id,
       profile: policy.profile,
+      domain: ingressDomain,
       state: flow.protocol === "tcp" ? "syn-sent" : flow.protocol === "udp" ? "unreplied" : "active",
       firstFin: null,
       packets: 1,
@@ -3363,7 +3406,7 @@ export class Simulation {
     this.armFirewallExpiry(device, key, session);
     this.emit("fw.accept", { ...flowParams, policyId: policy.id, name: policy.name, sessionId: session.id }, where);
     const translated = rewritePacket(packet, natSource, natSourcePort, natDestination, finalDestinationPort);
-    this.forward(device, translated, exchange, { ...where, pdu: translated });
+    this.forward(device, translated, exchange, { ...where, pdu: translated }, ingressDomain);
   }
 
   /**
@@ -3391,7 +3434,7 @@ export class Simulation {
       block = { reason: "antivirus", detail: message.file ?? "" };
     }
     if (!block) return false;
-    this.logTraffic(state, { event: block.reason, detail: block.detail, policyId: session.policyId, action: "deny", protocol: "tcp", source: session.source, destination: session.natDestination, port: session.natDestinationPort, fromZone: session.fromZone, toZone: session.toZone });
+    this.logTraffic(state, { event: block.reason, detail: block.detail, policyId: session.policyId, action: "deny", protocol: "tcp", source: session.source, destination: session.natDestination, port: session.natDestinationPort, fromZone: session.fromZone, toZone: session.toZone, domain: session.domain });
     this.dirtyDevices.add(device.id);
     session.state = "close";
     this.armFirewallExpiry(device, key, session);
@@ -3501,8 +3544,17 @@ export class Simulation {
           state: session.state,
           packets: session.packets,
           expiresAt: session.expiresAt,
+          domain: session.domain,
         })),
       log: [...(state?.log ?? [])],
+      domains:
+        firewall.domainNames.length === 0
+          ? []
+          : [ROOT_DOMAIN, ...firewall.domainNames].map((name) => ({
+              name,
+              interfaces: device.ports.filter((port) => port.parent === null && this.domainOf(device, port) === name).map((port) => port.portId),
+              sessions: [...(state?.sessions.values() ?? [])].filter((session) => session.domain === name).length,
+            })),
       wallClock: this.firewallMinute(firewall),
       ha: (() => {
         const config = firewall.ha;
@@ -6981,6 +7033,7 @@ function sessionRecord(session: FirewallSession): HaSessionRecord {
     state: session.state,
     firstFin: session.firstFin,
     packets: session.packets,
+    domain: session.domain,
   };
 }
 

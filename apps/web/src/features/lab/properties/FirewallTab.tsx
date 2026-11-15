@@ -7,6 +7,7 @@ import {
   setVpnTunnel,
   setVpnRemoteAccess,
   setFirewallHa,
+  setFirewallDomain,
   setHaVirtualAddress,
   formatClockTime,
   getModel,
@@ -471,6 +472,7 @@ export function FirewallTab({ projectId, doc, device, disabled }: { projectId: s
         disabled={disabled}
       />
       <SdwanSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
+      <DomainSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <HaSection
         key={firewall.ha ? `ha-${String(firewall.ha.group)}-${String(firewall.ha.priority)}-${firewall.ha.heartbeat}-${firewall.ha.monitored.join(",")}` : "ha-none"}
         projectId={projectId}
@@ -809,6 +811,48 @@ function RemoteAccessSection({ projectId, device, firewall, disabled }: { projec
         <TextField label={t.vpnKey} hint={t.vpnKeyHint} value={key} spellCheck={false} autoComplete="off" className="w-56" disabled={disabled} onChange={(event) => { setKey(event.target.value); }} />
         <Button type="submit" size="sm" variant="secondary" disabled={disabled} className="self-start">
           {t.remoteSave}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Pare-feux logiques : même commande que « domain » à la console. */
+function DomainSection({ projectId, deviceId, firewall, disabled }: { projectId: string; deviceId: string; firewall: FirewallConfig; disabled: boolean }) {
+  const titleId = useId();
+  const [name, setName] = useState("");
+  const [interfaces, setInterfaces] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const list = splitNames(interfaces).map((item) => item.toLowerCase());
+    const message = errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallDomain(doc, { deviceId, name: name.trim(), interfaces: list })));
+    setError(message);
+    if (message === null) {
+      setName("");
+      setInterfaces("");
+    }
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 id={titleId} className="text-sm font-semibold text-text">
+        {t.domainsTitle}
+      </h4>
+      <p className="text-xs text-text-muted">{t.domainsHint}</p>
+      <NamedList
+        title={t.domainsTitle}
+        rows={firewall.domains.map((item) => ({ name: item.name, text: item.interfaces.join(", ") }))}
+        disabled={disabled}
+        onRemove={(target) => {
+          setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallDomain(doc, { deviceId, name: target, interfaces: null }))));
+        }}
+      />
+      <form onSubmit={submit} noValidate aria-label={t.domainsTitle} className="flex flex-wrap items-end gap-2">
+        <TextField label={t.objectName} value={name} spellCheck={false} className="w-36" disabled={disabled} onChange={(event) => { setName(event.target.value); }} />
+        <TextField label={t.domainInterfaces} hint={t.domainInterfacesHint} value={interfaces} spellCheck={false} className="min-w-48 flex-1" disabled={disabled} onChange={(event) => { setInterfaces(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary" disabled={disabled}>
+          {t.saveObject}
         </Button>
       </form>
       <ErrorLine error={error} />

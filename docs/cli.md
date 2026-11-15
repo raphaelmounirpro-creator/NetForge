@@ -96,11 +96,12 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `ha group <1-255> priority <1-255> heartbeat <port> [monitor <port>[,…]]` / `ha delete` | configuration | Haute disponibilité actif/passif : groupe, priorité, interface de battement, interfaces surveillées |
 | `ha virtual-address <port> <adresse>` / `ha virtual-address <port> delete` | configuration | Adresse virtuelle tenue par le membre actif |
 | `show ha` | tous | Rôle, priorités, pair, adresses virtuelles et sessions recopiées (état d'exécution) |
+| `domain <nom> interfaces <port>[,…]` / `domain <nom> delete` | configuration | Pare-feu logique et ses interfaces (les autres restent au pare-feu logique racine) |
 | `vpn tunnel <nom> interface <port> peer <adresse> local <réseau>/<préfixe>[,…] remote <réseau>/<préfixe>[,…] key <identifiant>` / `vpn tunnel <nom> delete` | configuration | Tunnel IPsec site à site pédagogique ; l'identifiant de clé est un libellé comparé tel quel, jamais une clé |
 | `vpn remote-access interface <port> pool <début>-<fin> networks <réseau>/<préfixe>[,…] key <identifiant>` / `vpn remote-access delete` | configuration | Accès distant du pare-feu : plage d'adresses attribuées (256 au plus), réseaux accessibles, identifiant de clé simulé |
 | `vpn connect <passerelle> key <identifiant>` / `vpn disconnect` | opération (PC) | Client VPN d'accès distant du poste (action de simulation, non enregistrée dans le projet) |
 | `show vpn` | tous (pare-feu, PC) | Pare-feu : tunnels et postes distants connectés ; PC : état du client VPN, adresse attribuée, réseaux (état d'exécution) |
-| `show firewall policies\|sessions\|log\|objects` | tous | Politiques et compteurs, sessions, journal du trafic (état d'exécution) ; objets (projet) |
+| `show firewall policies\|sessions\|log\|objects` | tous | Politiques et compteurs, sessions, journal du trafic (état d'exécution) ; objets et pare-feux logiques (projet) |
 
 ## PC (outils)
 

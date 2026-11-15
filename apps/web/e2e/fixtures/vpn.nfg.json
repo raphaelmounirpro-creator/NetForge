@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 24,
+  "schemaVersion": 25,
   "models": {
     "catalog": 4
   },
@@ -297,7 +297,8 @@
           }
         ],
         "remoteAccess": null,
-        "ha": null
+        "ha": null,
+        "domains": []
       }
     },
     "r1": {
@@ -500,7 +501,8 @@
           }
         ],
         "remoteAccess": null,
-        "ha": null
+        "ha": null,
+        "domains": []
       }
     },
     "pc2": {

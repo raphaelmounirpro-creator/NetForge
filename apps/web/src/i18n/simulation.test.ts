@@ -9,6 +9,7 @@ import {
   vpnScenario,
   remoteAccessScenario,
   haScenario,
+  domainsScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -31,6 +32,7 @@ import {
 } from "@netforge/engine";
 import { addStaticRoute, disconnect, setDefaultGateway, setDnsServer, setFirewallPolicy, setInterfaceIpv4, setListeningPort, setSwitchport, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
+import { firewallLogText } from "./firewall";
 import {
   buildNameIndex,
   connectionOutcome,
@@ -830,7 +832,8 @@ describe("pare-feu : textes", () => {
       }
     }
     // Inspection et blocage par un profil : couverts par les textes des profils de sécurité.
-    const profileCodes = new Set(["fw.deny", "fw.inspected", "fw.blocked"]);
+    // Codes couverts par leurs propres scénarios (profils, pare-feux logiques).
+    const profileCodes = new Set(["fw.deny", "fw.inspected", "fw.blocked", "fw.domain-isolated"]);
     for (const code of TRACE_CODES.filter((item) => item.startsWith("fw.") && !profileCodes.has(item))) expect(seen, code).toContain(code);
     for (const variant of ["fw.deny/policy", "fw.deny/implicit", "fw.deny/no-zone"]) expect(seen, variant).toContain(variant);
   });
@@ -1158,5 +1161,29 @@ describe("Haute disponibilité : textes", () => {
     const layers = pduLayers(heartbeat.pdu, names);
     expect(layers.map((layer) => layer.id)).toEqual(["ha"]);
     expect(layers[0]?.fields.find(([label]) => label === "Sessions recopiées")?.[1]).toBe("1");
+  });
+});
+
+describe("Pare-feux logiques : textes", () => {
+  const created = createSimulation(domainsScenario());
+  if (!created.ok) throw new Error("document refusé");
+  const sim = created.simulation;
+  sim.enqueue({ type: "ping", deviceId: "pca", destination: "10.2.0.10", count: 1 });
+  sim.enqueue({ type: "ping", deviceId: "pca", destination: "10.2.0.1", count: 1 });
+  sim.enqueue({ type: "ping", deviceId: "pca", destination: "198.51.100.10", count: 1 });
+  const trace = sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace;
+  const snapshot = sim.snapshot();
+  const names = buildNameIndex(snapshot.devices);
+
+  it("explique l'isolement aux deux niveaux, sans paramètre manquant ; le journal nomme le pare-feu logique", () => {
+    const isolated = trace.filter((entry) => entry.code === "fw.domain-isolated");
+    expect(isolated).toHaveLength(2);
+    for (const entry of isolated) {
+      for (const level of ["beginner", "technical"] as const) expect(formatTrace(entry, names, level)).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+    }
+    expect(isolated[0] && formatTrace(isolated[0], names)).toBe("FW1 refuse le flux ICMP 10.1.0.10 → 10.2.0.10 : il passerait du pare-feu logique CLIENT-A à CLIENT-B, isolés l'un de l'autre.");
+    expect(traceCategory("fw.domain-isolated")).toBe("firewall");
+    const log = snapshot.devices.find((device) => device.deviceId === "fw1")?.firewall?.log ?? [];
+    expect(log.map(firewallLogText)[0]).toMatch(/isolement vers le pare-feu logique : CLIENT-B · pare-feu logique CLIENT-A$/);
   });
 });

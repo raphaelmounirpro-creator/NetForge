@@ -1,5 +1,5 @@
 import { findPort, getModel, isForwarding } from "./catalog.js";
-import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies } from "./firewall.js";
+import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
 import { ONU_ID_MAX, PON_SERVICES, isDownstreamOnly, isOnuId, ponTechnologyOf } from "./pon.js";
 import { error, warning, type Issue } from "./issues.js";
@@ -124,6 +124,14 @@ function checkFirewall(doc: NfgDocument): Issue[] {
       if (!findPort(device.model, tunnel.interface)) issues.push(error("firewall.unknown-port", { ...base, portId: tunnel.interface }));
       else if (!config?.interfaces[tunnel.interface]?.ipv4) issues.push(warning("vpn.interface-no-address", { ...base, name: tunnel.name, portId: tunnel.interface }));
       if (firewall.tunnels.findIndex((item) => item.peer === tunnel.peer) !== index) issues.push(error("vpn.duplicate-peer", { ...base, name: tunnel.name, peer: tunnel.peer }));
+    }
+    // Pare-feux logiques (v25) : ports connus, une interface dans un seul pare-feu logique.
+    for (const domain of firewall.domains) {
+      for (const portId of domain.interfaces) {
+        if (!findPort(device.model, portId)) issues.push(error("firewall.unknown-port", { ...base, portId }));
+        const owner = firewall.domains.find((item) => item.interfaces.includes(portId));
+        if (owner && owner.name !== domain.name) issues.push(error("domain.interface-taken", { ...base, portId, domain: owner.name }));
+      }
     }
     // HA (v24) : ports connus, adresse virtuelle dans le réseau de son interface (avertissement), pas deux fois la même.
     const ha = firewall.ha;
@@ -802,9 +810,17 @@ function checkRoutes(doc: NfgDocument): Issue[] {
     const routes = doc.configurations[device.id]?.staticRoutes ?? [];
     if (routes.length === 0 || !isForwarding(getModel(device.model).kind)) continue;
     const own = interfaces.filter((item) => item.device.id === device.id);
+    const firewall = doc.configurations[device.id]?.firewall;
     const seen = new Set<string>();
     for (const route of routes) {
-      const key = `${route.destination}/${String(route.prefixLength)}`;
+      // Pare-feux logiques (v25) : un même préfixe peut exister une fois par pare-feu logique (celui de l'interface du prochain saut).
+      const nextHop = parseIpv4(route.nextHop);
+      const exit = nextHop === null ? undefined : own.find((item) => {
+        const address = parseIpv4(item.ipv4.address);
+        return address !== null && inSameSubnet(nextHop, address, item.ipv4.prefixLength);
+      });
+      const domain = firewall && firewall.domains.length > 0 && exit ? `${domainOf(firewall, exit.portId)}|` : "";
+      const key = `${domain}${route.destination}/${String(route.prefixLength)}`;
       if (seen.has(key)) {
         issues.push(
           error("route.duplicate", {

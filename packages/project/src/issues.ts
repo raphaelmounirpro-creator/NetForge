@@ -210,6 +210,9 @@ export const ISSUE_CODES = [
   "ha.heartbeat-shared",
   "ha.virtual-not-connected",
   "ha.duplicate-virtual",
+  "domain.interface-taken",
+  "domain.unknown",
+  "domain.invalid",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];

@@ -241,12 +241,14 @@ export interface FirewallSessionView {
   readonly state: FirewallSessionState;
   readonly packets: number;
   readonly expiresAt: SimTime;
+  /** Pare-feu logique de la session (« root » sans pare-feu logique). */
+  readonly domain: string;
 }
 
 export interface FirewallLogView {
   readonly time: SimTime;
   /** Trafic (décision de politique) ou blocage par un profil de sécurité, avec son détail (catégorie, application, signature, fichier). */
-  readonly event: "traffic" | BlockReason;
+  readonly event: "traffic" | "isolation" | BlockReason;
   readonly detail: string | null;
   /** 0 : refus implicite (aucune politique ne correspond). */
   readonly policyId: number;
@@ -258,6 +260,8 @@ export interface FirewallLogView {
   readonly port: number | null;
   readonly fromZone: FirewallZone | null;
   readonly toZone: FirewallZone | null;
+  /** Pare-feu logique d'entrée. */
+  readonly domain: string;
 }
 
 export interface FirewallView {
@@ -285,6 +289,8 @@ export interface FirewallView {
     readonly packetsIn: number;
     readonly dpdMisses: number;
   }>;
+  /** Pare-feux logiques (vide sans configuration) : interfaces et sessions de chacun, racine comprise. */
+  readonly domains: ReadonlyArray<{ readonly name: string; readonly interfaces: readonly string[]; readonly sessions: number }>;
   /** Haute disponibilité : rôle, priorités, pair vu par ses battements, adresses virtuelles. */
   readonly ha: {
     readonly group: number;

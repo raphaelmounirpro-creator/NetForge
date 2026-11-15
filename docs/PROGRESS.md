@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 10 — NG Firewall
 
-**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires), 4 (profils de sécurité simulés), 5a (SD-WAN), 5b (VPN IPsec site à site), 5c (VPN d'accès distant) et 6a (haute disponibilité) terminées et vérifiées les 2026-11-14 et 15. Tranche 5 découpée : 5a SD-WAN, 5b VPN site à site, 5c VPN d'accès distant.
+**État : terminée et vérifiée le 2026-11-15, en attente de validation du propriétaire.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Toutes les tranches sont livrées et vérifiées les 2026-11-14 et 15 : 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires), 4 (profils de sécurité simulés), 5a (SD-WAN), 5b (VPN IPsec site à site), 5c (VPN d'accès distant), 6a (haute disponibilité) et 6b (pare-feux logiques, export du journal). Tous les critères d'acceptation du tableau sont atteints. Commits locaux par tranche ; rien n'est poussé ni déployé (push en fin de projet, sauf demande du propriétaire).
 
 ### Périmètre retenu
 
@@ -52,7 +52,33 @@ La ligne « phase 10 » de la feuille de route (FW-01 à FW-04 ; spécification 
 | Profils | Catégorie, application, signature et fichier de test bloqués, chacun expliqué par des métadonnées documentées ; aucune cryptographie revendiquée | atteint : `engine/firewall-security.test.ts` (chaque blocage en HTTP, comportement HTTPS sans et avec inspection TLS), `project/security.test.ts` (métadonnées, profils, console, migration), `i18n/simulation.test.ts` (textes sur traces réelles), `security.spec.ts` ; table et sources dans [protocols/pare-feu.md](protocols/pare-feu.md) |
 | SD-WAN | Sonde dégradée → bascule SD-WAN observable | atteint : `engine/firewall-sdwan.test.ts` (pertes datées, mise hors service au seuil, bascule et NAT par le nouveau lien, retour au rétablissement, câble coupé, plus aucun membre, sondes vers la passerelle, déterminisme), `project/sdwan.test.ts` (membres, sondes, console équivalente et rejouable, migration v20 → v21), `i18n/simulation.test.ts` (textes sur traces réelles), `sdwan.spec.ts` (bascule observée dans Edge) |
 | VPN | Trafic entre sites par le tunnel ; tunnel coupé observable | atteint pour le site à site : `engine/firewall-vpn.test.ts` (négociation, refus d'authentification et de sélecteurs, ping et TCP par le tunnel sans adresse privée sur R1, contrôles manqués datés, tunnel tombé et trafic refusé, renégociation, réseau hors tunnel rejeté, déterminisme), `project/vpn.test.ts`, `i18n/simulation.test.ts` (textes et inspecteur sur traces réelles), `vpn.spec.ts` ; accès distant atteint : `engine/firewall-remote-access.test.ts` (attribution, ping et TCP avec l'adresse attribuée sans adresse privée sur R1, deux postes, plage épuisée, identifiant refusé, déconnexion, poste perdu à 20 s, déterminisme), `project/vpn.test.ts`, `i18n/simulation.test.ts`, `remote-access.spec.ts` |
-| HA | Bascule actif/passif observable, sessions conservées ; pare-feux logiques isolés | atteint pour la HA : `engine/firewall-ha.test.ts` (élection, MAC et adresses virtuelles, passif muet, sessions recopiées, bascule sans perte du ping en cours, retour, dernier battement du membre déchu, deux actifs sans lien de battement, déterminisme), `project/ha.test.ts`, `i18n/simulation.test.ts`, `ha.spec.ts` ; pare-feux logiques (6b) à faire |
+| HA | Bascule actif/passif observable, sessions conservées ; pare-feux logiques isolés | atteint pour la HA : `engine/firewall-ha.test.ts` (élection, MAC et adresses virtuelles, passif muet, sessions recopiées, bascule sans perte du ping en cours, retour, dernier battement du membre déchu, deux actifs sans lien de battement, déterminisme), `project/ha.test.ts`, `i18n/simulation.test.ts`, `ha.spec.ts` ; pare-feux logiques atteint : `engine/firewall-domains.test.ts` (sorties distinctes, isolement malgré une politique permissive, journalisé, adresse de l'autre pare-feu logique injoignable, déterminisme), `project/domains.test.ts`, `i18n/simulation.test.ts`, `domains.spec.ts` ; journal exporté en CSV (`exportFirewallLog.test.ts`, fichier vérifié dans `domains.spec.ts`) |
+
+### Vérifications de la tranche pare-feux logiques et export du journal (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche haute disponibilité commitée (`c7a4a8d`).
+- Aucune modification de comportement pour un document sans pare-feu logique : les 309 tests du moteur antérieurs passent, après une seule mise à jour d'attente (les entrées du journal portent désormais leur pare-feu logique, « root »).
+- Export des bilans optiques passé sur les fonctions CSV partagées : son parcours `exports.spec.ts` passe sans modification.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **765 tests** : format 261, moteur 313, interface 136, contrats 2, API 53 sur PostgreSQL réel ;
+  - bundle principal 1 631 kB (462 kB gzip), Worker 407 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` :
+  - premier passage : 61 réussis, 1 échec dans `remote-access.spec.ts` (commande `vpn connect` envoyée avant le chargement du moteur, sous la charge des parcours en parallèle) ;
+  - correction : attente du chargement de la simulation dans ce parcours, comme dans les autres ;
+  - second passage complet : **62 parcours** réussis, dont les 2 de `domains.spec.ts` (fichier CSV téléchargé et relu).
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15).
+- Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : pare-feux logiques dans l'onglet Pare-feu et dans le panneau d'exécution (sessions par pare-feu logique), journal avec l'isolement, bouton d'export.
+- Défauts trouvés et corrigés en route :
+  - sans règle dédiée, un ping vers l'autre client suivait la route par défaut vers Internet au lieu d'être refusé par l'isolement : règle « destination mieux routée par un autre pare-feu logique » ajoutée et documentée ;
+  - nom de fichier d'export : accents décomposés transformés en tirets ;
+  - attente erronée dans mon test de format (retrait d'un pare-feu logique).
+- Limite d'affichage constatée : deux câbles entre les deux mêmes équipements (FW1–R1 dans `domainsScenario`) se superposent sur le canevas ; la liste des câbles les distingue.
+- Format **v25**, moteur **0.23.0**, correcteur **v15**, exercices **v5**.
+- Limites connues : voir [protocols/pare-feu.md](protocols/pare-feu.md) et D-074.
+  - Politiques, objets et configuration communs aux pare-feux logiques.
+  - Pas de lien entre pare-feux logiques ; adresses qui se recouvrent non prises en charge.
 
 ### Vérifications de la tranche haute disponibilité (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 
