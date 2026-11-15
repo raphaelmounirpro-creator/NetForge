@@ -205,6 +205,11 @@ export const ISSUE_CODES = [
   "vpn.invalid-remote-access",
   "vpn.no-remote-access",
   "vpn.remote-access-no-address",
+  "ha.invalid",
+  "ha.not-configured",
+  "ha.heartbeat-shared",
+  "ha.virtual-not-connected",
+  "ha.duplicate-virtual",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];

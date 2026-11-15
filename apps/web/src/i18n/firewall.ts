@@ -88,6 +88,22 @@ export function tunnelLines(view: FirewallView): Array<{ label: string; detail: 
   }));
 }
 
+/** Haute disponibilité : rôle et priorités, pair, adresses virtuelles, sessions recopiées. */
+export function haLines(view: FirewallView): { lines: string[]; active: boolean } | null {
+  const ha = view.ha;
+  if (!ha) return null;
+  const s = messages.simulation;
+  return {
+    lines: [
+      fill(r.haLine, { group: ha.group, role: s.haRoles[ha.role], effective: ha.effectivePriority, priority: ha.priority }),
+      ha.peer ? fill(r.haPeer, { role: s.haRoles[ha.peer.role], priority: ha.peer.priority, time: formatSimTime(ha.peer.lastSeen) }) : r.haNoPeer,
+      ...ha.virtualAddresses.map((item) => fill(r.haVirtual, { address: item.address, interface: item.interface, mac: item.mac })),
+      fill(r.haSynced, { count: ha.syncedSessions }),
+    ],
+    active: ha.role === "active",
+  };
+}
+
 /** Postes connectés à l'accès distant d'un pare-feu. */
 export function remoteClientLines(view: FirewallView): Array<{ label: string; detail: string }> {
   return view.remoteClients.map((client) => ({

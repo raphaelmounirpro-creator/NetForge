@@ -6,6 +6,8 @@ import {
   INTERFACE_ZONES,
   setVpnTunnel,
   setVpnRemoteAccess,
+  setFirewallHa,
+  setHaVirtualAddress,
   formatClockTime,
   getModel,
   moveFirewallPolicy,
@@ -462,13 +464,20 @@ export function FirewallTab({ projectId, doc, device, disabled }: { projectId: s
       <ProfileSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <VpnSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
       <RemoteAccessSection
-        key={firewall.remoteAccess ? `${firewall.remoteAccess.interface}-${firewall.remoteAccess.poolStart}-${firewall.remoteAccess.poolEnd}-${firewall.remoteAccess.keyId}` : "none"}
+        key={firewall.remoteAccess ? `remote-${firewall.remoteAccess.interface}-${firewall.remoteAccess.poolStart}-${firewall.remoteAccess.poolEnd}-${firewall.remoteAccess.keyId}` : "remote-none"}
         projectId={projectId}
         device={device}
         firewall={firewall}
         disabled={disabled}
       />
       <SdwanSection projectId={projectId} device={device} firewall={firewall} disabled={disabled} />
+      <HaSection
+        key={firewall.ha ? `ha-${String(firewall.ha.group)}-${String(firewall.ha.priority)}-${firewall.ha.heartbeat}-${firewall.ha.monitored.join(",")}` : "ha-none"}
+        projectId={projectId}
+        device={device}
+        firewall={firewall}
+        disabled={disabled}
+      />
       <ScheduleSection projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
       <ClockForm key={`${firewall.clock.day}-${String(firewall.clock.minutes)}`} projectId={projectId} deviceId={device.id} firewall={firewall} disabled={disabled} />
     </div>
@@ -774,7 +783,7 @@ function RemoteAccessSection({ projectId, device, firewall, disabled }: { projec
       <p className="text-xs text-text-muted">{t.remoteHint}</p>
       {current ? (
         <div className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1">
-          <span className="min-w-0 font-mono text-xs break-all text-text">
+          <span className="min-w-0 font-mono text-xs break-words text-text">
             {fill(t.remoteText, { interface: current.interface, start: current.poolStart, end: current.poolEnd, networks: cidrs(current.networks), key: current.keyId })}
           </span>
           <Button
@@ -802,6 +811,89 @@ function RemoteAccessSection({ projectId, device, firewall, disabled }: { projec
           {t.remoteSave}
         </Button>
       </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Haute disponibilité : mêmes commandes que « ha » et « ha virtual-address » à la console. */
+function HaSection({ projectId, device, firewall, disabled }: { projectId: string; device: Device; firewall: FirewallConfig; disabled: boolean }) {
+  const titleId = useId();
+  const ports = getModel(device.model).ports.map((port) => port.id);
+  const current = firewall.ha;
+  const [group, setGroup] = useState(String(current?.group ?? 1));
+  const [priority, setPriority] = useState(String(current?.priority ?? 100));
+  const [heartbeat, setHeartbeat] = useState(current?.heartbeat ?? ports.at(-1) ?? "");
+  const [monitored, setMonitored] = useState(current?.monitored.join(", ") ?? "");
+  const [virtualPort, setVirtualPort] = useState(ports[0] ?? "");
+  const [virtualAddress, setVirtualAddress] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const value = { group: Number(group.trim()), priority: Number(priority.trim()), heartbeat, monitored: splitNames(monitored).map((item) => item.toLowerCase()) };
+    setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallHa(doc, { deviceId: device.id, value }))));
+  };
+  const submitVirtual = (event: SubmitEvent) => {
+    event.preventDefault();
+    const message = errorsOf(useLabStore.getState().apply(projectId, (doc) => setHaVirtualAddress(doc, { deviceId: device.id, portId: virtualPort, address: virtualAddress.trim() })));
+    setError(message);
+    if (message === null) setVirtualAddress("");
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 id={titleId} className="text-sm font-semibold text-text">
+        {t.haTitle}
+      </h4>
+      <p className="text-xs text-text-muted">{t.haHint}</p>
+      {current ? (
+        <div className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1">
+          <span className="min-w-0 font-mono text-xs break-words text-text">
+            {fill(t.haText, { group: current.group, priority: current.priority, heartbeat: current.heartbeat, monitored: current.monitored.length === 0 ? t.haNoMonitored : current.monitored.join(", ") })}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => {
+              setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setFirewallHa(doc, { deviceId: device.id, value: null }))));
+            }}
+          >
+            {t.haDelete}
+          </Button>
+        </div>
+      ) : (
+        <p className="text-sm text-text-muted">{t.haNone}</p>
+      )}
+      <form onSubmit={submit} noValidate aria-label={t.haTitle} className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <TextField label={t.haGroup} value={group} inputMode="numeric" className="w-32" disabled={disabled} onChange={(event) => { setGroup(event.target.value); }} />
+          <TextField label={t.haPriority} value={priority} inputMode="numeric" className="w-32" disabled={disabled} onChange={(event) => { setPriority(event.target.value); }} />
+          <SelectField label={t.haHeartbeat} value={heartbeat} className="w-40" disabled={disabled} options={ports.map((port) => ({ value: port, label: port }))} onChange={(event) => { setHeartbeat(event.target.value); }} />
+        </div>
+        <TextField label={t.haMonitored} hint={t.haMonitoredHint} value={monitored} spellCheck={false} disabled={disabled} onChange={(event) => { setMonitored(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary" disabled={disabled} className="self-start">
+          {t.haSave}
+        </Button>
+      </form>
+      {current && (
+        <>
+          <NamedList
+            title={t.haVirtualTitle}
+            rows={current.virtualAddresses.map((item) => ({ name: item.interface, text: item.address }))}
+            disabled={disabled}
+            onRemove={(target) => {
+              setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setHaVirtualAddress(doc, { deviceId: device.id, portId: target, address: null }))));
+            }}
+          />
+          <form onSubmit={submitVirtual} noValidate aria-label={t.haVirtualTitle} className="flex flex-wrap items-end gap-2">
+            <SelectField label={t.haVirtualInterface} value={virtualPort} className="w-28" disabled={disabled} options={ports.map((port) => ({ value: port, label: port }))} onChange={(event) => { setVirtualPort(event.target.value); }} />
+            <TextField label={t.haVirtualAddress} value={virtualAddress} inputMode="decimal" spellCheck={false} className="w-40" disabled={disabled} onChange={(event) => { setVirtualAddress(event.target.value); }} />
+            <Button type="submit" size="sm" variant="secondary" disabled={disabled}>
+              {t.saveObject}
+            </Button>
+          </form>
+        </>
+      )}
       <ErrorLine error={error} />
     </section>
   );

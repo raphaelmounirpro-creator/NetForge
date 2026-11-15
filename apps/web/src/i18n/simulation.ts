@@ -121,6 +121,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "fw":
     case "sdwan":
     case "vpn":
+    case "ha":
       return "firewall";
     case "ip":
       return "ip";
@@ -217,6 +218,19 @@ const DURATION_PARAMS = new Set(["rtt", "waited", "minRtt", "maxRtt", "avgRtt"])
 
 export type ExplanationLevel = "beginner" | "technical";
 
+/** Valeurs dérivées des traces de haute disponibilité : rôle, sessions recopiées, cause d'une élection. */
+function haValues(params: TraceParams): Record<string, string> {
+  const values: Record<string, string> = {};
+  const role = params["role"];
+  if (role === "init" || role === "active" || role === "passive") values["roleText"] = t.haRoles[role];
+  values["sessionsText"] = typeof params["sessions"] === "number" ? fill(t.haSessions, { count: params["sessions"] }) : "";
+  const reason = params["reason"];
+  if (typeof reason === "string" && reason in t.haReasons) {
+    values["reasonText"] = fill(t.haReasons[reason as keyof typeof t.haReasons], { priority: String(params["priority"] ?? ""), peerPriority: String(params["peerPriority"] ?? "") });
+  }
+  return values;
+}
+
 /** SPI en hexadécimal, comme dans les outils d'administration. */
 export function spiText(spi: number): string {
   return `0x${spi.toString(16).padStart(8, "0")}`;
@@ -292,6 +306,10 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
       return params["protocol"] === "udp" ? `${entry.code}.udp` : entry.code;
     case "fw.blocked":
       return params["action"] === "reset" ? "fw.blocked.reset" : entry.code;
+    case "ha.role":
+      return params["to"] === "passive" ? "ha.role.passive" : entry.code;
+    case "ha.priority":
+      return params["effective"] === 0 ? "ha.priority.down" : entry.code;
     case "vpn.esp-dropped":
       return params["reason"] === "selectors" ? "vpn.esp-dropped.selectors" : params["reason"] === "not-endpoint" ? "vpn.esp-dropped.not-endpoint" : entry.code;
     case "sdwan.switch":
@@ -360,6 +378,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (typeof params["protocol"] === "string") values["protocolText"] = params["protocol"].toUpperCase();
   if (entry.code.startsWith("fw.") || entry.code.startsWith("web.")) Object.assign(values, firewallValues(params));
   if (entry.code.startsWith("vpn.") || entry.code.startsWith("command.vpn-")) Object.assign(values, vpnValues(params, entry.code));
+  if (entry.code.startsWith("ha.")) Object.assign(values, haValues(params));
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
   }
@@ -486,7 +505,7 @@ export function formatExchange(exchange: string): string {
 }
 
 export interface PduLayer {
-  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp";
+  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp" | "ha";
   readonly title: string;
   readonly osi: string;
   readonly fields: ReadonlyArray<readonly [label: string, value: string]>;
@@ -600,6 +619,16 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           [f.espInner, fill(v.espInner, { source: pdu.inner.source, destination: pdu.inner.destination })],
         ]),
         ...pduLayers(pdu.inner, names),
+      ];
+    case "ha":
+      return [
+        layer("ha", [
+          [f.haGroup, String(pdu.group)],
+          [f.haPriority, String(pdu.priority)],
+          [f.haRole, t.haRoles[pdu.role]],
+          [f.haSerial, names.mac(pdu.serial)],
+          [f.haSessions, pdu.sessions === null ? v.ikeNone : String(pdu.sessions.length)],
+        ]),
       ];
     case "ike": {
       const reason = pdu.reason;

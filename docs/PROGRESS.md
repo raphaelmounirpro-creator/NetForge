@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 10 — NG Firewall
 
-**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires), 4 (profils de sécurité simulés), 5a (SD-WAN), 5b (VPN IPsec site à site) et 5c (VPN d'accès distant) terminées et vérifiées le 2026-11-14. Tranche 5 découpée : 5a SD-WAN, 5b VPN site à site, 5c VPN d'accès distant.
+**État : en cours.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Tranches 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires), 4 (profils de sécurité simulés), 5a (SD-WAN), 5b (VPN IPsec site à site), 5c (VPN d'accès distant) et 6a (haute disponibilité) terminées et vérifiées les 2026-11-14 et 15. Tranche 5 découpée : 5a SD-WAN, 5b VPN site à site, 5c VPN d'accès distant.
 
 ### Périmètre retenu
 
@@ -52,7 +52,31 @@ La ligne « phase 10 » de la feuille de route (FW-01 à FW-04 ; spécification 
 | Profils | Catégorie, application, signature et fichier de test bloqués, chacun expliqué par des métadonnées documentées ; aucune cryptographie revendiquée | atteint : `engine/firewall-security.test.ts` (chaque blocage en HTTP, comportement HTTPS sans et avec inspection TLS), `project/security.test.ts` (métadonnées, profils, console, migration), `i18n/simulation.test.ts` (textes sur traces réelles), `security.spec.ts` ; table et sources dans [protocols/pare-feu.md](protocols/pare-feu.md) |
 | SD-WAN | Sonde dégradée → bascule SD-WAN observable | atteint : `engine/firewall-sdwan.test.ts` (pertes datées, mise hors service au seuil, bascule et NAT par le nouveau lien, retour au rétablissement, câble coupé, plus aucun membre, sondes vers la passerelle, déterminisme), `project/sdwan.test.ts` (membres, sondes, console équivalente et rejouable, migration v20 → v21), `i18n/simulation.test.ts` (textes sur traces réelles), `sdwan.spec.ts` (bascule observée dans Edge) |
 | VPN | Trafic entre sites par le tunnel ; tunnel coupé observable | atteint pour le site à site : `engine/firewall-vpn.test.ts` (négociation, refus d'authentification et de sélecteurs, ping et TCP par le tunnel sans adresse privée sur R1, contrôles manqués datés, tunnel tombé et trafic refusé, renégociation, réseau hors tunnel rejeté, déterminisme), `project/vpn.test.ts`, `i18n/simulation.test.ts` (textes et inspecteur sur traces réelles), `vpn.spec.ts` ; accès distant atteint : `engine/firewall-remote-access.test.ts` (attribution, ping et TCP avec l'adresse attribuée sans adresse privée sur R1, deux postes, plage épuisée, identifiant refusé, déconnexion, poste perdu à 20 s, déterminisme), `project/vpn.test.ts`, `i18n/simulation.test.ts`, `remote-access.spec.ts` |
-| HA | Bascule actif/passif observable, sessions conservées ; pare-feux logiques isolés | à faire |
+| HA | Bascule actif/passif observable, sessions conservées ; pare-feux logiques isolés | atteint pour la HA : `engine/firewall-ha.test.ts` (élection, MAC et adresses virtuelles, passif muet, sessions recopiées, bascule sans perte du ping en cours, retour, dernier battement du membre déchu, deux actifs sans lien de battement, déterminisme), `project/ha.test.ts`, `i18n/simulation.test.ts`, `ha.spec.ts` ; pare-feux logiques (6b) à faire |
+
+### Vérifications de la tranche haute disponibilité (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche VPN d'accès distant commitée (`2586732`).
+- Aucune norme ne décrit la HA d'un pare-feu : protocole NetForge documenté ([protocols/pare-feu.md](protocols/pare-feu.md), D-073), sans source de constructeur.
+- Aucune modification de comportement pour un document sans HA : les 303 tests du moteur antérieurs passent sans modification.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **753 tests** : format 258, moteur 309, interface 131, contrats 2, API 53 sur PostgreSQL réel ;
+  - bundle principal 1 622 kB (460 kB gzip), Worker 403 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` :
+  - premier passage : 59 réussis, 1 échec dans `remote-access.spec.ts` (section « Accès distant » dupliquée) ;
+  - cause : la nouvelle section HA et la section d'accès distant prenaient la même clé React (« none ») quand elles sont vides ; clés préfixées ;
+  - second passage complet : **60 parcours** réussis, dont les 2 de `ha.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15).
+- Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : état HA des deux membres (● actif, ○ passif, en plus de la couleur), adresses virtuelles et MAC, section de configuration.
+- Défauts trouvés et corrigés en route, grâce à l'inspection des captures :
+  - au moment de la bascule, le nouvel actif n'avait recopié aucune session : le membre déchu passait passif avant d'envoyer son battement, qui partait vide ; il transmet désormais une dernière fois ses sessions (test dédié) ;
+  - résumés de configuration coupés au milieu des mots.
+- Format **v24**, moteur **0.22.0**, correcteur **v15**, exercices **v5**.
+- Limites connues : voir [protocols/pare-feu.md](protocols/pare-feu.md) et D-073.
+  - Protocole de battement propre à NetForge, lien unique, préemption toujours active.
+  - Configuration non synchronisée ; tunnels, compteurs et journal non recopiés.
 
 ### Vérifications de la tranche VPN d'accès distant (2026-11-14, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

@@ -1135,6 +1135,50 @@ export function setVpnRemoteAccess(
   return withFirewall(doc, context, { ...firewall, remoteAccess });
 }
 
+/**
+ * Haute disponibilité (v24) : groupe, priorité, interface des battements,
+ * interfaces surveillées ; null la retire. Les adresses virtuelles déjà
+ * déclarées sont conservées.
+ */
+export function setFirewallHa(
+  doc: NfgDocument,
+  params: { deviceId: string; value: { group: number; priority: number; heartbeat: string; monitored: readonly string[] } | null },
+): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { device, firewall } = context;
+  if (params.value === null) {
+    if (firewall.ha === null) return fail(error("ha.not-configured", {}));
+    return withFirewall(doc, context, { ...firewall, ha: null });
+  }
+  const input = params.value;
+  const valid = (value: number) => Number.isInteger(value) && value >= 1 && value <= 255;
+  for (const portId of [input.heartbeat, ...input.monitored]) {
+    if (!findPort(device.model, portId)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId }));
+  }
+  const monitored = [...new Set(input.monitored)];
+  if (!valid(input.group) || !valid(input.priority) || monitored.length > FIREWALL_LIMITS.haMonitored) return fail(error("ha.invalid", { max: FIREWALL_LIMITS.haMonitored }));
+  if (monitored.includes(input.heartbeat)) return fail(error("ha.heartbeat-shared", { portId: input.heartbeat }));
+  const ha = { group: input.group, priority: input.priority, heartbeat: input.heartbeat, monitored, virtualAddresses: firewall.ha?.virtualAddresses ?? [] };
+  return withFirewall(doc, context, { ...firewall, ha });
+}
+
+/** Adresse virtuelle de la HA (v24) sur une interface ; null la retire. La HA doit être configurée. */
+export function setHaVirtualAddress(doc: NfgDocument, params: { deviceId: string; portId: string; address: string | null }): CommandResult {
+  const context = firewallOf(doc, params.deviceId);
+  if (!isContext(context)) return context;
+  const { device, firewall } = context;
+  if (!firewall.ha) return fail(error("ha.not-configured", {}));
+  if (!findPort(device.model, params.portId)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
+  const others = firewall.ha.virtualAddresses.filter((item) => item.interface !== params.portId);
+  if (params.address === null) return withFirewall(doc, context, { ...firewall, ha: { ...firewall.ha, virtualAddresses: others } });
+  if (!isIpv4Address(params.address)) return fail(error("ipv4.invalid-address", { value: params.address }));
+  if (params.portId === firewall.ha.heartbeat) return fail(error("ha.heartbeat-shared", { portId: params.portId }));
+  if (others.length >= FIREWALL_LIMITS.haVirtualAddresses) return fail(error("firewall.too-many", { max: FIREWALL_LIMITS.haVirtualAddresses }));
+  const virtualAddresses = [...others, { interface: params.portId, address: params.address }].sort((a, b) => a.interface.localeCompare(b.interface));
+  return withFirewall(doc, context, { ...firewall, ha: { ...firewall.ha, virtualAddresses } });
+}
+
 /** Sondes SD-WAN (v21) : cible (null : passerelle de chaque membre), intervalle, seuils d'échecs et de réussites. */
 export function setSdwanProbe(doc: NfgDocument, params: { deviceId: string; target: string | null; intervalSeconds: number; failures: number; recoveries: number }): CommandResult {
   const context = firewallOf(doc, params.deviceId);

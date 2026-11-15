@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 23,
+  "schemaVersion": 24,
   "models": {
     "catalog": 4
   },
@@ -275,7 +275,8 @@
           "recoveries": 2
         },
         "tunnels": [],
-        "remoteAccess": null
+        "remoteAccess": null,
+        "ha": null
       }
     },
     "r1": {

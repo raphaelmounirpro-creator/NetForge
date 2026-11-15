@@ -30,6 +30,8 @@ import {
   setSdwanProbe,
   setVpnTunnel,
   setVpnRemoteAccess,
+  setFirewallHa,
+  setHaVirtualAddress,
   deleteFirewallPolicy,
   moveFirewallPolicy,
   setInterfaceDhcp,
@@ -125,6 +127,7 @@ export type CliRequest =
   | { readonly kind: "show-firewall-objects" }
   | { readonly kind: "show-sdwan" }
   | { readonly kind: "show-vpn" }
+  | { readonly kind: "show-ha" }
   | { readonly kind: "vpn-connect"; readonly gateway: string; readonly keyId: string }
   | { readonly kind: "vpn-disconnect" }
   | { readonly kind: "clear-table"; readonly table: "arp" | "mac" }
@@ -1640,6 +1643,56 @@ const COMMANDS: readonly CommandSpec[] = [
     },
   },
   {
+    id: "ha",
+    words: ["ha"],
+    syntax: "group <1-255> priority <1-255> heartbeat <port> [monitor <port>[,…]] | delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: [],
+    maxArgs: 8,
+    run: ({ device, mode, args }) => {
+      if (args.length === 1 && args[0]?.toLowerCase() === "delete") return ok(mode, { edit: (doc) => setFirewallHa(doc, { deviceId: device.id, value: null }) });
+      const values: Record<string, string | undefined> = { group: undefined, priority: undefined, heartbeat: undefined, monitor: "" };
+      for (let index = 0; index < args.length; index += 2) {
+        const word = (args[index] ?? "").toLowerCase();
+        const value = args[index + 1];
+        if (!(word in values)) return fail(mode, "cli.unexpected-argument", { word: args[index] ?? "" });
+        if (value === undefined) return fail(mode, "cli.missing-argument", { argument: word });
+        values[word] = value;
+      }
+      for (const word of ["group", "priority", "heartbeat"]) if (values[word] === undefined) return fail(mode, "cli.missing-argument", { argument: word });
+      const number = (text: string | undefined) => (text !== undefined && /^\d{1,3}$/.test(text) ? Number(text) : Number.NaN);
+      const monitored = (values["monitor"] ?? "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => item !== "");
+      const value = { group: number(values["group"]), priority: number(values["priority"]), heartbeat: (values["heartbeat"] ?? "").toLowerCase(), monitored };
+      return ok(mode, { edit: (doc) => setFirewallHa(doc, { deviceId: device.id, value }) });
+    },
+  },
+  {
+    id: "ha-virtual-address",
+    words: ["ha", "virtual-address"],
+    syntax: "<port> <adresse> | <port> delete",
+    modes: ["config"],
+    devices: ["firewall"],
+    required: ["port", "adresse"],
+    maxArgs: 2,
+    run: ({ device, mode, args }) => {
+      const [portText = "", second = ""] = args;
+      const portId = portText.toLowerCase();
+      const address = second.toLowerCase() === "delete" ? null : second;
+      return ok(mode, { edit: (doc) => setHaVirtualAddress(doc, { deviceId: device.id, portId, address }) });
+    },
+  },
+  {
+    id: "show-ha",
+    words: ["show", "ha"],
+    syntax: "",
+    modes: ALL_MODES,
+    devices: ["firewall"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-ha" } }),
+  },
+  {
     id: "vpn-remote-access",
     words: ["vpn", "remote-access"],
     syntax: "interface <port> pool <début>-<fin> networks <réseau>/<préfixe>[,…] key <identifiant> | delete",
@@ -2065,6 +2118,11 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
       lines.push(`vpn tunnel ${tunnel.name} interface ${tunnel.interface} peer ${tunnel.peer} local ${cidrs(tunnel.localNetworks)} remote ${cidrs(tunnel.remoteNetworks)} key ${tunnel.keyId}`);
     }
     const remote = firewall.remoteAccess;
+    const ha = firewall.ha;
+    if (ha) {
+      lines.push(`ha group ${String(ha.group)} priority ${String(ha.priority)} heartbeat ${ha.heartbeat}${ha.monitored.length > 0 ? ` monitor ${ha.monitored.join(",")}` : ""}`);
+      for (const item of ha.virtualAddresses) lines.push(`ha virtual-address ${item.interface} ${item.address}`);
+    }
     if (remote) lines.push(`vpn remote-access interface ${remote.interface} pool ${remote.poolStart}-${remote.poolEnd} networks ${cidrs(remote.networks)} key ${remote.keyId}`);
     if (firewall.clock.day !== DEFAULT_FIREWALL_CLOCK.day || firewall.clock.minutes !== DEFAULT_FIREWALL_CLOCK.minutes) lines.push(`clock ${firewall.clock.day} ${formatClockTime(firewall.clock.minutes)}`);
     for (const policy of firewall.policies) {

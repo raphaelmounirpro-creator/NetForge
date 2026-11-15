@@ -1,6 +1,6 @@
 # Pare-feu NG-100 : zones, politiques et suivi de connexions
 
-Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4), puis SD-WAN à sondes ICMP (tranche 5a), VPN IPsec site à site (tranche 5b) et d'accès distant (tranche 5c), pédagogiques.
+Niveau : pédagogique simplifié. Pare-feu à états : zones, objets, politiques ordonnées, compteurs, règles masquées et sessions (tranche 2), puis NAT source et de destination, publication de serveurs et horaires (tranche 3), puis profils de sécurité simulés sur des requêtes web simulées (tranche 4), puis SD-WAN à sondes ICMP (tranche 5a), VPN IPsec site à site (tranche 5b) et d'accès distant (tranche 5c), pédagogiques, puis haute disponibilité actif/passif (tranche 6a).
 
 Le NG-100 est un équipement générique : il ne reproduit l'interface ni le comportement d'aucun produit commercial. Ses six ports RJ45 (ge0 à ge5) sont des interfaces routées. On peut leur donner une adresse IPv4 et des routes statiques, comme à un routeur. Il ne fait pas de routage dynamique et n'a pas de sous-interface.
 
@@ -142,6 +142,23 @@ Un pare-feu peut accepter des postes nomades : interface d'écoute, plage d'adre
 
 Exemple (scénario `remoteAccessScenario`) : NOM1 (192.0.2.10) se connecte à FW1 (203.0.113.2) et reçoit 10.8.0.10 ; son ping vers PC1 (192.168.1.10) passe la politique 10 (VPN → LAN) et PC1 voit la source 10.8.0.10. R1 ne voit que les adresses publiques.
 
+## Haute disponibilité actif/passif
+
+Aucune norme ne décrit la haute disponibilité d'un pare-feu ; les constructeurs ont chacun leur protocole. NetForge en simule les notions observables avec un protocole à lui, décrit ici, sans reprendre celui d'un constructeur.
+
+Deux pare-feux d'un même groupe sont reliés par un **câble dédié aux battements**. Chacun a sa propre configuration (adresses propres, politiques, plages) ; l'élève configure les deux de la même façon, sauf la priorité.
+
+- **Battements** : chaque seconde, un datagramme UDP diffusé sur l'interface de battement (port 49999, port fictif de la plage dynamique). Il porte le groupe, la priorité effective, le rôle et un numéro de départage (MAC de l'interface de battement). Un pair sans battement depuis 3 s est perdu (valeurs NetForge).
+- **Priorité effective** : la priorité configurée (1 à 255), ou 0 si l'une des interfaces surveillées est inactive.
+- **Élection** : est actif le membre sans pair vivant, ou de plus haute priorité effective ; à égalité, la plus petite MAC de battement. Un membre qui retrouve la meilleure priorité reprend la main. Au démarrage, un membre attend une seconde le battement de son pair avant de se déclarer seul actif.
+- **Adresses virtuelles** : sur chaque interface choisie, une adresse que seul le membre actif tient, avec une MAC virtuelle commune à la grappe (bloc administré localement 02:4e:46, puis le groupe et les deux derniers octets de l'adresse). Les postes l'utilisent comme passerelle ; une plage de NAT source sur une adresse virtuelle garde la même adresse publique après une bascule.
+- **Nouvel actif** : il réarme les sessions recopiées et envoie un ARP gratuit pour chaque adresse virtuelle ; les switches apprennent son port, les postes gardent la même MAC de passerelle.
+- **Membre passif** : il ne relaie aucun paquet et ne répond ni pour les adresses virtuelles ni pour les adresses traduites ; il reçoit seulement les battements.
+- **Sessions recopiées** : chaque battement de l'actif contient ses sessions ; le passif remplace sa table par celle-ci. Un membre qui vient de perdre la main transmet une dernière fois ses sessions. Après une bascule, un flux en cours continue sans nouvelle décision de politique.
+- **Lien de battement coupé** : chaque membre se croit seul et devient actif ; deux actifs se disputent alors les adresses virtuelles. C'est la limite à faire observer.
+
+Exemple (scénario `haScenario`) : FW1 (priorité 200) est actif, FW2 (100) passif. Pendant un ping de PC1 vers EXT, la coupure du câble de ge0 (surveillée) ramène FW1 à 0 au battement suivant ; FW2 devient actif, annonce les adresses virtuelles, et les échos suivants passent par la session recopiée.
+
 ## SD-WAN (sondes et bascule)
 
 Un pare-feu peut répartir sa sortie vers Internet entre **deux à quatre liens** (membres). Chaque membre est une interface, une passerelle et une priorité de 1 à 100 (la plus petite est préférée).
@@ -217,6 +234,13 @@ Exemple (scénario `sdwanScenario`) : ge2 (priorité 1) et ge3 (priorité 2), so
   - un pare-feu placé entre les deux extrémités refuse l'ESP qui le traverse (protocole non suivi) ;
   - aucune erreur ICMP n'est émise pour un paquet ESP perdu en route ; la perte est constatée par le contrôle de vivacité ;
   - vérification des sélecteurs à la réception seulement : l'émetteur encapsule tout flux routé vers le tunnel et autorisé par une politique.
+- **Haute disponibilité** :
+  - protocole de battement propre à NetForge, sans authentification ni chiffrement ;
+  - un seul lien de battement, sans secours ;
+  - pas de synchronisation de la configuration : chaque membre a la sienne ;
+  - sessions recopiées au plus une seconde après leur création ; compteurs, journal, tunnels VPN, postes distants et état SD-WAN ne sont pas recopiés (les tunnels se renégocient) ;
+  - actif/passif seulement (pas d'actif/actif ni de répartition de charge) ;
+  - préemption toujours active.
 - **SD-WAN** :
   - choix du lien par priorité et disponibilité seulement : pas de répartition de charge, de seuils de latence, de gigue ou de pertes en pourcentage, ni de règles par application ;
   - une coupure de l'interface d'un membre n'est constatée que par les sondes (pas de bascule immédiate sur l'état du lien) ;
@@ -266,6 +290,15 @@ Exemple (scénario `sdwanScenario`) : ge2 (priorité 1) et ge3 (priorité 2), so
   - déterminisme.
 - `apps/web/e2e/remote-access.spec.ts` : connexion au formulaire, ping, état du poste et du pare-feu, déconnexion à la console ; formulaire du pare-feu et console équivalents, identifiant refusé.
 - `apps/web/e2e/vpn.spec.ts` : tunnel établi, ping par le tunnel, en-tête ESP dans l'inspecteur, tunnel tombé après une coupure, `show vpn` ; formulaire et console équivalents.
+- `packages/engine/src/firewall-ha.test.ts` (scénario `haScenario`) :
+  - élection au premier battement, ARP gratuit des adresses virtuelles ;
+  - trafic par la MAC virtuelle, NAT sur l'adresse virtuelle, passif qui ne relaie rien, sessions recopiées ;
+  - bascule après la perte d'une interface surveillée, ping continué par la session recopiée, retour de FW1 ;
+  - session transmise par le dernier battement du membre déchu ;
+  - lien de battement coupé : deux actifs ;
+  - déterminisme.
+- `packages/project/src/ha.test.ts` : configuration, refus, adresse virtuelle hors réseau signalée, console équivalente et rejouable, migration v23 → v24.
+- `apps/web/e2e/ha.spec.ts` : rôles et adresses virtuelles affichés, bascule observée en lecture accélérée, ping après bascule, `show ha` ; formulaire et console équivalents.
 - `packages/engine/src/firewall-sdwan.test.ts` (scénario `sdwanScenario`) :
   - chaque lien sondé par son interface, trafic par le membre de meilleure priorité, route SD-WAN ;
   - panne au-delà du premier routeur : pertes datées, mise hors service à 8 s, bascule, session de l'ancien lien supprimée, NAT par le nouveau lien ; retour après 2 réponses ;

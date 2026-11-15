@@ -457,3 +457,12 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Contrôle mutuel de vivacité** (5 s, 3 manqués), comme pour les tunnels ; la déconnexion annonce la suppression de la SA (charge Delete, §3.11).
 - **Paquets de tunnel jamais tunnelés** : les messages IKE et ESP ignorent les routes « VPN » ; cela évite une boucle si la passerelle appartenait aux réseaux protégés.
 - **Versions** : format v23 (migration : pas d'accès distant), moteur 0.21.0, protocole du Worker étendu (commandes `vpn-connect` et `vpn-disconnect`, validées par Zod). Correcteur inchangé (v15), exercices inchangés (v5).
+
+## D-073 — Haute disponibilité actif/passif à protocole NetForge, format v24 (phase 10)
+
+- **Protocole propre, documenté** : les constructeurs ont chacun le leur et aucun n'est normalisé ; NetForge simule les notions observables (battements, élection, interfaces surveillées, adresses et MAC virtuelles, ARP gratuit, sessions recopiées) sans prétendre reproduire l'un d'eux. Le port UDP 49999 est fictif.
+- **Configuration par membre**, pas de synchronisation de configuration : chaque pare-feu garde ses adresses propres et ses politiques ; seules les adresses virtuelles basculent. L'élève voit ainsi ce qui doit être identique sur les deux membres.
+- **Adresses virtuelles** inspirées du principe de VRRP (adresse et MAC partagées, ARP gratuit), mais sans reprendre son format ni sa MAC 00:00:5e : bloc administré localement 02:4e:46.
+- **Sessions dans chaque battement** plutôt qu'une synchronisation au fil de l'eau : une seule règle, observable dans l'inspecteur, et un membre déchu transmet une dernière fois ses sessions. Une session créée moins d'une seconde avant une panne brutale peut être perdue, comme le montre la documentation.
+- **Lien de battement unique** : sa coupure produit deux actifs, comportement à faire observer plutôt qu'à masquer.
+- **Versions** : format v24 (migration : pas de HA), moteur 0.22.0. Correcteur inchangé (v15), exercices inchangés (v5).

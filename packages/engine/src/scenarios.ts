@@ -28,6 +28,8 @@ import {
   setSdwanProbe,
   setVpnTunnel,
   setVpnRemoteAccess,
+  setFirewallHa,
+  setHaVirtualAddress,
   type Application,
   type WebCategory,
   type WeekDay,
@@ -251,6 +253,39 @@ export function vpnScenario(options: { keyMismatch?: boolean; selectorMismatch?:
     builder.device("srv", "PC", 300, 400).link("fw1", "ge1", "srv", "eth0").ip("fw1", "ge1", "10.0.0.1/24").zone("fw1", "ge1", "dmz")
       .ip("srv", "eth0", "10.0.0.10/24").gateway("srv", "10.0.0.1")
       .policy("fw1", 15, { from: ["dmz"], to: ["vpn"], log: true });
+  }
+  return builder.build();
+}
+
+/**
+ * Haute disponibilité actif/passif (v24) : FW1 (priorité 200) et FW2 (100),
+ * groupe 1, battements sur le câble dédié ge5–ge5, interfaces surveillées
+ * ge0 et ge2. Adresses virtuelles : 192.168.1.1 (passerelle du LAN) et
+ * 203.0.113.4 (NAT source, plage PUBLIC). LAN : PC1 192.168.1.10 (passerelle
+ * virtuelle) et PC2 192.168.1.11 (passerelle 192.168.1.3, adresse propre de
+ * FW2) par SW1 ; WAN : R1 203.0.113.1 par SW2, puis EXT 198.51.100.10 (TCP 80).
+ * Câbles : l1 PC1–SW1, l2 PC2–SW1, l3 SW1–FW1 ge0, l4 SW1–FW2 ge0,
+ * l5 FW1 ge2–SW2, l6 FW2 ge2–SW2, l7 SW2–R1, l8 R1–EXT, l9 FW1 ge5–FW2 ge5.
+ */
+export function haScenario(): NfgDocument {
+  const builder = new ScenarioBuilder("ha", "Pare-feu : haute disponibilité actif/passif")
+    .device("pc1", "PC", 80, 120).device("pc2", "PC", 80, 320).device("sw1", "S-24", 260, 220)
+    .device("fw1", "NG-100", 460, 120).device("fw2", "NG-100", 460, 320).device("sw2", "S-24", 660, 220)
+    .device("r1", "R-200", 840, 220).device("ext", "PC", 1020, 220)
+    .link("pc1", "eth0", "sw1", "ge1").link("pc2", "eth0", "sw1", "ge2").link("sw1", "ge3", "fw1", "ge0").link("sw1", "ge4", "fw2", "ge0")
+    .link("fw1", "ge2", "sw2", "ge1").link("fw2", "ge2", "sw2", "ge2").link("sw2", "ge3", "r1", "ge0").link("r1", "ge1", "ext", "eth0")
+    .link("fw1", "ge5", "fw2", "ge5")
+    .ip("pc1", "eth0", "192.168.1.10/24").gateway("pc1", "192.168.1.1")
+    .ip("pc2", "eth0", "192.168.1.11/24").gateway("pc2", "192.168.1.3")
+    .ip("r1", "ge0", "203.0.113.1/29").ip("r1", "ge1", "198.51.100.1/24")
+    .ip("ext", "eth0", "198.51.100.10/24").gateway("ext", "198.51.100.1").listen("ext", "tcp", 80);
+  for (const [fw, lan, wan, priority] of [["fw1", "192.168.1.2/24", "203.0.113.2/29", 200], ["fw2", "192.168.1.3/24", "203.0.113.3/29", 100]] as const) {
+    builder
+      .ip(fw, "ge0", lan).ip(fw, "ge2", wan).route(fw, "0.0.0.0/0", "203.0.113.1")
+      .zone(fw, "ge0", "lan").zone(fw, "ge2", "wan")
+      .fwAddress(fw, "LAN", "192.168.1.0/24").fwPool(fw, "PUBLIC", "203.0.113.4", "203.0.113.4")
+      .policy(fw, 10, { from: ["lan"], to: ["wan"], sources: ["LAN"], sourceNat: "PUBLIC", log: true })
+      .ha(fw, 1, priority, "ge5", ["ge0", "ge2"], [["ge0", "192.168.1.1"], ["ge2", "203.0.113.4"]]);
   }
   return builder.build();
 }
@@ -739,6 +774,13 @@ export class ScenarioBuilder {
       return { address, prefixLength: Number(prefix) };
     });
     this.doc = ok(setVpnRemoteAccess(this.doc, { deviceId, value: { interface: portId, poolStart, poolEnd, networks: list, keyId } }));
+    return this;
+  }
+
+  /** Haute disponibilité : groupe, priorité, interface de battement, interfaces surveillées, puis adresses virtuelles « port adresse ». */
+  ha(deviceId: string, group: number, priority: number, heartbeat: string, monitored: readonly string[], virtualAddresses: ReadonlyArray<readonly [string, string]>): this {
+    this.doc = ok(setFirewallHa(this.doc, { deviceId, value: { group, priority, heartbeat, monitored } }));
+    for (const [portId, address] of virtualAddresses) this.doc = ok(setHaVirtualAddress(this.doc, { deviceId, portId, address }));
     return this;
   }
 

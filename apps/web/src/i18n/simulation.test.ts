@@ -8,6 +8,7 @@ import {
   sdwanScenario,
   vpnScenario,
   remoteAccessScenario,
+  haScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -1092,5 +1093,70 @@ describe("VPN d'accès distant : textes", () => {
     expect(text(2, "vpn.client-rejected")).toBe("NOM2 : la connexion VPN est refusée par 203.0.113.2 (plus aucune adresse libre dans la plage).");
     expect(text(2, "vpn.client-rejected", "technical")).toMatch(/^Notification INTERNAL_ADDRESS_FAILURE \(36\) reçue/);
     expect(text(3, "vpn.client-removed")).toBe("FW1 libère l'adresse 10.8.0.10 du poste distant 192.0.2.10 : le poste ne répond plus.");
+  });
+});
+
+describe("Haute disponibilité : textes", () => {
+  const second = 1_000_000_000;
+  function haRun(steps: ReadonlyArray<readonly [number, SimCommand | null]>, until: number) {
+    const created = createSimulation(haScenario());
+    if (!created.ok) throw new Error("document refusé");
+    const sim = created.simulation;
+    const trace: TraceEntry[] = [];
+    for (const [time, command] of steps) {
+      trace.push(...sim.run({ until: time, maxEvents: 200_000 }).trace);
+      if (command) sim.enqueue(command);
+    }
+    trace.push(...sim.run({ until, maxEvents: 200_000 }).trace);
+    return { trace, snapshot: sim.snapshot() };
+  }
+  const runs = [
+    haRun(
+      [
+        [1 * second, { type: "ping", deviceId: "pc1", destination: "198.51.100.10", count: 6 }],
+        [2 * second, { type: "ping", deviceId: "pc2", destination: "198.51.100.10", count: 1 }],
+        [3.5 * second, { type: "set-link", linkId: "l3", up: false }],
+        [8 * second, { type: "set-link", linkId: "l3", up: true }],
+      ],
+      11 * second,
+    ),
+    haRun([[1.5 * second, { type: "set-link", linkId: "l9", up: false }]], 6 * second),
+  ];
+
+  it("explique battements, élection, bascule, adresses virtuelles et refus du passif aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const { trace, snapshot } of runs) {
+      const names = buildNameIndex(snapshot.devices);
+      for (const entry of trace) {
+        if (!entry.code.startsWith("ha.")) continue;
+        seen.add(entry.code === "ha.role" ? `ha.role/${String(entry.params["to"])}` : entry.code === "ha.priority" ? `ha.priority/${entry.params["effective"] === 0 ? "down" : "up"}` : entry.code);
+        for (const level of ["beginner", "technical"] as const) {
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+        }
+      }
+    }
+    for (const code of ["ha.heartbeat-sent", "ha.heartbeat-received", "ha.role/active", "ha.role/passive", "ha.peer-lost", "ha.priority/down", "ha.priority/up", "ha.gratuitous-arp", "ha.arp-reply", "ha.standby-dropped"]) {
+      expect(seen, code).toContain(code);
+    }
+    expect(traceCategory("ha.role")).toBe("firewall");
+  });
+
+  it("formule l'élection, la bascule et le refus du passif ; l'inspecteur montre le battement", () => {
+    const run = runs[0];
+    if (!run) throw new Error("scénario attendu");
+    const names = buildNameIndex(run.snapshot.devices);
+    const text = (code: string, deviceId: string, index = 0) => {
+      const entry = run.trace.filter((item) => item.code === code && item.deviceId === deviceId)[index];
+      return entry ? formatTrace(entry, names) : "";
+    };
+    expect(text("ha.role", "fw1")).toBe("FW1 devient le membre actif : sa priorité (200) l'emporte sur celle du pair (100).");
+    expect(text("ha.role", "fw2")).toBe("FW2 devient membre passif : le pair a la priorité (200 contre 100).");
+    expect(text("ha.priority", "fw1")).toBe("FW1 : l'interface surveillée ge0 est inactive, sa priorité tombe à 0.");
+    expect(text("ha.standby-dropped", "fw2")).toMatch(/^FW2, passif, ignore le paquet 192\.168\.1\.11 → 198\.51\.100\.10/);
+    const heartbeat = run.trace.find((entry) => entry.code === "ha.heartbeat-sent" && entry.deviceId === "fw1" && typeof entry.params["sessions"] === "number" && entry.params["sessions"] > 0);
+    if (!heartbeat?.pdu) throw new Error("battement attendu");
+    const layers = pduLayers(heartbeat.pdu, names);
+    expect(layers.map((layer) => layer.id)).toEqual(["ha"]);
+    expect(layers[0]?.fields.find(([label]) => label === "Sessions recopiées")?.[1]).toBe("1");
   });
 });

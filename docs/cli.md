@@ -93,6 +93,9 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `sdwan member <port> <passerelle> [priority <1-100>]` / `sdwan member <port> delete` | configuration | Membre SD-WAN (priorité 1 par défaut ; la plus petite est préférée) |
 | `sdwan probe <cible\|gateway> [interval <1-60>] [failures <1-10>] [recoveries <1-10>]` | configuration | Sondes SD-WAN : cible (gateway : passerelle de chaque membre), intervalle en secondes, pertes avant panne, réponses avant rétablissement |
 | `show sdwan` | tous | Membre actif, cible des sondes et état de chaque membre (état d'exécution) |
+| `ha group <1-255> priority <1-255> heartbeat <port> [monitor <port>[,…]]` / `ha delete` | configuration | Haute disponibilité actif/passif : groupe, priorité, interface de battement, interfaces surveillées |
+| `ha virtual-address <port> <adresse>` / `ha virtual-address <port> delete` | configuration | Adresse virtuelle tenue par le membre actif |
+| `show ha` | tous | Rôle, priorités, pair, adresses virtuelles et sessions recopiées (état d'exécution) |
 | `vpn tunnel <nom> interface <port> peer <adresse> local <réseau>/<préfixe>[,…] remote <réseau>/<préfixe>[,…] key <identifiant>` / `vpn tunnel <nom> delete` | configuration | Tunnel IPsec site à site pédagogique ; l'identifiant de clé est un libellé comparé tel quel, jamais une clé |
 | `vpn remote-access interface <port> pool <début>-<fin> networks <réseau>/<préfixe>[,…] key <identifiant>` / `vpn remote-access delete` | configuration | Accès distant du pare-feu : plage d'adresses attribuées (256 au plus), réseaux accessibles, identifiant de clé simulé |
 | `vpn connect <passerelle> key <identifiant>` / `vpn disconnect` | opération (PC) | Client VPN d'accès distant du poste (action de simulation, non enregistrée dans le projet) |

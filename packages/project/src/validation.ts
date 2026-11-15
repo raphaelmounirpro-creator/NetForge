@@ -125,6 +125,20 @@ function checkFirewall(doc: NfgDocument): Issue[] {
       else if (!config?.interfaces[tunnel.interface]?.ipv4) issues.push(warning("vpn.interface-no-address", { ...base, name: tunnel.name, portId: tunnel.interface }));
       if (firewall.tunnels.findIndex((item) => item.peer === tunnel.peer) !== index) issues.push(error("vpn.duplicate-peer", { ...base, name: tunnel.name, peer: tunnel.peer }));
     }
+    // HA (v24) : ports connus, adresse virtuelle dans le réseau de son interface (avertissement), pas deux fois la même.
+    const ha = firewall.ha;
+    if (ha) {
+      for (const portId of [ha.heartbeat, ...ha.monitored, ...ha.virtualAddresses.map((item) => item.interface)]) {
+        if (!findPort(device.model, portId)) issues.push(error("firewall.unknown-port", { ...base, portId }));
+      }
+      for (const [index, item] of ha.virtualAddresses.entries()) {
+        if (ha.virtualAddresses.findIndex((other) => other.address === item.address) !== index) issues.push(error("ha.duplicate-virtual", { ...base, address: item.address }));
+        const ipv4 = config?.interfaces[item.interface]?.ipv4;
+        const value = parseIpv4(item.address);
+        const own = ipv4 ? parseIpv4(ipv4.address) : null;
+        if (!ipv4 || value === null || own === null || !inSameSubnet(value, own, ipv4.prefixLength) || value === own) issues.push(warning("ha.virtual-not-connected", { ...base, portId: item.interface, address: item.address }));
+      }
+    }
     const remote = firewall.remoteAccess;
     if (remote) {
       if (!findPort(device.model, remote.interface)) issues.push(error("firewall.unknown-port", { ...base, portId: remote.interface }));

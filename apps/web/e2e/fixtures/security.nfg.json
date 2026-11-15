@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 23,
+  "schemaVersion": 24,
   "models": {
     "catalog": 4
   },
@@ -242,7 +242,8 @@
         ],
         "sdwan": null,
         "tunnels": [],
-        "remoteAccess": null
+        "remoteAccess": null,
+        "ha": null
       }
     },
     "r1": {

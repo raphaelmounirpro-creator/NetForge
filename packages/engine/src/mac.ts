@@ -30,6 +30,16 @@ export function vrrpMac(vrid: number): MacAddress {
   return `00:00:5e:00:01:${(vrid & 0xff).toString(16).padStart(2, "0")}`;
 }
 
+/**
+ * MAC virtuelle d'une adresse de haute disponibilité (choix NetForge) : bloc
+ * administré localement 02:4e:46 (« NF »), groupe, deux derniers octets de
+ * l'adresse. Identique sur les deux membres d'une même grappe.
+ */
+export function haVirtualMac(group: number, address: number): MacAddress {
+  const hex = (value: number) => (value & 0xff).toString(16).padStart(2, "0");
+  return `02:4e:46:${hex(group)}:${hex(address >>> 8)}:${hex(address)}`;
+}
+
 /** FNV-1a 32 bits : hachage simple et stable, sans dépendance. */
 function fnv1a(text: string, offset = 0x811c9dc5): number {
   let hash = offset >>> 0;

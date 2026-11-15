@@ -55,6 +55,7 @@ import {
   RIP_MULTICAST,
   RIP_PORT,
   IKE_PORT,
+  HA_PORT,
   UNSPECIFIED_ADDRESS,
   ZERO_MAC,
   frameBytes,
@@ -94,6 +95,8 @@ import {
   type EspPacket,
   type IkeMessage,
   type IkeRejectReason,
+  type HaHeartbeat,
+  type HaSessionRecord,
 } from "./pdu.js";
 import { compareLsa, compareLsaKeys, compareRouterIds, electDesignatedRouter, lsaHeader, lsaKey, sameLsaContent, shortestPaths, type SpfRoute } from "./ospf.js";
 import { Prng } from "./prng.js";
@@ -163,6 +166,7 @@ type EventValue =
   | { readonly type: "app-wait"; readonly connectionId: string }
   | { readonly type: "sdwan-probe"; readonly deviceId: string }
   | { readonly type: "vpn-start"; readonly deviceId: string }
+  | { readonly type: "ha-tick"; readonly deviceId: string }
   | { readonly type: "vpn-tick"; readonly deviceId: string }
   | { readonly type: "vpn-client-tick"; readonly deviceId: string; readonly generation: number }
   | { readonly type: "sdwan-timeout"; readonly deviceId: string; readonly portId: string; readonly sequence: number }
@@ -427,6 +431,18 @@ interface TunnelState {
   packetsOut: number;
   packetsIn: number;
 }
+
+/** Haute disponibilité d'un pare-feu : rôle, pair vu par ses battements, dernière priorité effective. */
+interface HaState {
+  role: "init" | "active" | "passive";
+  peer: { priority: number; role: HaHeartbeat["role"]; serial: MacAddress; lastSeen: SimTime } | null;
+  effective: number;
+  synced: number;
+}
+
+/** Battement toutes les secondes, pair perdu après 3 s de silence (valeurs NetForge). */
+const HA_INTERVAL_SECONDS = 1;
+const HA_DEAD_SECONDS = 3;
 
 /** Client VPN d'accès distant d'un PC. */
 interface VpnClientState {
@@ -884,6 +900,7 @@ export class Simulation {
   private readonly vpn = new Map<string, Map<string, TunnelState>>();
   /** Client VPN des PC, par PC. */
   private readonly vpnClients = new Map<string, VpnClientState>();
+  private readonly ha = new Map<string, HaState>();
   /** Postes de l'accès distant, par pare-feu puis par adresse attribuée. */
   private readonly remoteClients = new Map<string, Map<string, RemoteClientState>>();
 
@@ -1026,6 +1043,13 @@ export class Simulation {
       state.active = bestSdwanMember(state);
       this.sdwan.set(device.id, state);
       this.schedule(0, { type: "sdwan-probe", deviceId: device.id });
+    }
+    // HA : premier battement à 0 s (échange : l'élection est calculée par « Terminer les échanges »), puis chaque seconde.
+    for (const device of this.network.devices.values()) {
+      const config = device.firewall?.ha;
+      if (!config) continue;
+      this.ha.set(device.id, { role: "init", peer: null, effective: config.priority, synced: 0 });
+      this.schedule(0, { type: "ha-tick", deviceId: device.id });
     }
     // Tunnels : l'extrémité d'adresse la plus petite négocie (choix NetForge, évite deux demandes croisées) ;
     // première négociation à 0 s (échange), puis contrôle toutes les 5 s (tâche de fond).
@@ -1476,6 +1500,9 @@ export class Simulation {
       case "vpn-start":
         this.onVpnStart(value.deviceId);
         return;
+      case "ha-tick":
+        this.onHaTick(value.deviceId);
+        return;
       case "vpn-tick":
         this.onVpnTick(value.deviceId);
         return;
@@ -1714,6 +1741,122 @@ export class Simulation {
     const id = exchange ?? `ike-${device.id}-${tunnel?.name ?? destination}#${String(message.messageId)}`;
     this.emit("vpn.ike-sent", { tunnel: tunnel?.name ?? null, type: message.type, peer: destination, reason: message.reason, remote }, { device, exchange: id, pdu: message });
     this.sendLocal(device, { source: from, destination, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: IKE_PORT, destinationPort: IKE_PORT, payload: message } }, { kind: "local" }, id, false);
+  }
+
+  // ------------------------------------------------------------ Haute disponibilité (v24)
+
+  private haRole(device: RuntimeDevice): HaState["role"] | null {
+    return this.ha.get(device.id)?.role ?? null;
+  }
+
+  /** Adresse virtuelle tenue par ce pare-feu (membre actif) sur ce port, ou sur n'importe quel port. */
+  private haVirtual(device: RuntimeDevice, portId: string | null, value: number): { readonly mac: MacAddress; readonly address: string } | null {
+    if (this.haRole(device) !== "active") return null;
+    return device.firewall?.ha?.virtual.find((item) => item.value === value >>> 0 && (portId === null || item.portId === portId)) ?? null;
+  }
+
+  /** Priorité effective : 0 si une interface surveillée est inactive. */
+  private haEffective(device: RuntimeDevice): { readonly priority: number; readonly down: string | null } {
+    const config = device.firewall?.ha;
+    if (!config) return { priority: 0, down: null };
+    const down = config.monitored.find((portId) => {
+      const port = device.portById.get(portId);
+      return !port || !this.isUp(port);
+    });
+    return { priority: down === undefined ? config.priority : 0, down: down ?? null };
+  }
+
+  private onHaTick(deviceId: string): void {
+    const device = this.device(deviceId);
+    const config = device.firewall?.ha;
+    const state = this.ha.get(deviceId);
+    if (!config || !state) return;
+    if (state.peer && this.clock - state.peer.lastSeen > fromSeconds(HA_DEAD_SECONDS)) {
+      this.emit("ha.peer-lost", { lastSeen: state.peer.lastSeen, dead: HA_DEAD_SECONDS }, { device });
+      state.peer = null;
+    }
+    const effective = this.haEffective(device);
+    if (effective.priority !== state.effective) {
+      this.emit("ha.priority", { priority: config.priority, effective: effective.priority, interface: effective.down }, { device });
+      state.effective = effective.priority;
+    }
+    // Seul au démarrage : on attend une seconde un éventuel battement du pair avant de se déclarer actif.
+    const wasActive = state.role === "active";
+    if (state.role !== "init" || state.peer || this.clock >= fromSeconds(HA_INTERVAL_SECONDS)) this.haElect(device, state);
+    // Un membre qui vient de perdre la main transmet une dernière fois ses sessions au nouvel actif.
+    this.sendHeartbeat(device, state, wasActive);
+    this.schedule(this.clock + fromSeconds(HA_INTERVAL_SECONDS), { type: "ha-tick", deviceId }, true);
+  }
+
+  /** Élection : actif sans pair vivant, ou avec la plus haute priorité effective ; à égalité, le plus petit numéro de départage. */
+  private haElect(device: RuntimeDevice, state: HaState): void {
+    const config = device.firewall?.ha;
+    const port = config ? device.portById.get(config.heartbeat) : undefined;
+    if (!config || !port) return;
+    const peer = state.peer;
+    const mine = state.effective;
+    const active = !peer || mine > peer.priority || (mine === peer.priority && port.mac < peer.serial);
+    const role = active ? "active" : "passive";
+    if (role === state.role) return;
+    const reason = !peer ? (state.role === "init" ? "alone" : "peer-lost") : active ? "higher" : "lower";
+    this.emit("ha.role", { from: state.role, to: role, reason, priority: mine, peerPriority: peer?.priority ?? null }, { device });
+    state.role = role;
+    this.dirtyDevices.add(device.id);
+    if (role !== "active") return;
+    // Nouveau membre actif : sessions recopiées réarmées, ARP gratuit pour chaque adresse virtuelle (les switches apprennent son port).
+    const firewall = this.firewallState(device.id);
+    for (const [key, session] of firewall.sessions) this.armFirewallExpiry(device, key, session);
+    for (const item of config.virtual) {
+      const out = device.portById.get(item.portId);
+      if (!out || !this.isUp(out)) continue;
+      const frame: EthernetFrame = {
+        kind: "ethernet",
+        source: item.mac,
+        destination: BROADCAST_MAC,
+        payload: { kind: "arp", operation: "request", senderMac: item.mac, senderIp: item.address, targetMac: ZERO_MAC, targetIp: item.address },
+      };
+      this.emit("ha.gratuitous-arp", { address: item.address, mac: item.mac }, { device, port: out, pdu: frame.payload });
+      this.transmit(device, out, frame, null);
+    }
+  }
+
+  private sendHeartbeat(device: RuntimeDevice, state: HaState, wasActive = false): void {
+    const config = device.firewall?.ha;
+    const port = config ? device.portById.get(config.heartbeat) : undefined;
+    if (!config || !port || !this.isUp(port)) return;
+    const sessions = state.role === "active" || wasActive ? [...this.firewallState(device.id).sessions.values()].map(sessionRecord) : null;
+    const message: HaHeartbeat = { kind: "ha", group: config.group, priority: state.effective, role: state.role, serial: port.mac, sessions };
+    this.emit("ha.heartbeat-sent", { priority: state.effective, role: state.role, sessions: sessions?.length ?? null }, { device, port, pdu: message });
+    this.broadcastUdp(device, port, port.ipv4?.address ?? UNSPECIFIED_ADDRESS, HA_PORT, HA_PORT, message, null);
+  }
+
+  /** Battement du pair reçu sur l'interface dédiée : pair vivant, sessions recopiées par un membre non actif, nouvelle élection. */
+  private onHaHeartbeat(device: RuntimeDevice, port: RuntimePort, message: HaHeartbeat, exchange: string | null): boolean {
+    const config = device.firewall?.ha;
+    const state = this.ha.get(device.id);
+    if (!config || !state || port.portId !== config.heartbeat || message.group !== config.group || message.serial === port.mac) return false;
+    state.peer = { priority: message.priority, role: message.role, serial: message.serial, lastSeen: this.clock };
+    this.emit("ha.heartbeat-received", { priority: message.priority, role: message.role, sessions: message.sessions?.length ?? null }, { device, port, exchange, pdu: message });
+    if (state.role !== "active" && message.sessions) this.haSync(device, state, message.sessions);
+    this.haElect(device, state);
+    this.dirtyDevices.add(device.id);
+    return true;
+  }
+
+  /** Table des sessions remplacée par celle de l'actif (sans temporisation tant que ce membre n'est pas actif). */
+  private haSync(device: RuntimeDevice, state: HaState, records: readonly HaSessionRecord[]): void {
+    const firewall = this.firewallState(device.id);
+    const policies = device.firewall?.policies ?? [];
+    firewall.sessions.clear();
+    firewall.replies.clear();
+    for (const record of records) {
+      const key = tupleKey(record.protocol, record.source, record.sourcePort, record.destination, record.destinationPort);
+      const profile = policies.find((policy) => policy.id === record.policyId)?.profile ?? null;
+      firewall.sessions.set(key, { ...record, profile, expiresAt: 0, generation: 0 });
+      firewall.replies.set(tupleKey(record.protocol, record.natDestination, record.natDestinationPort, record.natSource, record.natSourcePort), key);
+      firewall.nextSession = Math.max(firewall.nextSession, record.id + 1);
+    }
+    state.synced = records.length;
   }
 
   // ------------------------------------------------------------ Accès distant : client VPN d'un PC
@@ -2200,7 +2343,7 @@ export class Simulation {
   }
 
   private ownsAddress(device: RuntimeDevice, value: number): boolean {
-    return device.ports.some((port) => port.ipv4?.value === value);
+    return device.ports.some((port) => port.ipv4?.value === value) || this.haVirtual(device, null, value) !== null;
   }
 
   private latency(device: RuntimeDevice): SimTime {
@@ -2539,7 +2682,9 @@ export class Simulation {
       logical = sub;
     }
     // Maître VRRP : la MAC virtuelle est aussi la sienne ; un secours écarte ces trames (RFC 5798 §6.4.2, §6.4.3).
-    const vrrpMaster = this.vrrpOn(device, logical)?.state === "master" && this.vrrpOn(device, logical)?.mac === frame.destination;
+    const vrrpMaster =
+      (this.vrrpOn(device, logical)?.state === "master" && this.vrrpOn(device, logical)?.mac === frame.destination) ||
+      (this.haRole(device) === "active" && device.firewall?.ha?.virtual.some((item) => item.portId === logical.portId && item.mac === frame.destination) === true);
     if (frame.destination !== logical.mac && frame.destination !== BROADCAST_MAC && !vrrpMaster && !this.joinsGroup(device, logical, frame.destination)) {
       this.emit("nic.filtered", { destination: frame.destination, own: logical.mac }, { device, port: logical, exchange, pdu: frame });
       return;
@@ -2693,8 +2838,22 @@ export class Simulation {
       this.transmit(device, port, reply, exchange);
       return;
     }
+    // Adresse virtuelle de la HA : seul le membre actif répond, avec la MAC virtuelle.
+    const haVirtual = arp.operation === "request" ? this.haVirtual(device, port.portId, parseIpv4(arp.targetIp) ?? 0) : null;
+    if (haVirtual && arp.senderIp !== haVirtual.address) {
+      this.learnArp(device, state, port, arp.senderIp, arp.senderMac, exchange);
+      const reply: EthernetFrame = {
+        kind: "ethernet",
+        source: haVirtual.mac,
+        destination: arp.senderMac,
+        payload: { kind: "arp", operation: "reply", senderMac: haVirtual.mac, senderIp: haVirtual.address, targetMac: arp.senderMac, targetIp: arp.senderIp },
+      };
+      this.emit("ha.arp-reply", { address: haVirtual.address, mac: haVirtual.mac, to: arp.senderIp }, { ...where, pdu: reply.payload });
+      this.transmit(device, port, reply, exchange);
+      return;
+    }
     // Adresse virtuelle d'un pare-feu (NAT de destination) : il répond pour elle sur l'interface liée (ARP mandataire).
-    if (arp.operation === "request" && arp.targetIp !== port.ipv4.address && device.firewall && this.firewallClaims(device.firewall, port, arp.targetIp)) {
+    if (arp.operation === "request" && arp.targetIp !== port.ipv4.address && device.firewall && this.haRole(device) !== "passive" && this.firewallClaims(device.firewall, port, arp.targetIp)) {
       this.learnArp(device, state, port, arp.senderIp, arp.senderMac, exchange);
       const reply: EthernetFrame = {
         kind: "ethernet",
@@ -3002,6 +3161,12 @@ export class Simulation {
     const firewall = device.firewall;
     if (!firewall) return;
     const where: Where = { device, port, exchange, pdu: packet };
+    // Membre passif d'une HA (ou pas encore élu) : il ne traite aucun paquet ; l'actif tient les adresses virtuelles.
+    const role = this.haRole(device);
+    if (role !== null && role !== "active") {
+      this.emit("ha.standby-dropped", { role, source: packet.source, destination: packet.destination }, where);
+      return;
+    }
     const state = this.firewallState(device.id);
     const payload = packet.payload;
     const destinationValue = parseIpv4(packet.destination) ?? 0;
@@ -3339,6 +3504,21 @@ export class Simulation {
         })),
       log: [...(state?.log ?? [])],
       wallClock: this.firewallMinute(firewall),
+      ha: (() => {
+        const config = firewall.ha;
+        const state = this.ha.get(device.id);
+        return config && state
+          ? {
+              group: config.group,
+              role: state.role,
+              priority: config.priority,
+              effectivePriority: state.effective,
+              peer: state.peer ? { priority: state.peer.priority, role: state.peer.role, lastSeen: state.peer.lastSeen } : null,
+              virtualAddresses: config.virtual.map((item) => ({ interface: item.portId, address: item.address, mac: item.mac })),
+              syncedSessions: state.role === "active" ? this.firewallState(device.id).sessions.size : state.synced,
+            }
+          : null;
+      })(),
       remoteClients: [...(this.remoteClients.get(device.id)?.values() ?? [])]
         .sort((a, b) => ((parseIpv4(a.address) ?? 0) >>> 0) - ((parseIpv4(b.address) ?? 0) >>> 0))
         .map((item) => ({ address: item.address, peer: item.peer, inboundSpi: item.inboundSpi, outboundSpi: item.outboundSpi, packetsOut: item.packetsOut, packetsIn: item.packetsIn, dpdMisses: item.dpdMisses })),
@@ -3596,6 +3776,8 @@ export class Simulation {
       }
     } else if (message.kind === "app") {
       if (this.onAppDatagram(device, packet, datagram, message, exchange)) return;
+    } else if (message.kind === "ha") {
+      if (port && datagram.destinationPort === HA_PORT && this.onHaHeartbeat(device, port, message, exchange)) return;
     } else if (message.kind === "ike") {
       // Client VPN d'un PC ; ailleurs, aucun service IKE : port inaccessible comme pour tout port UDP fermé.
       if (device.kind === "pc" && datagram.destinationPort === IKE_PORT && this.vpnClients.has(device.id)) {
@@ -3618,7 +3800,7 @@ export class Simulation {
   }
 
   /** Datagramme UDP diffusé (255.255.255.255, MAC de diffusion) sur une interface, sans routage. */
-  private broadcastUdp(device: RuntimeDevice, port: RuntimePort, source: string, sourcePort: number, destinationPort: number, message: DhcpMessage, exchange: string | null): void {
+  private broadcastUdp(device: RuntimeDevice, port: RuntimePort, source: string, sourcePort: number, destinationPort: number, message: DhcpMessage | HaHeartbeat, exchange: string | null): void {
     const state = this.state(device.id);
     const identification = state.nextIdentification;
     state.nextIdentification = (state.nextIdentification + 1) & 0xffff;
@@ -6777,6 +6959,28 @@ function pingView(session: PingSession): PingView {
         failure: attempt.failure,
       }),
     ),
+  };
+}
+
+/** Session recopiée dans un battement de HA (sans temporisation ni profil, recalculés par le membre qui la reçoit). */
+function sessionRecord(session: FirewallSession): HaSessionRecord {
+  return {
+    id: session.id,
+    protocol: session.protocol,
+    source: session.source,
+    sourcePort: session.sourcePort,
+    destination: session.destination,
+    destinationPort: session.destinationPort,
+    natSource: session.natSource,
+    natSourcePort: session.natSourcePort,
+    natDestination: session.natDestination,
+    natDestinationPort: session.natDestinationPort,
+    fromZone: session.fromZone,
+    toZone: session.toZone,
+    policyId: session.policyId,
+    state: session.state,
+    firstFin: session.firstFin,
+    packets: session.packets,
   };
 }
 

@@ -2,7 +2,7 @@ import type { DeviceView } from "@netforge/engine";
 import { useId, useMemo, type ReactNode } from "react";
 import { Button } from "../../components/ui/Button";
 import { compareNames, fill, messages } from "../../i18n";
-import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
+import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText, haLines, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
 import { buildNameIndex, formatSimTime, ospfSequence, type NameIndex } from "../../i18n/simulation";
 import { useLabStore, type Selection } from "../lab/store";
 import { simulation } from "./services";
@@ -241,6 +241,18 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
               ))}
             </EntryList>
           )}
+          {(() => {
+            const ha = haLines(device.firewall);
+            return ha ? (
+              <EntryList title={messages.firewall.runtime.ha} empty={null}>
+                {ha.lines.map((line, index) => (
+                  <li key={line} className={index === 0 ? `text-xs font-semibold ${ha.active ? "text-text" : "text-text-muted"}` : "text-xs text-text-muted"}>
+                    {index === 0 ? `${ha.active ? "●" : "○"} ${line}` : line}
+                  </li>
+                ))}
+              </EntryList>
+            ) : null;
+          })()}
           {device.firewall.remoteClients.length > 0 && (
             <EntryList title={messages.firewall.runtime.remoteClients} empty={null}>
               {remoteClientLines(device.firewall).map((line) => (

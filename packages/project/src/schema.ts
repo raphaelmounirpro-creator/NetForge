@@ -28,7 +28,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 23;
+export const CURRENT_SCHEMA_VERSION = 24;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -247,6 +247,21 @@ const firewallSchema = z.strictObject({
       poolEnd: ipv4AddressSchema,
       networks: z.array(tunnelNetworkSchema).min(1).max(FIREWALL_LIMITS.tunnelNetworks),
       keyId: z.string().regex(VPN_KEY_PATTERN),
+    })
+    .nullable(),
+  /**
+   * Haute disponibilité actif/passif (v24, pédagogique) : groupe, priorité
+   * (la plus haute est active), interface des battements, interfaces
+   * surveillées (une interface tombée ramène la priorité à 0), adresses
+   * virtuelles tenues par le membre actif. null : pas de HA.
+   */
+  ha: z
+    .strictObject({
+      group: z.int().min(1).max(255),
+      priority: z.int().min(1).max(255),
+      heartbeat: portIdSchema,
+      monitored: z.array(portIdSchema).max(FIREWALL_LIMITS.haMonitored),
+      virtualAddresses: z.array(z.strictObject({ interface: portIdSchema, address: ipv4AddressSchema })).max(FIREWALL_LIMITS.haVirtualAddresses),
     })
     .nullable(),
 });

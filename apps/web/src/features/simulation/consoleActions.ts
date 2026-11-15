@@ -1,7 +1,7 @@
 import { cliPrompt, configurationCommands, interpret, type CliRequest } from "@netforge/project";
 import { fill, formatIssue, messages } from "../../i18n";
 import { formatCliError, helpLines, ipconfig, netstat, showArp, showDhcp, showDns, showInterfaces, showMac, showOspf, showOspfDatabase, showRip, showVrrp, showBgp, showBandwidth, showPon, showRoutes, showStp, showVlans } from "../../i18n/console";
-import { firewallHitLines, firewallLogText, firewallObjectLines, firewallSessionText, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
+import { firewallHitLines, firewallLogText, firewallObjectLines, firewallSessionText, haLines, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
 import { formatCommandError } from "../../i18n/simulation";
 import { useLabStore } from "../lab/store";
 import { consoleKey, EMPTY_CONSOLE, useConsoleStore } from "./consoleStore";
@@ -149,6 +149,9 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
       return;
     case "show-firewall-sessions":
       runtime(() => (view?.firewall ? (view.firewall.sessions.length === 0 ? [messages.firewall.runtime.sessionsNone] : view.firewall.sessions.map(firewallSessionText)) : []));
+      return;
+    case "show-ha":
+      runtime(() => (view?.firewall ? (haLines(view.firewall)?.lines ?? [messages.firewall.haNone]) : []));
       return;
     case "show-vpn":
       runtime(() => {

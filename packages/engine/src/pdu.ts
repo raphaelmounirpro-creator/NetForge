@@ -1,4 +1,6 @@
+import type { FirewallZone } from "@netforge/project";
 import type { MacAddress } from "./mac.js";
+import type { FirewallSessionState } from "./views.js";
 
 /**
  * Unités de données réellement modélisées, en unions discriminées qui
@@ -169,7 +171,45 @@ export interface UdpDatagram {
   readonly kind: "udp";
   readonly sourcePort: number;
   readonly destinationPort: number;
-  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage | IkeMessage;
+  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage | IkeMessage | HaHeartbeat;
+}
+
+/**
+ * Battement de haute disponibilité (NetForge, sans reprendre un protocole de
+ * constructeur) : datagramme UDP diffusé sur le lien dédié, port fictif de la
+ * plage dynamique. Il porte la priorité effective, le rôle, un numéro de
+ * départage (MAC de l'interface de battement) et, pour le membre actif, ses
+ * sessions.
+ */
+export const HA_PORT = 49_999;
+
+export interface HaSessionRecord {
+  readonly id: number;
+  readonly protocol: "tcp" | "udp" | "icmp";
+  readonly source: string;
+  readonly sourcePort: number;
+  readonly destination: string;
+  readonly destinationPort: number;
+  readonly natSource: string;
+  readonly natSourcePort: number;
+  readonly natDestination: string;
+  readonly natDestinationPort: number;
+  readonly fromZone: FirewallZone;
+  readonly toZone: FirewallZone;
+  readonly policyId: number;
+  readonly state: FirewallSessionState;
+  readonly firstFin: "original" | "reply" | null;
+  readonly packets: number;
+}
+
+export interface HaHeartbeat {
+  readonly kind: "ha";
+  readonly group: number;
+  readonly priority: number;
+  readonly role: "init" | "active" | "passive";
+  readonly serial: MacAddress;
+  /** Sessions recopiées par le membre actif (null : membre non actif). */
+  readonly sessions: readonly HaSessionRecord[] | null;
 }
 
 /** IKEv2 (RFC 7296 §2) : UDP 500 ; ESP (RFC 4303 §2) : protocole IP 50. */
@@ -555,7 +595,7 @@ export interface EthernetFrame {
   readonly payload: ArpPacket | Ipv4Packet;
 }
 
-export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket;
+export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket | HaHeartbeat;
 
 export const ZERO_MAC: MacAddress = "00:00:00:00:00:00";
 
@@ -611,7 +651,7 @@ export function ripBytes(message: RipMessage): number {
 
 export function udpBytes(datagram: UdpDatagram): number {
   const payload = datagram.payload;
-  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : dhcpBytes(payload));
+  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : dhcpBytes(payload));
 }
 
 export function icmpBytes(message: IcmpMessage): number {

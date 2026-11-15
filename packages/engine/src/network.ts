@@ -26,7 +26,7 @@ import {
   type RipMode,
   type Switchport,
 } from "@netforge/project";
-import { assignMacs, type MacAddress } from "./mac.js";
+import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
 import type { SimTime } from "./time.js";
 
 /**
@@ -155,6 +155,14 @@ export interface RuntimeFirewall {
   readonly sdwan: FirewallSdwan | null;
   /** Tunnels IPsec site à site : réseaux protégés (entiers non signés) et leur écriture « adresse/préfixe ». */
   readonly tunnels: readonly RuntimeTunnel[];
+  /** Haute disponibilité : adresses virtuelles avec leur MAC virtuelle. */
+  readonly ha: {
+    readonly group: number;
+    readonly priority: number;
+    readonly heartbeat: string;
+    readonly monitored: readonly string[];
+    readonly virtual: ReadonlyArray<{ readonly portId: string; readonly address: string; readonly value: number; readonly mac: MacAddress }>;
+  } | null;
   /** Accès distant : plage d'adresses attribuées (entiers non signés), réseaux accessibles. */
   readonly remoteAccess: {
     readonly portId: string;
@@ -313,6 +321,18 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
         list.map((item) => ({ network: (parseIpv4(item.address) ?? 0) >>> 0, prefixLength: item.prefixLength, text: `${item.address}/${String(item.prefixLength)}` }));
       return { name: tunnel.name, portId: tunnel.interface, peer: tunnel.peer, keyId: tunnel.keyId, local: networks(tunnel.localNetworks), remote: networks(tunnel.remoteNetworks) };
     }),
+    ha: config.ha
+      ? {
+          group: config.ha.group,
+          priority: config.ha.priority,
+          heartbeat: config.ha.heartbeat,
+          monitored: config.ha.monitored,
+          virtual: config.ha.virtualAddresses.map((item) => {
+            const value = (parseIpv4(item.address) ?? 0) >>> 0;
+            return { portId: item.interface, address: item.address, value, mac: haVirtualMac(config.ha?.group ?? 1, value) };
+          }),
+        }
+      : null,
     remoteAccess: config.remoteAccess
       ? {
           portId: config.remoteAccess.interface,

@@ -285,6 +285,16 @@ export interface FirewallView {
     readonly packetsIn: number;
     readonly dpdMisses: number;
   }>;
+  /** Haute disponibilité : rôle, priorités, pair vu par ses battements, adresses virtuelles. */
+  readonly ha: {
+    readonly group: number;
+    readonly role: "init" | "active" | "passive";
+    readonly priority: number;
+    readonly effectivePriority: number;
+    readonly peer: { readonly priority: number; readonly role: "init" | "active" | "passive"; readonly lastSeen: SimTime } | null;
+    readonly virtualAddresses: ReadonlyArray<{ readonly interface: string; readonly address: string; readonly mac: string }>;
+    readonly syncedSessions: number;
+  } | null;
   /** Postes connectés par l'accès distant : adresse attribuée, adresse publique du poste, SPI, compteurs. */
   readonly remoteClients: ReadonlyArray<{
     readonly address: string;
