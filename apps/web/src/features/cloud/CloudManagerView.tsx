@@ -1,0 +1,401 @@
+import {
+  claimCloudDevice,
+  formatVlanList,
+  getModel,
+  isManagedModel,
+  parseVlanList,
+  releaseCloudDevice,
+  setCloudController,
+  setCloudOrganization,
+  setCloudPort,
+  setCloudSite,
+  type CommandResult,
+  type NfgDocument,
+  type Switchport,
+} from "@netforge/project";
+import type { DeviceView } from "@netforge/engine";
+import { useEffect, useId, useState, type SubmitEvent } from "react";
+import { Button } from "../../components/ui/Button";
+import { SelectField } from "../../components/ui/SelectField";
+import { TextField } from "../../components/ui/TextField";
+import { fill, formatIssue, messages } from "../../i18n";
+import { formatSimTime } from "../../i18n/simulation";
+import { useLabStore, type OpenProject } from "../lab/store";
+import { useSimulationStore } from "../simulation/store";
+
+const t = messages.cloud;
+
+const errorsOf = (result: CommandResult | null) => (result && !result.ok ? result.errors.map(formatIssue).join(" ") : null);
+
+function ErrorLine({ error }: { error: string | null }) {
+  return error ? (
+    <p role="alert" className="text-xs font-semibold text-danger">
+      {`✕ ${error}`}
+    </p>
+  ) : null;
+}
+
+/** Connexion du navigateur, suivie en direct (indépendante du réseau simulé). */
+function useBrowserOnline(): boolean {
+  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
+  useEffect(() => {
+    const update = () => {
+      setOnline(navigator.onLine);
+    };
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
+}
+
+/** Équipements gérés du projet, par numéro de série. */
+function managedDevices(doc: NfgDocument): Array<{ id: string; name: string; model: string; serial: string }> {
+  return doc.topology.devices.flatMap((device) => {
+    const serial = doc.configurations[device.id]?.serialNumber;
+    return isManagedModel(device.model) && serial ? [{ id: device.id, name: device.name, model: device.model, serial }] : [];
+  });
+}
+
+function switchportText(switchport: Switchport | undefined): string {
+  if (!switchport) return t.portFactory;
+  return switchport.mode === "access" ? fill(t.portAccess, { vlan: switchport.vlan }) : fill(t.portTrunk, { native: switchport.nativeVlan, allowed: formatVlanList(switchport.allowedVlans) });
+}
+
+/**
+ * Cloud Manager du projet (phase 11) : organisation, contrôleur, sites,
+ * inventaire et configuration des ports. Les états viennent du moteur
+ * (contrôleur et équipements simulés) ; la page distingue la connexion du
+ * navigateur, l'application (locale) et la connectivité simulée.
+ */
+export function CloudManagerView({ projectId, project }: { projectId: string; project: OpenProject }) {
+  const doc = project.document;
+  const cloud = doc.cloud;
+  const session = useSimulationStore((state) => (state.session?.projectId === projectId ? state.session : null));
+  const controllerView = cloud?.controller ? (session?.devices[cloud.controller]?.controller ?? null) : null;
+  const apply = (edit: (current: NfgDocument) => CommandResult) => errorsOf(useLabStore.getState().apply(projectId, edit));
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
+        <header className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold text-text">{t.title}</h2>
+          <p className="text-sm text-text-muted">{t.intro}</p>
+          <StatusStrip doc={doc} session={session !== null} controllerView={controllerView} />
+        </header>
+        <OrganizationSection doc={doc} apply={apply} />
+        {cloud && (
+          <>
+            <SitesSection doc={doc} apply={apply} />
+            <InventorySection doc={doc} apply={apply} controllerView={controllerView} devices={session?.devices ?? null} />
+            <PortsSection doc={doc} apply={apply} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StatusStrip({ doc, session, controllerView }: { doc: NfgDocument; session: boolean; controllerView: DeviceView["controller"] }) {
+  const online = useBrowserOnline();
+  const controller = doc.cloud?.controller ? doc.topology.devices.find((device) => device.id === doc.cloud?.controller) : undefined;
+  const known = controllerView?.devices ?? [];
+  const simulated = !session
+    ? t.simulatedStopped
+    : !controller
+      ? t.simulatedNoController
+      : fill(t.simulatedStatus, { controller: controller.name, online: known.filter((device) => device.status === "online").length, total: managedDevices(doc).length });
+  return (
+    <ul aria-label={t.statusLabel} className="grid gap-2 text-sm sm:grid-cols-3">
+      <li className="rounded-sm border border-border px-3 py-2">
+        <span className="block text-xs text-text-muted">{t.browser}</span>
+        <span className="text-text">{online ? `● ${t.browserOnline}` : `○ ${t.browserOffline}`}</span>
+      </li>
+      <li className="rounded-sm border border-border px-3 py-2">
+        <span className="block text-xs text-text-muted">{t.application}</span>
+        <span className="text-text">{`● ${t.applicationLocal}`}</span>
+      </li>
+      <li className="rounded-sm border border-border px-3 py-2">
+        <span className="block text-xs text-text-muted">{t.simulated}</span>
+        <span className="text-text">{simulated}</span>
+      </li>
+    </ul>
+  );
+}
+
+type Apply = (edit: (current: NfgDocument) => CommandResult) => string | null;
+
+function OrganizationSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const [name, setName] = useState(cloud?.organization ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const controllers = doc.topology.devices.filter((device) => getModel(device.model).kind === "cloud");
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    setError(apply((current) => setCloudOrganization(current, { name })));
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.organizationTitle}
+      </h3>
+      {!cloud && <p className="text-sm text-text-muted">{t.organizationNone}</p>}
+      <form onSubmit={submit} noValidate aria-label={t.organizationTitle} className="flex flex-wrap items-end gap-2">
+        <TextField label={t.organizationName} value={name} mono={false} className="min-w-60 flex-1" onChange={(event) => { setName(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary">
+          {cloud ? t.organizationRename : t.organizationCreate}
+        </Button>
+      </form>
+      {cloud && (
+        <SelectField
+          label={t.controller}
+          value={cloud.controller ?? ""}
+          className="max-w-72"
+          options={[{ value: "", label: t.controllerNone }, ...controllers.map((device) => ({ value: device.id, label: device.name }))]}
+          onChange={(event) => {
+            const value = event.target.value;
+            setError(apply((current) => setCloudController(current, { deviceId: value === "" ? null : value })));
+          }}
+        />
+      )}
+      {cloud && controllers.length === 0 && <p className="text-xs text-text-muted">{t.controllerMissing}</p>}
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+function SitesSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud) return null;
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const message = apply((current) => setCloudSite(current, { name: name.trim(), present: true }));
+    setError(message);
+    if (message === null) setName("");
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.sitesTitle}
+      </h3>
+      {cloud.sites.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.sitesNone}</p>
+      ) : (
+        <ul aria-label={t.sitesTitle} className="flex flex-col gap-1">
+          {cloud.sites.map((site) => (
+            <li key={site.name} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm">
+              <span className="text-text">{fill(t.siteLine, { name: site.name, count: cloud.inventory.filter((entry) => entry.site === site.name).length })}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={fill(t.siteRemove, { name: site.name })}
+                onClick={() => {
+                  setError(apply((current) => setCloudSite(current, { name: site.name, present: false })));
+                }}
+              >
+                {t.remove}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form onSubmit={submit} noValidate aria-label={t.sitesTitle} className="flex flex-wrap items-end gap-2">
+        <TextField label={t.siteName} hint={t.siteNameHint} value={name} spellCheck={false} className="w-56" onChange={(event) => { setName(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary">
+          {t.siteAdd}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+function InventorySection({ doc, apply, controllerView, devices }: { doc: NfgDocument; apply: Apply; controllerView: DeviceView["controller"]; devices: Readonly<Record<string, DeviceView>> | null }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const [serial, setSerial] = useState("");
+  const [site, setSite] = useState(cloud?.sites[0]?.name ?? "");
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud) return null;
+  const projectDevices = managedDevices(doc);
+  const unclaimed = projectDevices.filter((device) => !cloud.inventory.some((entry) => entry.serial === device.serial));
+  const selectedSite = cloud.sites.some((item) => item.name === site) ? site : (cloud.sites[0]?.name ?? "");
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const message = apply((current) => claimCloudDevice(current, { serial, site: selectedSite }));
+    setError(message);
+    if (message === null) setSerial("");
+  };
+  const statusOf = (value: string): string => {
+    if (!devices) return t.statusUnknown;
+    const seen = controllerView?.devices.find((item) => item.serial === value);
+    if (!seen) return t.statusNeverSeen;
+    return fill(seen.status === "online" ? t.statusOnline : t.statusOffline, { public: seen.publicAddress, seen: formatSimTime(seen.lastSeen) });
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.inventoryTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.inventoryHint}</p>
+      {cloud.inventory.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.inventoryNone}</p>
+      ) : (
+        <ul aria-label={t.inventoryTitle} className="flex flex-col gap-2">
+          {cloud.inventory.map((entry) => {
+            const device = projectDevices.find((item) => item.serial === entry.serial);
+            const managed = device && devices ? (devices[device.id]?.managed ?? null) : null;
+            return (
+              <li key={entry.serial} className="flex flex-col gap-2 rounded-sm border border-border px-3 py-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-text">{entry.serial}</span>
+                  <span className="text-text">{device ? fill(t.inventoryDevice, { name: device.name, model: device.model }) : t.inventoryAbsent}</span>
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  <SelectField
+                    label={fill(t.inventorySite, { serial: entry.serial })}
+                    value={entry.site}
+                    className="w-48"
+                    options={cloud.sites.map((item) => ({ value: item.name, label: item.name }))}
+                    onChange={(event) => {
+                      const target = event.target.value;
+                      setError(apply((current) => claimCloudDevice(current, { serial: entry.serial, site: target })));
+                    }}
+                  />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={fill(t.inventoryRelease, { serial: entry.serial })}
+                    onClick={() => {
+                      setError(apply((current) => releaseCloudDevice(current, { serial: entry.serial })));
+                    }}
+                  >
+                    {t.remove}
+                  </Button>
+                </div>
+                <p aria-live="polite" className="text-xs text-text-muted">
+                  {statusOf(entry.serial)}
+                  {managed ? ` · ${fill(t.deviceSide, { status: messages.firewall.runtime.managedStatuses[managed.status], version: managed.appliedVersion ?? t.none })}` : ""}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {cloud.sites.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.claimNeedsSite}</p>
+      ) : (
+        <form onSubmit={submit} noValidate aria-label={t.claimTitle} className="flex flex-wrap items-end gap-2">
+          <TextField
+            label={t.claimSerial}
+            hint={unclaimed.length === 0 ? t.claimHintNone : fill(t.claimHint, { serials: unclaimed.map((item) => `${item.serial} (${item.name})`).join(", ") })}
+            value={serial}
+            spellCheck={false}
+            className="w-64"
+            onChange={(event) => {
+              setSerial(event.target.value);
+            }}
+          />
+          <SelectField label={t.claimSite} value={selectedSite} className="w-48" options={cloud.sites.map((item) => ({ value: item.name, label: item.name }))} onChange={(event) => { setSite(event.target.value); }} />
+          <Button type="submit" size="sm" variant="secondary">
+            {t.claim}
+          </Button>
+        </form>
+      )}
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+function PortsSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const claimed = managedDevices(doc).filter((device) => cloud?.inventory.some((entry) => entry.serial === device.serial));
+  const [serial, setSerial] = useState(claimed[0]?.serial ?? "");
+  const current = claimed.find((device) => device.serial === serial) ?? claimed[0];
+  const ports = current ? getModel(current.model as Parameters<typeof getModel>[0]).ports.map((port) => port.id) : [];
+  const [portId, setPortId] = useState(ports[0] ?? "");
+  const [mode, setMode] = useState<"factory" | "access" | "trunk">("access");
+  const [vlan, setVlan] = useState("10");
+  const [native, setNative] = useState("1");
+  const [allowed, setAllowed] = useState("all");
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud || !current) return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">{t.portsTitle}</h3>
+      <p className="text-sm text-text-muted">{t.portsNone}</p>
+    </section>
+  );
+  const entry = cloud.inventory.find((item) => item.serial === current.serial);
+  const selectedPort = ports.includes(portId) ? portId : (ports[0] ?? "");
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const allowedVlans = allowed.trim().toLowerCase() === "all" ? ("all" as const) : parseVlanList(allowed.trim());
+    const switchport: Switchport | null =
+      mode === "factory" ? null : mode === "access" ? { mode: "access", vlan: Number(vlan) } : { mode: "trunk", nativeVlan: Number(native), allowedVlans: allowedVlans ?? [] };
+    setError(apply((doc) => setCloudPort(doc, { serial: current.serial, portId: selectedPort, switchport })));
+  };
+  const configured = Object.entries(entry?.ports ?? {});
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.portsTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.portsHint}</p>
+      <SelectField
+        label={t.portsDevice}
+        value={current.serial}
+        className="max-w-72"
+        options={claimed.map((device) => ({ value: device.serial, label: `${device.name} · ${device.serial}` }))}
+        onChange={(event) => {
+          setSerial(event.target.value);
+        }}
+      />
+      <ul aria-label={fill(t.portsList, { name: current.name })} className="flex flex-col gap-1">
+        {configured.length === 0 ? (
+          <li className="text-sm text-text-muted">{t.portsAllFactory}</li>
+        ) : (
+          configured.map(([id, value]) => (
+            <li key={id} className="rounded-sm border border-border px-2 py-1 font-mono text-xs text-text">
+              {`${id} · ${switchportText(value)}`}
+            </li>
+          ))
+        )}
+      </ul>
+      <form onSubmit={submit} noValidate aria-label={t.portsTitle} className="flex flex-wrap items-end gap-2">
+        <SelectField label={t.port} value={selectedPort} className="w-28" options={ports.map((id) => ({ value: id, label: id }))} onChange={(event) => { setPortId(event.target.value); }} />
+        <SelectField
+          label={t.mode}
+          value={mode}
+          className="w-44"
+          options={[
+            { value: "access", label: t.modeAccess },
+            { value: "trunk", label: t.modeTrunk },
+            { value: "factory", label: t.modeFactory },
+          ]}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value === "access" || value === "trunk" || value === "factory") setMode(value);
+          }}
+        />
+        {mode === "access" && <TextField label={t.vlan} value={vlan} inputMode="numeric" className="w-28" onChange={(event) => { setVlan(event.target.value); }} />}
+        {mode === "trunk" && (
+          <>
+            <TextField label={t.nativeVlan} value={native} inputMode="numeric" className="w-28" onChange={(event) => { setNative(event.target.value); }} />
+            <TextField label={t.allowedVlans} hint={t.allowedHint} value={allowed} spellCheck={false} className="w-40" onChange={(event) => { setAllowed(event.target.value); }} />
+          </>
+        )}
+        <Button type="submit" size="sm" variant="secondary">
+          {t.portApply}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}

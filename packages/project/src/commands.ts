@@ -20,7 +20,8 @@ import {
   type FirewallConfig,
   type FirewallPolicy,
 } from "./firewall.js";
-import { CATALOG_VERSION, findPort, getModel, isForwarding, type DeviceModelId } from "./catalog.js";
+import { CATALOG_VERSION, findPort, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
+import { CLOUD_LIMITS, isCloudSiteName, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, type CloudConfig } from "./cloud.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_PRIORITY_MAX, isOspfCost, isOspfPriority, parseOspfArea, type OspfInterface } from "./ospf.js";
@@ -112,6 +113,7 @@ export function createProject(params: { id: string; name: string; now: string })
       topology: { devices: [], links: [] },
       configurations: {},
       faults: [],
+      cloud: null,
       layout: { devices: {}, annotations: [] },
     },
   };
@@ -152,11 +154,14 @@ export function addDevice(
   // Un switch neuf a STP activé (comme un équipement réel sorti d'usine) ;
   // un ONT neuf porte un numéro de série d'usine, distinct de ceux du projet.
   const kind = getModel(params.model).kind;
-  const config =
-    kind === "switch"
+  const usedSerials = Object.values(doc.configurations).flatMap((item) => (item.serialNumber === null ? [] : [item.serialNumber]));
+  // Un équipement géré sort d'usine avec son numéro de série et sa gestion en DHCP (prêt à joindre le contrôleur).
+  const config = isManagedModel(params.model)
+    ? { ...emptyConfig(), stp: { enabled: true, priority: STP_DEFAULT_PRIORITY }, serialNumber: nextCloudSerial(usedSerials), interfaces: { [MANAGEMENT_INTERFACE]: { ipv4: null, dhcp: true } } }
+    : kind === "switch"
       ? { ...emptyConfig(), stp: { enabled: true, priority: STP_DEFAULT_PRIORITY } }
       : kind === "ont"
-        ? { ...emptyConfig(), serialNumber: nextPonSerial(Object.values(doc.configurations).flatMap((item) => (item.serialNumber === null ? [] : [item.serialNumber]))) }
+        ? { ...emptyConfig(), serialNumber: nextPonSerial(usedSerials) }
         : kind === "firewall"
           ? { ...emptyConfig(), firewall: emptyFirewall() }
           : emptyConfig();
@@ -218,6 +223,8 @@ export function removeDevice(doc: NfgDocument, params: { deviceId: string }): Co
   const links = doc.topology.links.filter((link) => link.endpoints.every((end) => end.deviceId !== params.deviceId));
   return commit(doc, {
     ...doc,
+    // Contrôleur retiré : le Cloud Manager reste, sans contrôleur sur le réseau.
+    cloud: doc.cloud?.controller === params.deviceId ? { ...doc.cloud, controller: null } : doc.cloud,
     topology: { devices: doc.topology.devices.filter((device) => device.id !== params.deviceId), links },
     configurations,
     layout: { ...doc.layout, devices: positions },
@@ -398,10 +405,10 @@ export function setInterfaceIpv4(
       return fail(error("config.subinterface-not-supported", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
     }
     if (!findPort(device.model, sub.parent)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: sub.parent }));
-  } else if (!findPort(device.model, params.portId)) {
+  } else if (!findPort(device.model, params.portId) && !(params.portId === MANAGEMENT_INTERFACE && isManagedModel(device.model))) {
     return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
   }
-  if (!getModel(device.model).ipCapable) {
+  if (!getModel(device.model).ipCapable && params.portId !== MANAGEMENT_INTERFACE) {
     return fail(error("config.not-ip-capable", { deviceId: device.id, deviceName: device.name }));
   }
   if (params.ipv4 && !isIpv4Address(params.ipv4.address)) {
@@ -422,10 +429,11 @@ export function setInterfaceIpv4(
 export function setInterfaceDhcp(doc: NfgDocument, params: { deviceId: string; portId: string; enabled: boolean }): CommandResult {
   const device = findDevice(doc, params.deviceId);
   if (!device) return deviceNotFound(params.deviceId);
-  if (!findPort(device.model, params.portId)) {
+  const managed = params.portId === MANAGEMENT_INTERFACE && isManagedModel(device.model);
+  if (!findPort(device.model, params.portId) && !managed) {
     return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
   }
-  if (getModel(device.model).kind !== "pc") {
+  if (getModel(device.model).kind !== "pc" && !managed) {
     return fail(error("config.dhcp-client-not-supported", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
   }
   const config = doc.configurations[device.id] ?? emptyConfig();
@@ -476,6 +484,7 @@ export function setSwitchport(doc: NfgDocument, params: { deviceId: string; port
   const device = findDevice(doc, params.deviceId);
   if (!device) return deviceNotFound(params.deviceId);
   if (getModel(device.model).kind !== "switch") return fail(error("config.switchports-not-supported", { deviceId: device.id, deviceName: device.name }));
+  if (isManagedModel(device.model)) return fail(error("cloud.managed-device", { deviceId: device.id, deviceName: device.name }));
   if (!findPort(device.model, params.portId)) {
     return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
   }
@@ -514,7 +523,7 @@ export function setDefaultGateway(
 ): CommandResult {
   const device = findDevice(doc, params.deviceId);
   if (!device) return deviceNotFound(params.deviceId);
-  if (getModel(device.model).kind !== "pc") {
+  if (!hasHostStack(device.model)) {
     return fail(error("config.gateway-not-supported", { deviceId: device.id, deviceName: device.name }));
   }
   // Chaîne vide ou null : la passerelle est retirée.
@@ -525,6 +534,104 @@ export function setDefaultGateway(
     ...doc,
     configurations: { ...doc.configurations, [device.id]: { ...config, defaultGateway: gateway } },
   });
+}
+
+// ---------------------------------------------------------------- Cloud Manager (v26)
+
+function withCloud(doc: NfgDocument, cloud: CloudConfig | null): CommandResult {
+  return commit(doc, { ...doc, cloud });
+}
+
+/** Organisation du Cloud Manager : la crée (sans contrôleur, sans site) ou la renomme. */
+export function setCloudOrganization(doc: NfgDocument, params: { name: string }): CommandResult {
+  const name = params.name.trim();
+  if (name.length === 0 || name.length > CLOUD_LIMITS.organizationLength) return fail(error("cloud.invalid-organization", { max: CLOUD_LIMITS.organizationLength }));
+  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [] });
+}
+
+/** Contrôleur : un équipement CLOUD-1 du projet, ou null. */
+export function setCloudController(doc: NfgDocument, params: { deviceId: string | null }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  if (params.deviceId !== null) {
+    const device = findDevice(doc, params.deviceId);
+    if (!device) return deviceNotFound(params.deviceId);
+    if (getModel(device.model).kind !== "cloud") return fail(error("cloud.controller-invalid", { deviceId: device.id, deviceName: device.name }));
+  }
+  return withCloud(doc, { ...doc.cloud, controller: params.deviceId });
+}
+
+/** Site : ajouté (nom unique) ou retiré (aucun équipement revendiqué ne doit y être). */
+export function setCloudSite(doc: NfgDocument, params: { name: string; present: boolean }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  if (!params.present) {
+    if (!cloud.sites.some((site) => site.name === params.name)) return fail(error("cloud.unknown-site", { name: params.name }));
+    if (cloud.inventory.some((entry) => entry.site === params.name)) return fail(error("cloud.site-in-use", { name: params.name }));
+    return withCloud(doc, { ...cloud, sites: cloud.sites.filter((site) => site.name !== params.name) });
+  }
+  if (!isCloudSiteName(params.name)) return fail(error("cloud.invalid-site", { name: params.name }));
+  if (cloud.sites.some((site) => site.name === params.name)) return fail(error("cloud.duplicate-site", { name: params.name }));
+  if (cloud.sites.length >= CLOUD_LIMITS.sites) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.sites }));
+  return withCloud(doc, { ...cloud, sites: [...cloud.sites, { name: params.name }] });
+}
+
+/** Revendication d'un équipement par son numéro de série, dans un site ; il est ajouté sans configuration de ports. */
+export function claimCloudDevice(doc: NfgDocument, params: { serial: string; site: string }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  const serial = normalizeCloudSerial(params.serial);
+  if (serial === null) return fail(error("cloud.invalid-serial", { value: params.serial.trim() }));
+  if (!cloud.sites.some((site) => site.name === params.site)) return fail(error("cloud.unknown-site", { name: params.site }));
+  const existing = cloud.inventory.find((entry) => entry.serial === serial);
+  if (existing) {
+    // Changement de site : la configuration des ports suit l'équipement.
+    if (existing.site === params.site) return fail(error("cloud.already-claimed", { serial, site: existing.site }));
+    return withCloud(doc, { ...cloud, inventory: cloud.inventory.map((entry) => (entry.serial === serial ? { ...entry, site: params.site } : entry)) });
+  }
+  if (cloud.inventory.length >= CLOUD_LIMITS.inventory) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.inventory }));
+  return withCloud(doc, { ...cloud, inventory: [...cloud.inventory, { serial, site: params.site, ports: {} }] });
+}
+
+/** Retrait d'un équipement de l'inventaire : il redevient « non revendiqué ». */
+export function releaseCloudDevice(doc: NfgDocument, params: { serial: string }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const serial = normalizeCloudSerial(params.serial) ?? params.serial.trim();
+  if (!doc.cloud.inventory.some((entry) => entry.serial === serial)) return fail(error("cloud.not-claimed", { serial }));
+  return withCloud(doc, { ...doc.cloud, inventory: doc.cloud.inventory.filter((entry) => entry.serial !== serial) });
+}
+
+/**
+ * Port d'un switch géré, configuré dans le Cloud Manager : accès ou trunk
+ * (mêmes règles qu'un port de switch local) ; null le rend à son réglage
+ * d'usine (accès VLAN 1). L'équipement doit être revendiqué et présent dans
+ * le projet (pour connaître ses ports).
+ */
+export function setCloudPort(doc: NfgDocument, params: { serial: string; portId: string; switchport: Switchport | null }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  const serial = normalizeCloudSerial(params.serial) ?? params.serial.trim();
+  const entry = cloud.inventory.find((item) => item.serial === serial);
+  if (!entry) return fail(error("cloud.not-claimed", { serial }));
+  const device = doc.topology.devices.find((item) => doc.configurations[item.id]?.serialNumber === serial);
+  if (!device) return fail(error("cloud.serial-unknown", { serial }));
+  if (!findPort(device.model, params.portId)) return fail(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: params.portId }));
+  const switchport = params.switchport;
+  if (switchport) {
+    const vlans = switchport.mode === "access" ? [switchport.vlan] : [switchport.nativeVlan, ...(switchport.allowedVlans === "all" ? [] : switchport.allowedVlans)];
+    const invalid = vlans.find((vlan) => !isVlanId(vlan));
+    if (invalid !== undefined) return fail(error("vlan.invalid-id", { value: String(invalid), min: VLAN_MIN, max: VLAN_MAX }));
+    if (switchport.mode === "trunk" && switchport.allowedVlans !== "all" && switchport.allowedVlans.length === 0) return fail(error("vlan.invalid-id", { value: "", min: VLAN_MIN, max: VLAN_MAX }));
+  }
+  const { [params.portId]: _previous, ...others } = entry.ports;
+  // Copie modifiable ; VLAN autorisés triés, sans doublon.
+  const stored =
+    switchport === null
+      ? null
+      : switchport.mode === "access"
+        ? { mode: "access" as const, vlan: switchport.vlan }
+        : { mode: "trunk" as const, nativeVlan: switchport.nativeVlan, allowedVlans: switchport.allowedVlans === "all" ? ("all" as const) : [...new Set(switchport.allowedVlans)].sort((a, b) => a - b) };
+  const ports = stored === null ? others : { ...others, [params.portId]: stored };
+  return withCloud(doc, { ...cloud, inventory: cloud.inventory.map((item) => (item.serial === serial ? { ...item, ports } : item)) });
 }
 
 // ---------------------------------------------------------------- Routes statiques

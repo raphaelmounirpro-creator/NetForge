@@ -100,7 +100,7 @@ export function routingTable(device: RuntimeDevice, isUp: (port: RuntimePort) =>
       others.push(viaNextHop("static", route.destinationValue, route.prefixLength, route.nextHopValue));
     }
   }
-  if (device.kind === "pc" && device.gateway) {
+  if (device.gateway) {
     others.push(viaNextHop("gateway", 0, 0, device.gateway.value));
   }
   return [...connected, ...others, ...learned];

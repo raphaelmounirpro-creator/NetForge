@@ -21,9 +21,59 @@ Détail des preuves : commits `6b49de3` à `aff43fc`. Limites restantes : Docker
 
 Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests unitaires seulement ; éditeur prévu pour ≥ 1 024 px.
 
-## Phase active : 10 — NG Firewall
+## Phase active : 11 — Cloud Manager simulé
 
-**État : terminée et vérifiée le 2026-11-15, en attente de validation du propriétaire.** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Toutes les tranches sont livrées et vérifiées les 2026-11-14 et 15 : 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires), 4 (profils de sécurité simulés), 5a (SD-WAN), 5b (VPN IPsec site à site), 5c (VPN d'accès distant), 6a (haute disponibilité) et 6b (pare-feux logiques, export du journal). Tous les critères d'acceptation du tableau sont atteints. Commits locaux par tranche ; rien n'est poussé ni déployé (push en fin de projet, sauf demande du propriétaire).
+**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranche 1 (plan de gestion et adoption) terminée et vérifiée le 2026-11-15.
+
+### Périmètre retenu
+
+La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification §16 D) couvre un module entier : elle est découpée (spécification §17). Exigence structurante de la spécification : le cloud de gestion fait partie du réseau simulé. Les équipements gérés le joignent par le réseau simulé (adresse, passerelle, NAT, politiques de pare-feu) ; l'interface distingue la connectivité du navigateur, la disponibilité de l'application et la connectivité simulée d'un équipement ; la perte du contrôleur n'arrête pas un plan de données déjà configuré.
+
+- Dépend de : phase 10 (pare-feu, NAT, VPN), phase 7 (VLAN, DHCP, DNS), phase 6 (exercices).
+- Inclus, dans l'ordre :
+  1. **Plan de gestion et adoption** : contrôleur de gestion simulé (équipement sur le réseau) ; switch géré avec interface de gestion intégrée (DHCP ou adresse fixe) et numéro de série ; organisation, sites et inventaire dans le projet ; revendication par numéro de série ; canal de gestion simulé ; adoption, état en ligne ou hors ligne, adresse publique vue par le contrôleur ; configuration des ports définie dans le Cloud Manager, appliquée par l'équipement à l'exécution, sans configuration locale ; perte du contrôleur sans arrêt du plan de données ; vue « Cloud Manager ».
+  2. **Wi-Fi pédagogique** : point d'accès géré ; postes sans fil associés à un SSID (sans modèle radio) ; SSID ouvert, WPA2 et WPA3 personnels (phrase comparée, aucune cryptographie), 802.1X pédagogique (identifiants vérifiés par le contrôleur) ; VLAN par SSID ; portail captif ; liste des clients MAC, IP et SSID.
+  3. **Ports, PoE et politiques de groupe** : gestion des ports (activation, VLAN, PoE) ; budget PoE (point d'accès alimenté par le switch) ; politiques de groupe (catégories de sites bloquées, limite de débit pédagogique) ; catégories de trafic simulées par client.
+  4. **Exploitation** : alertes ; journal des événements ; mises à jour fictives (version, redémarrage) ; outils de diagnostic (ping depuis l'équipement, état des ports) ; rôles (administration, lecture seule) dans le Cloud Manager du projet.
+  5. **Plusieurs sites** : modèles de configuration appliqués à plusieurs sites ; carte schématique des sites (sans service de cartes externe) ; topologie d'un site ; VPN intersites établi automatiquement entre les pare-feux des sites.
+- Exclus (restent dans la feuille de route) : propagation radio, puissance, canaux et itinérance ; cryptographie réelle (WPA, 802.1X, TLS) ; service cloud réel, compte ou API externes (tout reste local au projet) ; fonds de carte externes ; micrologiciels réels ; rôles liés aux comptes réels (phase 17).
+- Données : aucune donnée personnelle ; numéros de série, organisation, sites, SSID et identifiants 802.1X fictifs, stockés dans le projet (nouvelles versions du format, migrations explicites) ; aucun secret réel (phrases et identifiants pédagogiques signalés comme tels).
+
+### Scénarios d'acceptation
+
+| Tranche | Critère | État |
+|---|---|---|
+| Adoption | Un switch revendiqué par son numéro de série et joignant le contrôleur est adopté et applique la configuration de ports du Cloud Manager sans configuration locale ; non revendiqué, il reste en attente ; perte du contrôleur : plan de données inchangé, équipement hors ligne après le délai ; navigateur, application et connectivité simulée distingués | atteint : `engine/cloud-manager.test.ts` (adoption à travers le NAT, adresse publique vue, VLAN appliqué au plan de données, non revendiqué, DHCP, perte et retour du contrôleur avec plan de données conservé, canal bloqué par un pare-feu, déterminisme), `project/cloud.test.ts`, `i18n/simulation.test.ts`, `cloud.spec.ts` (vue Cloud Manager avec les trois états, adoption, effet sur le ping) ; [fiche](protocols/cloud-manager.md) |
+| Wi-Fi | Association selon la sécurité du SSID (phrase ou identifiants faux refusés), VLAN par SSID, portail captif bloquant avant acceptation, liste des clients cohérente avec le moteur | à faire |
+| PoE et politiques | Point d'accès sans budget PoE non démarré ; port désactivé observable ; politique de groupe bloquant une catégorie | à faire |
+| Exploitation | Alerte à la perte d'un équipement ; mise à jour fictive observable (redémarrage, hors ligne pendant ce temps) ; rôle en lecture seule sans modification possible | à faire |
+| Plusieurs sites | Modèle appliqué à deux sites ; VPN intersites établi automatiquement et traversé ; carte et topologie cohérentes | à faire |
+
+### Vérifications de la tranche plan de gestion et adoption (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : phase 10 validée et commitée (`ad16774`).
+- Aucune norme ne décrit la gestion par un contrôleur infonuagique : protocole NetForge documenté ([protocols/cloud-manager.md](protocols/cloud-manager.md), D-075), sans source de constructeur.
+- Aucune modification de comportement pour un document sans équipement géré : les 313 tests du moteur antérieurs passent sans modification ; deux attentes de format visant « catalogue 4 » ont été rendues indépendantes de la version du catalogue.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **781 tests** : format 267, moteur 320, interface 139, contrats 2, API 53 sur PostgreSQL réel ;
+  - bundle principal 1 678 kB (474 kB gzip), Worker 425 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **64 parcours** réussis au premier passage, dont les 2 de `cloud.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15).
+- Aucun port de test resté en écoute (seulement des sockets en TIME_WAIT sur 4174, sans processus).
+- Inspection visuelle réelle (Edge, 1 440 px) : vue Cloud Manager (trois états distincts, organisation, sites, inventaire, ports), propriétés du switch géré.
+- Défauts trouvés et corrigés en route, grâce à l'inspection des captures :
+  - avertissement erroné « passerelle sans adresse » sur un switch géré : l'adressage ignorait l'interface de gestion (corrigé ; elle compte aussi pour les adresses en double, test ajouté) ;
+  - section de l'interface de gestion rejetée sous les 24 ports : remontée en tête de l'onglet ;
+  - traces du Cloud Manager classées dans « Commandes » : catégorie de filtre « Cloud Manager » ajoutée.
+- Format **v26**, catalogue **5**, moteur **0.24.0**, correcteur **v15**, exercices **v5**.
+- Limites connues : voir [protocols/cloud-manager.md](protocols/cloud-manager.md) et D-075.
+  - Canal de gestion en clair, sans authentification ; port fictif.
+  - Seuls les ports d'un switch géré se configurent à distance dans cette tranche.
+
+## Phase 10 — NG Firewall : validée par le propriétaire (2026-11-15)
+
+**État : terminée, vérifiée et validée par le propriétaire le 2026-11-15 (« lance la 11 »).** Phase 9 validée par le propriétaire le 2026-11-14 (« continue »). Toutes les tranches sont livrées et vérifiées les 2026-11-14 et 15 : 1 (applications TCP et UDP de test), 2 (pare-feu NG-100 à états), 3 (NAT, publication et horaires), 4 (profils de sécurité simulés), 5a (SD-WAN), 5b (VPN IPsec site à site), 5c (VPN d'accès distant), 6a (haute disponibilité) et 6b (pare-feux logiques, export du journal). Tous les critères d'acceptation du tableau sont atteints. Commits locaux par tranche ; rien n'est poussé ni déployé (push en fin de projet, sauf demande du propriétaire).
 
 ### Périmètre retenu
 

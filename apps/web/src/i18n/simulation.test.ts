@@ -10,6 +10,7 @@ import {
   remoteAccessScenario,
   haScenario,
   domainsScenario,
+  cloudScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -1185,5 +1186,56 @@ describe("Pare-feux logiques : textes", () => {
     expect(traceCategory("fw.domain-isolated")).toBe("firewall");
     const log = snapshot.devices.find((device) => device.deviceId === "fw1")?.firewall?.log ?? [];
     expect(log.map(firewallLogText)[0]).toMatch(/isolement vers le pare-feu logique : CLIENT-B · pare-feu logique CLIENT-A$/);
+  });
+});
+
+describe("Cloud Manager : textes", () => {
+  const second = 1_000_000_000;
+  function cloudRun(options: Parameters<typeof cloudScenario>[0], outage: boolean) {
+    const created = createSimulation(cloudScenario(options));
+    if (!created.ok) throw new Error("document refusé");
+    const sim = created.simulation;
+    const trace = [...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace];
+    if (outage) {
+      sim.enqueue({ type: "set-link", linkId: "l1", up: false });
+      trace.push(...sim.run({ until: 41 * second, maxEvents: 200_000 }).trace);
+      sim.enqueue({ type: "set-link", linkId: "l1", up: true });
+      trace.push(...sim.run({ until: 51 * second, maxEvents: 200_000 }).trace);
+    }
+    return { trace, snapshot: sim.snapshot() };
+  }
+  const runs = [cloudRun({}, true), cloudRun({ claimed: false }, false)];
+
+  it("explique rendez-vous, adoption, non-revendication, perte et retour du contrôleur aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const { trace, snapshot } of runs) {
+      const names = buildNameIndex(snapshot.devices);
+      for (const entry of trace) {
+        if (!entry.code.startsWith("cloud.")) continue;
+        seen.add(entry.code);
+        for (const level of ["beginner", "technical"] as const) {
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+        }
+      }
+    }
+    for (const code of TRACE_CODES.filter((item) => item.startsWith("cloud."))) expect(seen, code).toContain(code);
+    expect(traceCategory("cloud.config-applied")).toBe("cloud");
+  });
+
+  it("formule l'adoption et la perte du contrôleur ; l'inspecteur montre le message de gestion", () => {
+    const run = runs[0];
+    if (!run) throw new Error("scénario attendu");
+    const names = buildNameIndex(run.snapshot.devices);
+    const text = (code: string) => {
+      const entry = run.trace.find((item) => item.code === code);
+      return entry ? formatTrace(entry, names) : "";
+    };
+    expect(text("cloud.checkin-received")).toBe("CLOUD reçoit le rendez-vous de NFS-0000-0001 depuis 203.0.113.2 (revendiqué).");
+    expect(text("cloud.controller-lost")).toBe("SW1 ne joint plus le contrôleur (3 rendez-vous sans réponse) ; il continue avec sa dernière configuration.");
+    const sent = run.trace.find((entry) => entry.code === "cloud.config-sent");
+    if (!sent?.pdu) throw new Error("message attendu");
+    const layer = pduLayers(sent.pdu, names)[0];
+    expect(layer?.id).toBe("cloud");
+    expect(layer?.fields.find(([label]) => label === "Ports configurés")?.[1]).toBe("ge4 : accès VLAN 20");
   });
 });

@@ -1,4 +1,4 @@
-import type { FirewallZone } from "@netforge/project";
+import type { FirewallZone, Switchport } from "@netforge/project";
 import type { MacAddress } from "./mac.js";
 import type { FirewallSessionState } from "./views.js";
 
@@ -171,7 +171,26 @@ export interface UdpDatagram {
   readonly kind: "udp";
   readonly sourcePort: number;
   readonly destinationPort: number;
-  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage | IkeMessage | HaHeartbeat;
+  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage | IkeMessage | HaHeartbeat | CloudMessage;
+}
+
+/**
+ * Canal de gestion simulé du Cloud Manager (NetForge) : rendez-vous de
+ * l'équipement géré (numéro de série, modèle, version appliquée, adresse de
+ * gestion) et réponse du contrôleur (configuration, configuration à jour, ou
+ * équipement non revendiqué). Un vrai service passerait par un tunnel chiffré.
+ */
+export interface CloudMessage {
+  readonly kind: "cloud";
+  readonly type: "checkin" | "config" | "current" | "unclaimed";
+  readonly serial: string;
+  readonly model: string | null;
+  /** Rendez-vous : version appliquée par l'équipement ; réponse : version du contrôleur. */
+  readonly version: string | null;
+  readonly managementAddress: string | null;
+  readonly site: string | null;
+  /** Configuration de ports envoyée (type « config ») ; null sinon. */
+  readonly ports: ReadonlyArray<{ readonly port: string; readonly switchport: Switchport }> | null;
 }
 
 /**
@@ -596,7 +615,7 @@ export interface EthernetFrame {
   readonly payload: ArpPacket | Ipv4Packet;
 }
 
-export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket | HaHeartbeat;
+export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket | HaHeartbeat | CloudMessage;
 
 export const ZERO_MAC: MacAddress = "00:00:00:00:00:00";
 
@@ -652,7 +671,7 @@ export function ripBytes(message: RipMessage): number {
 
 export function udpBytes(datagram: UdpDatagram): number {
   const payload = datagram.payload;
-  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : dhcpBytes(payload));
+  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) : dhcpBytes(payload));
 }
 
 export function icmpBytes(message: IcmpMessage): number {

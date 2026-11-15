@@ -7,6 +7,7 @@ import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
 import { DNS_MAX_RECORDS, normalizeDnsName } from "./dns.js";
 import { BGP_AS_MAX, BGP_AS_MIN, BGP_MAX_NEIGHBORS, BGP_MAX_NETWORKS } from "./bgp.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_MODES, OSPF_PRIORITY_MAX, parseOspfArea } from "./ospf.js";
+import { CLOUD_LIMITS, CLOUD_SERIAL_PATTERN, CLOUD_SITE_PATTERN } from "./cloud.js";
 import { normalizeServices, ONU_ID_MAX, PON_MAX_AUTHORIZATIONS, PON_RATE_MAX_KBPS, PON_SERIAL_PATTERN, PON_SERVICES } from "./pon.js";
 import { RIP_MODES } from "./rip.js";
 import { isIpv4Address } from "./ipv4.js";
@@ -28,7 +29,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 25;
+export const CURRENT_SCHEMA_VERSION = 26;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -69,6 +70,7 @@ const portIdSchema = z.string().regex(/^[a-z]{1,8}\d{0,3}$/, "identifiant de por
 const interfaceIdSchema = z.string().regex(/^[a-z]{1,8}\d{0,3}(?:\.\d{1,4})?$/, "identifiant d'interface invalide");
 const ipv4AddressSchema = z.string().refine(isIpv4Address, "adresse IPv4 invalide");
 const ponSerialSchema = z.string().regex(PON_SERIAL_PATTERN, "numéro de série PON invalide");
+const cloudSerialSchema = z.string().regex(CLOUD_SERIAL_PATTERN, "numéro de série d'équipement géré invalide");
 /** Débits d'un service en kbit/s (v14). */
 const ponRateSchema = z.strictObject({ guaranteedKbps: z.int().min(0).max(PON_RATE_MAX_KBPS), maxKbps: z.int().min(1).max(PON_RATE_MAX_KBPS) });
 const ponServicesSchema = z
@@ -349,7 +351,8 @@ const deviceConfigSchema = z.strictObject({
    */
   ponServices: z.partialRecord(z.enum(PON_SERVICES), z.strictObject({ vlan: vlanIdSchema, downstream: ponRateSchema, upstream: ponRateSchema.nullable() })),
   /** Numéro de série d'un ONT (v13) ; null pour les autres équipements. */
-  serialNumber: ponSerialSchema.nullable(),
+  /** Numéro de série d'usine : ONT (format PON) ou équipement géré par le Cloud Manager (v26). */
+  serialNumber: z.union([ponSerialSchema, cloudSerialSchema]).nullable(),
   /** Ports TCP et UDP en écoute d'un PC serveur (v17), dans l'ordre canonique, sans doublon ; vide ailleurs. */
   listeningPorts: z
     .array(z.strictObject({ protocol: z.enum(APP_PROTOCOLS), port: z.int().min(APP_PORT_MIN).max(APP_PORT_MAX) }))
@@ -445,6 +448,21 @@ export const nfgDocumentSchema = z.strictObject({
   }),
   configurations: z.record(idSchema, deviceConfigSchema),
   faults: z.array(faultSchema).max(LIMITS.maxFaults),
+  /**
+   * Cloud Manager simulé (v26) : organisation, contrôleur (équipement CLOUD-1
+   * du réseau), sites, inventaire des équipements revendiqués par numéro de
+   * série avec la configuration de leurs ports. null : pas de Cloud Manager.
+   */
+  cloud: z
+    .strictObject({
+      organization: z.string().trim().min(1).max(CLOUD_LIMITS.organizationLength),
+      controller: idSchema.nullable(),
+      sites: z.array(z.strictObject({ name: z.string().regex(CLOUD_SITE_PATTERN) })).max(CLOUD_LIMITS.sites),
+      inventory: z
+        .array(z.strictObject({ serial: cloudSerialSchema, site: z.string().regex(CLOUD_SITE_PATTERN), ports: z.record(portIdSchema, switchportSchema) }))
+        .max(CLOUD_LIMITS.inventory),
+    })
+    .nullable(),
   layout: z.strictObject({
     devices: z.record(idSchema, z.strictObject({ x: coordinateSchema, y: coordinateSchema })),
     /** Annotations libres : du texte affiché sur le canevas, sans effet sur le réseau. */

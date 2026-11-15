@@ -90,8 +90,8 @@ export function buildNameIndex(devices: readonly DeviceView[]): NameIndex {
   };
 }
 
-export type TraceCategory = "link" | "switch" | "arp" | "ip" | "icmp" | "dhcp" | "dns" | "routing" | "app" | "firewall" | "system";
-export const TRACE_CATEGORIES: readonly TraceCategory[] = ["link", "switch", "arp", "ip", "icmp", "dhcp", "dns", "routing", "app", "firewall", "system"];
+export type TraceCategory = "link" | "switch" | "arp" | "ip" | "icmp" | "dhcp" | "dns" | "routing" | "app" | "firewall" | "cloud" | "system";
+export const TRACE_CATEGORIES: readonly TraceCategory[] = ["link", "switch", "arp", "ip", "icmp", "dhcp", "dns", "routing", "app", "firewall", "cloud", "system"];
 
 export function traceCategory(code: TraceCode): TraceCategory {
   const family = code.slice(0, code.indexOf("."));
@@ -123,6 +123,8 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "vpn":
     case "ha":
       return "firewall";
+    case "cloud":
+      return "cloud";
     case "ip":
       return "ip";
     case "icmp":
@@ -379,6 +381,10 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code.startsWith("fw.") || entry.code.startsWith("web.")) Object.assign(values, firewallValues(params));
   if (entry.code.startsWith("vpn.") || entry.code.startsWith("command.vpn-")) Object.assign(values, vpnValues(params, entry.code));
   if (entry.code.startsWith("ha.")) Object.assign(values, haValues(params));
+  if (entry.code.startsWith("cloud.")) {
+    values["versionText"] = typeof params["version"] === "string" ? fill(t.cloudVersionKnown, { version: params["version"] }) : t.cloudVersionNone;
+    values["claimedText"] = params["claimed"] === true ? t.cloudClaimed : t.cloudUnclaimed;
+  }
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
   }
@@ -505,7 +511,7 @@ export function formatExchange(exchange: string): string {
 }
 
 export interface PduLayer {
-  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp" | "ha";
+  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp" | "ha" | "cloud";
   readonly title: string;
   readonly osi: string;
   readonly fields: ReadonlyArray<readonly [label: string, value: string]>;
@@ -619,6 +625,18 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           [f.espInner, fill(v.espInner, { source: pdu.inner.source, destination: pdu.inner.destination })],
         ]),
         ...pduLayers(pdu.inner, names),
+      ];
+    case "cloud":
+      return [
+        layer("cloud", [
+          [f.cloudType, t.cloudTypes[pdu.type]],
+          [f.cloudSerial, pdu.serial],
+          ...(pdu.model === null ? [] : [[f.cloudModel, pdu.model] as const]),
+          [f.cloudVersion, pdu.version ?? v.ikeNone],
+          ...(pdu.managementAddress === null ? [] : [[f.cloudManagement, pdu.managementAddress] as const]),
+          ...(pdu.site === null ? [] : [[f.cloudSite, pdu.site] as const]),
+          ...(pdu.ports === null ? [] : [[f.cloudPorts, pdu.ports.length === 0 ? v.ikeNone : pdu.ports.map((item) => `${item.port} : ${item.switchport.mode === "access" ? fill(t.cloudAccess, { vlan: item.switchport.vlan }) : fill(t.cloudTrunk, { native: item.switchport.nativeVlan })}`).join(", ")] as const]),
+        ]),
       ];
     case "ha":
       return [

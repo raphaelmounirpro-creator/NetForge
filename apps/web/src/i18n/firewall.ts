@@ -110,6 +110,35 @@ export function haLines(view: FirewallView): { lines: string[]; active: boolean 
   };
 }
 
+/** Gestion d'un équipement géré : état, site, contrôleur, version appliquée. */
+export function managedLines(view: NonNullable<DeviceView["managed"]>): { label: string; detail: string; ok: boolean } {
+  return {
+    label: fill(r.managedLine, { serial: view.serial, status: r.managedStatuses[view.status], site: view.site === null ? "" : fill(r.managedSite, { site: view.site }) }),
+    detail: fill(r.managedDetail, {
+      controller: view.controller ?? r.none,
+      version: view.appliedVersion ?? r.none,
+      contact: view.lastContact === null ? r.none : formatSimTime(view.lastContact),
+      missed: view.missed === 0 ? "" : fill(r.managedMissed, { missed: view.missed }),
+    }),
+    ok: view.status === "adopted",
+  };
+}
+
+/** Équipements vus par le contrôleur du Cloud Manager. */
+export function controllerLines(view: NonNullable<DeviceView["controller"]>): Array<{ label: string; detail: string; online: boolean }> {
+  return view.devices.map((device) => ({
+    label: fill(r.controllerLine, { serial: device.serial, status: r.controllerStatuses[device.status], claimed: device.claimed ? fill(r.controllerClaimed, { site: device.site ?? r.none }) : r.controllerUnclaimed }),
+    detail: fill(r.controllerDetail, {
+      public: device.publicAddress,
+      management: device.managementAddress ?? r.none,
+      reported: device.reportedVersion ?? r.none,
+      expected: device.expectedVersion ?? r.none,
+      seen: formatSimTime(device.lastSeen),
+    }),
+    online: device.status === "online",
+  }));
+}
+
 /** Postes connectés à l'accès distant d'un pare-feu. */
 export function remoteClientLines(view: FirewallView): Array<{ label: string; detail: string }> {
   return view.remoteClients.map((client) => ({

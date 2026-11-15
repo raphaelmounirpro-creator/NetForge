@@ -25,6 +25,9 @@ import {
   type VrrpGroup,
   type RipMode,
   type Switchport,
+  cloudConfigVersion,
+  isManagedModel,
+  MANAGEMENT_INTERFACE,
 } from "@netforge/project";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
 import type { SimTime } from "./time.js";
@@ -60,6 +63,8 @@ export interface RuntimePort {
   readonly parent: string | null;
   /** Port de switch : configuration VLAN effective (accès VLAN 1 par défaut) ; null ailleurs. */
   readonly switchport: Switchport | null;
+  /** Interface de gestion intégrée d'un équipement géré : sans câble, reliée à sa commutation (VLAN 1). */
+  readonly internal: boolean;
   /** Instant où l'émetteur du port redevient libre : les trames partent une à une. */
   txFreeAt: SimTime;
 }
@@ -113,6 +118,9 @@ export interface RuntimeDevice {
   readonly listening: ReadonlySet<string>;
   /** Pare-feu (NG-100, v18) : zones, accès d'administration et politiques compilées ; null ailleurs. */
   readonly firewall: RuntimeFirewall | null;
+  /** Équipement géré par le Cloud Manager (v26) : numéro de série d'usine ; null ailleurs. */
+  readonly serial: string | null;
+  readonly model: string;
 }
 
 /** Politique compilée : ensembles d'adresses et de services résolus une fois pour toutes. */
@@ -189,6 +197,12 @@ export interface RuntimeNetwork {
   /** Équipements dans l'ordre de leur identifiant (ordre stable, indépendant du document). */
   readonly devices: ReadonlyMap<string, RuntimeDevice>;
   readonly links: ReadonlyMap<string, RuntimeLink>;
+  /** Cloud Manager : contrôleur (équipement) et inventaire par numéro de série, avec la version de configuration. */
+  readonly cloud: {
+    readonly organization: string;
+    readonly controller: string | null;
+    readonly inventory: ReadonlyMap<string, { readonly site: string; readonly version: string; readonly ports: ReadonlyArray<{ readonly port: string; readonly switchport: Switchport }> }>;
+  } | null;
 }
 
 export function runtimeAddress(address: string, prefixLength: number): RuntimeAddress | null {
@@ -222,7 +236,10 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
 
   const sortedDevices = [...ethernetDevices].sort(byId);
   const macs = assignMacs(
-    sortedDevices.flatMap((device) => getModel(device.model).ports.map((port) => `${device.id}/${port.id}`)),
+    sortedDevices.flatMap((device) => [
+      ...getModel(device.model).ports.map((port) => `${device.id}/${port.id}`),
+      ...(isManagedModel(device.model) ? [`${device.id}/${MANAGEMENT_INTERFACE}`] : []),
+    ]),
   );
 
   const devices = new Map<string, RuntimeDevice>();
@@ -244,8 +261,31 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
         parent: null,
         switchport: model.kind === "switch" ? switchportOf(config?.switchports, spec.id) : null,
         txFreeAt: 0,
+        internal: false,
       };
     });
+    // Équipement géré : interface de gestion intégrée, en accès dans le VLAN 1, adresse fixe ou DHCP.
+    const management: RuntimePort[] = isManagedModel(device.model)
+      ? [
+          {
+            deviceId: device.id,
+            portId: MANAGEMENT_INTERFACE,
+            mac: macs.get(`${device.id}/${MANAGEMENT_INTERFACE}`) ?? "",
+            speedMbps: 1000,
+            ipv4: (() => {
+              const value = config?.interfaces[MANAGEMENT_INTERFACE]?.ipv4;
+              return value ? runtimeAddress(value.address, value.prefixLength) : null;
+            })(),
+            dhcp: config?.interfaces[MANAGEMENT_INTERFACE]?.dhcp === true,
+            linkId: null,
+            vlan: null,
+            parent: null,
+            switchport: { mode: "access", vlan: 1 },
+            txFreeAt: 0,
+            internal: true,
+          },
+        ]
+      : [];
     // Sous-interfaces 802.1Q (routeurs) : ports logiques triés par port parent puis VLAN.
     const subinterfaces: RuntimePort[] =
       model.kind !== "router"
@@ -255,10 +295,10 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
               const sub = parseSubinterface(id);
               const parent = sub ? physical.find((port) => port.portId === sub.parent) : undefined;
               if (!sub || !parent || !value.ipv4) return [];
-              return [{ ...parent, portId: id, ipv4: runtimeAddress(value.ipv4.address, value.ipv4.prefixLength), dhcp: false, vlan: sub.vlan, parent: parent.portId, switchport: null, txFreeAt: 0 }];
+              return [{ ...parent, portId: id, ipv4: runtimeAddress(value.ipv4.address, value.ipv4.prefixLength), dhcp: false, vlan: sub.vlan, parent: parent.portId, switchport: null, txFreeAt: 0, internal: false }];
             })
             .sort((a, b) => a.parent.localeCompare(b.parent) || a.vlan - b.vlan);
-    const ports = [...physical, ...subinterfaces];
+    const ports = [...physical, ...subinterfaces, ...management];
     const gatewayValue = config?.defaultGateway ? parseIpv4(config.defaultGateway) : null;
     const staticRoutes: RuntimeStaticRoute[] = [];
     for (const route of config?.staticRoutes ?? []) {
@@ -293,9 +333,23 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       bgp: model.kind === "router" ? (config?.bgp ?? null) : null,
       listening: new Set(model.kind === "pc" ? (config?.listeningPorts ?? []).map((item) => `${item.protocol}/${String(item.port)}`) : []),
       firewall: model.kind === "firewall" && config?.firewall ? compileFirewall(config.firewall) : null,
+      serial: isManagedModel(device.model) ? (config?.serialNumber ?? null) : null,
+      model: device.model,
     });
   }
-  return { devices, links };
+  const cloud = doc.cloud
+    ? {
+        organization: doc.cloud.organization,
+        controller: doc.cloud.controller,
+        inventory: new Map(
+          doc.cloud.inventory.map((entry) => [
+            entry.serial,
+            { site: entry.site, version: cloudConfigVersion(entry), ports: Object.entries(entry.ports).sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true })).map(([port, switchport]) => ({ port, switchport })) },
+          ]),
+        ),
+      }
+    : null;
+  return { devices, links, cloud };
 }
 
 function compileFirewall(config: NonNullable<NfgDocument["configurations"][string]["firewall"]>): RuntimeFirewall {
@@ -353,6 +407,7 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
 
 /** Un port est actif s'il est câblé et que son lien n'est pas coupé. */
 export function isPortUp(network: RuntimeNetwork, port: RuntimePort): boolean {
+  if (port.internal) return true;
   if (port.linkId === null) return false;
   return network.links.get(port.linkId)?.up ?? false;
 }

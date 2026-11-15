@@ -63,9 +63,9 @@ function base(): NfgDocument {
 }
 
 describe("pare-feu NG-100 : modèle et configuration", () => {
-  it("ajoute un NG-100 avec une configuration vide, six ports et le préfixe FW (catalogue 4)", () => {
+  it("ajoute un NG-100 avec une configuration vide, six ports et le préfixe FW (catalogue 4 et suivants)", () => {
     const doc = expectOk(addDevice(projectWith(), { id: "fw9", model: "NG-100", position: { x: 0, y: 0 } }));
-    expect(CATALOG_VERSION).toBe(4);
+    expect(CATALOG_VERSION).toBeGreaterThanOrEqual(4);
     expect(getModel("NG-100").ports.map((port) => port.id)).toEqual(["ge0", "ge1", "ge2", "ge3", "ge4", "ge5"]);
     expect(doc.topology.devices[0]?.name).toBe("FW1");
     expect(doc.configurations["fw9"]?.firewall).toEqual({ zones: {}, adminPing: [], addresses: [], addressGroups: [], services: [], serviceGroups: [], policies: [], pools: [], virtualIps: [], schedules: [], clock: { day: "mon", minutes: 540 }, profiles: [], sdwan: null, tunnels: [], remoteAccess: null, ha: null, domains: [] });
@@ -266,7 +266,7 @@ describe("pare-feu : console et format", () => {
     const doc = base();
     const configurations = Object.fromEntries(Object.entries(doc.configurations).map(([id, { firewall: _firewall, ...config }]) => [id, config]));
     const old = parseNfgValue({ ...projectWith(["r1", "R-200"]), schemaVersion: 17, models: { catalog: 3 }, configurations: { r1: configurations["r1"] } });
-    expect(old.ok && [old.document.models.catalog, old.document.configurations["r1"]?.firewall]).toEqual([4, null]);
+    expect(old.ok && [old.document.models.catalog, old.document.configurations["r1"]?.firewall]).toEqual([CATALOG_VERSION, null]);
     const raw = JSON.parse(serializeNfg(doc)) as { configurations: Record<string, Record<string, unknown>> };
     const misplaced = parseNfgValue({ ...raw, configurations: { ...raw.configurations, r1: { ...raw.configurations["r1"], firewall: raw.configurations["fw1"]?.["firewall"] } } });
     expect(misplaced.ok ? [] : misplaced.errors.map((issue) => issue.code)).toContain("firewall.not-supported");

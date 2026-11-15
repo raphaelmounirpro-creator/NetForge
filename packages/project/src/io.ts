@@ -359,6 +359,16 @@ function migrateV24toV25(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** Version 25 → 26 : catalogue 5 (contrôleur et switch géré) ; aucun Cloud Manager. */
+function migrateV25toV26(doc: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...doc,
+    schemaVersion: 26,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 4 ? { ...doc["models"], catalog: 5 } : doc["models"],
+    cloud: null,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -388,6 +398,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   22: migrateV22toV23,
   23: migrateV23toV24,
   24: migrateV24toV25,
+  25: migrateV25toV26,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

@@ -213,6 +213,21 @@ export const ISSUE_CODES = [
   "domain.interface-taken",
   "domain.unknown",
   "domain.invalid",
+  "cloud.not-configured",
+  "cloud.invalid-organization",
+  "cloud.invalid-site",
+  "cloud.duplicate-site",
+  "cloud.unknown-site",
+  "cloud.site-in-use",
+  "cloud.invalid-serial",
+  "cloud.already-claimed",
+  "cloud.not-claimed",
+  "cloud.serial-unknown",
+  "cloud.duplicate-serial",
+  "cloud.controller-invalid",
+  "cloud.managed-device",
+  "cloud.not-managed",
+  "cloud.too-many",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];

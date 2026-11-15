@@ -1,3 +1,4 @@
+import { getModel, isManagedModel, type NfgDocument } from "@netforge/project";
 import { useState } from "react";
 import { useLabLayout } from "../features/lab/layout";
 import { Button } from "../components/ui/Button";
@@ -23,6 +24,7 @@ import { ExercisePanel } from "../features/exercises/ExercisePanel";
 import { OpticsPathsList } from "../features/optics/OpticsPathsList";
 import { OpticsSidePanel } from "../features/optics/OpticsSidePanel";
 import { OpticsView } from "../features/optics/OpticsView";
+import { CloudManagerView } from "../features/cloud/CloudManagerView";
 import { NewProjectDialog } from "../features/projects/NewProjectDialog";
 import { SimulationSidePanel } from "../features/simulation/SimulationSidePanel";
 import { SimulationActions } from "../features/simulation/SimulationActions";
@@ -31,6 +33,11 @@ import { useIsStale } from "../features/simulation/services";
 import { useSimulationStore } from "../features/simulation/store";
 
 const t = messages.lab;
+
+/** Le projet utilise le Cloud Manager : organisation, contrôleur ou équipement géré. */
+function hasCloud(doc: NfgDocument): boolean {
+  return doc.cloud !== null || doc.topology.devices.some((device) => getModel(device.model).kind === "cloud" || isManagedModel(device.model));
+}
 
 export function LabPage() {
   const activeId = useLabStore((state) => state.activeId);
@@ -72,6 +79,8 @@ export function LabPage() {
               { id: "simulation", label: t.viewSimulation },
               { id: "optics", label: t.viewOptics },
               { id: "configuration", label: t.viewConfiguration },
+              // Le Cloud Manager n'apparaît que dans son contexte : contrôleur, équipement géré ou organisation présents.
+              ...(hasCloud(project.document) ? [{ id: "cloud" as const, label: t.viewCloud }] : []),
             ]}
             selected={project.view}
             onSelect={(view) => {
@@ -114,6 +123,8 @@ export function LabPage() {
                   <SimulationView projectId={activeId} project={project} />
                 ) : project.view === "optics" ? (
                   <OpticsView projectId={activeId} project={project} />
+                ) : project.view === "cloud" ? (
+                  <CloudManagerView projectId={activeId} project={project} />
                 ) : (
                   <ConfigurationView projectId={activeId} project={project} />
                 )}

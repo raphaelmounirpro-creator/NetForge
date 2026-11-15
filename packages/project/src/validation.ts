@@ -1,4 +1,5 @@
-import { findPort, getModel, isForwarding } from "./catalog.js";
+import { findPort, getModel, hasHostStack, isForwarding, isManagedModel } from "./catalog.js";
+import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
 import { ONU_ID_MAX, PON_SERVICES, isDownstreamOnly, isOnuId, ponTechnologyOf } from "./pon.js";
@@ -28,7 +29,55 @@ import { parseSubinterface, switchportOf } from "./vlan.js";
  * passerelle erronée ou une adresse en double.
  */
 export function validateDocument(doc: NfgDocument): Issue[] {
-  return [...checkIntegrity(doc), ...checkAddressing(doc), ...checkRoutes(doc), ...checkSwitchLoops(doc), ...checkVlans(doc), ...checkDhcp(doc), ...checkVrrp(doc), ...checkOspfAreas(doc), ...checkBgp(doc), ...checkPon(doc), ...checkFirewall(doc), ...checkFaults(doc)];
+  return [...checkIntegrity(doc), ...checkAddressing(doc), ...checkRoutes(doc), ...checkSwitchLoops(doc), ...checkVlans(doc), ...checkDhcp(doc), ...checkVrrp(doc), ...checkOspfAreas(doc), ...checkBgp(doc), ...checkPon(doc), ...checkFirewall(doc), ...checkCloud(doc), ...checkFaults(doc)];
+}
+
+/**
+ * Cloud Manager (v26) : un équipement géré porte un numéro de série NetForge
+ * unique et aucune configuration de port locale (ses ports viennent du Cloud
+ * Manager) ; contrôleur = équipement CLOUD-1 du projet ; sites uniques ;
+ * inventaire sans doublon, dans des sites connus, avec des ports du modèle
+ * (erreurs). Numéro revendiqué sans équipement dans le projet : avertissement
+ * (l'équipement peut arriver plus tard).
+ */
+function checkCloud(doc: NfgDocument): Issue[] {
+  const issues: Issue[] = [];
+  const managed = new Map<string, Device[]>();
+  for (const device of doc.topology.devices) {
+    if (!isManagedModel(device.model)) continue;
+    const config = doc.configurations[device.id];
+    const base = { deviceId: device.id, deviceName: device.name };
+    const serial = config?.serialNumber ?? null;
+    if (serial === null || !CLOUD_SERIAL_PATTERN.test(serial)) issues.push(error("cloud.invalid-serial", { ...base, value: serial ?? "" }));
+    else managed.set(serial, [...(managed.get(serial) ?? []), device]);
+    if (config && Object.keys(config.switchports).length > 0) issues.push(error("cloud.managed-device", base));
+  }
+  for (const [serial, owners] of managed) {
+    if (owners.length > 1) issues.push(error("cloud.duplicate-serial", { serial, devices: owners.map((device) => device.name).join(", ") }));
+  }
+  const cloud = doc.cloud;
+  if (!cloud) return issues;
+  if (cloud.controller !== null) {
+    const controller = doc.topology.devices.find((device) => device.id === cloud.controller);
+    if (!controller || getModel(controller.model).kind !== "cloud") issues.push(error("cloud.controller-invalid", { deviceId: cloud.controller, deviceName: controller?.name ?? cloud.controller }));
+  }
+  const siteNames = cloud.sites.map((site) => site.name);
+  for (const name of siteNames.filter((item, index) => siteNames.indexOf(item) !== index)) issues.push(error("cloud.duplicate-site", { name }));
+  const claimed = new Set<string>();
+  for (const entry of cloud.inventory) {
+    if (claimed.has(entry.serial)) issues.push(error("cloud.duplicate-serial", { serial: entry.serial, devices: "" }));
+    claimed.add(entry.serial);
+    if (!siteNames.includes(entry.site)) issues.push(error("cloud.unknown-site", { name: entry.site }));
+    const device = managed.get(entry.serial)?.[0];
+    if (!device) {
+      issues.push(warning("cloud.serial-unknown", { serial: entry.serial }));
+      continue;
+    }
+    for (const portId of Object.keys(entry.ports)) {
+      if (!findPort(device.model, portId)) issues.push(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId }));
+    }
+  }
+  return issues;
 }
 
 /**
@@ -179,7 +228,7 @@ function checkPon(doc: NfgDocument): Issue[] {
       const serial = config?.serialNumber ?? null;
       if (serial === null) issues.push(warning("pon.missing-serial", base));
       else owners.set(serial, [...(owners.get(serial) ?? []), device]);
-    } else if (config && config.serialNumber !== null) {
+    } else if (config && config.serialNumber !== null && !isManagedModel(device.model)) {
       issues.push(error("pon.not-ont", base));
     }
     if (!config) continue;
@@ -596,15 +645,15 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
           if (!sub) issues.push(error("config.invalid-subinterface", { deviceId: device.id, deviceName: device.name, portId }));
           else if (model.kind !== "router") issues.push(error("config.subinterface-not-supported", { deviceId: device.id, deviceName: device.name, portId }));
           else if (!findPort(device.model, sub.parent)) issues.push(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId: sub.parent }));
-        } else if (!findPort(device.model, portId)) {
+        } else if (!findPort(device.model, portId) && !(portId === MANAGEMENT_INTERFACE && isManagedModel(device.model))) {
           issues.push(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId }));
-        } else if (portConfig.ipv4 !== null && !model.ipCapable) {
+        } else if (portConfig.ipv4 !== null && !model.ipCapable && portId !== MANAGEMENT_INTERFACE) {
           issues.push(error("config.not-ip-capable", { deviceId: device.id, deviceName: device.name }));
         }
         if (portConfig.dhcp) {
           // Adressage automatique : PC seulement, sans adresse ni passerelle manuelles.
           const params = { deviceId: device.id, deviceName: device.name, portId };
-          if (model.kind !== "pc") issues.push(error("config.dhcp-client-not-supported", params));
+          if (model.kind !== "pc" && !(portId === MANAGEMENT_INTERFACE && isManagedModel(device.model))) issues.push(error("config.dhcp-client-not-supported", params));
           else if (portConfig.ipv4 !== null) issues.push(error("config.dhcp-with-address", params));
           else if (config.defaultGateway !== null) issues.push(error("config.dhcp-with-gateway", { ...params, gateway: config.defaultGateway }));
         }
@@ -627,7 +676,7 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
       for (const portId of switchportIds) {
         if (!findPort(device.model, portId)) issues.push(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId }));
       }
-      if (config.defaultGateway !== null && model.kind !== "pc") {
+      if (config.defaultGateway !== null && !hasHostStack(device.model)) {
         issues.push(error("config.gateway-not-supported", { deviceId: device.id, deviceName: device.name }));
       }
       if (config.staticRoutes.length > 0 && !isForwarding(model.kind)) {
@@ -676,6 +725,9 @@ export function configuredInterfaces(doc: NfgDocument): ConfiguredInterface[] {
         .sort((a, b) => a.vlan - b.vlan);
       for (const sub of subinterfaces) result.push({ device, portId: sub.id, ipv4: sub.ipv4 });
     }
+    // Équipement géré : interface de gestion intégrée (v26).
+    const management = isManagedModel(device.model) ? config.interfaces[MANAGEMENT_INTERFACE]?.ipv4 : undefined;
+    if (management) result.push({ device, portId: MANAGEMENT_INTERFACE, ipv4: management });
   }
   return result;
 }

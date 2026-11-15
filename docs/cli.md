@@ -97,6 +97,13 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `ha virtual-address <port> <adresse>` / `ha virtual-address <port> delete` | configuration | Adresse virtuelle tenue par le membre actif |
 | `show ha` | tous | Rôle, priorités, pair, adresses virtuelles et sessions recopiées (état d'exécution) |
 | `domain <nom> interfaces <port>[,…]` / `domain <nom> delete` | configuration | Pare-feu logique et ses interfaces (les autres restent au pare-feu logique racine) |
+| `management ip <adresse> <masque> [passerelle]` / `management dhcp` | configuration (switch géré SC-24P) | Interface de gestion « mgmt » : adresse fixe et passerelle, ou DHCP |
+| `cloud controller` / `cloud controller delete` | configuration (CLOUD-1) | Désigne ce CLOUD-1 comme contrôleur du Cloud Manager, ou aucun |
+| `organization <nom>` | configuration (CLOUD-1) | Crée ou renomme l'organisation du Cloud Manager |
+| `site <nom>` / `site <nom> delete` | configuration (CLOUD-1) | Site du Cloud Manager |
+| `claim <numéro de série> site <nom>` / `release <numéro de série>` | configuration (CLOUD-1) | Revendique un équipement géré dans un site (ou le déplace), ou le retire de l'inventaire |
+| `cloud-port <numéro de série> <port> access <vlan> \| trunk [native <vlan>] [allowed <liste>\|all] \| default` | configuration (CLOUD-1) | Port d'un switch revendiqué, appliqué par l'équipement une fois adopté |
+| `show cloud` | tous (switch géré, CLOUD-1) | État de la gestion d'un switch géré, ou équipements vus par le contrôleur (état d'exécution) |
 | `vpn tunnel <nom> interface <port> peer <adresse> local <réseau>/<préfixe>[,…] remote <réseau>/<préfixe>[,…] key <identifiant>` / `vpn tunnel <nom> delete` | configuration | Tunnel IPsec site à site pédagogique ; l'identifiant de clé est un libellé comparé tel quel, jamais une clé |
 | `vpn remote-access interface <port> pool <début>-<fin> networks <réseau>/<préfixe>[,…] key <identifiant>` / `vpn remote-access delete` | configuration | Accès distant du pare-feu : plage d'adresses attribuées (256 au plus), réseaux accessibles, identifiant de clé simulé |
 | `vpn connect <passerelle> key <identifiant>` / `vpn disconnect` | opération (PC) | Client VPN d'accès distant du poste (action de simulation, non enregistrée dans le projet) |
@@ -108,7 +115,7 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | Commande | Effet |
 |---|---|
 | `ipconfig` | Adresse MAC, adresse IPv4, masque et passerelle |
-| `ipconfig set <adresse> <masque> [passerelle]` | Configure l'interface (et la passerelle) |
+| `ipconfig set <adresse> <masque> [passerelle]` | Configure l'interface (et la passerelle) ; aussi sur le contrôleur CLOUD-1 |
 | `ipconfig clear` | Retire l'adresse et la passerelle |
 | `ipconfig dhcp` | Active l'adressage automatique (adresse obtenue pendant la simulation) |
 | `ipconfig renew` / `ipconfig release` | Demande ou renouvelle / libère le bail DHCP |

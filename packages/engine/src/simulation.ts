@@ -12,6 +12,11 @@ import {
   WEEK_DAYS,
   VPN_KEY_PATTERN,
   ROOT_DOMAIN,
+  CLOUD_CHECKIN_SECONDS,
+  CLOUD_MISSED_CHECKINS,
+  CLOUD_PORT,
+  MANAGEMENT_INTERFACE,
+  type Switchport,
   type WeekDay,
   DEFAULT_SWITCHPORT,
   formatIpv4,
@@ -98,6 +103,7 @@ import {
   type IkeRejectReason,
   type HaHeartbeat,
   type HaSessionRecord,
+  type CloudMessage,
 } from "./pdu.js";
 import { compareLsa, compareLsaKeys, compareRouterIds, electDesignatedRouter, lsaHeader, lsaKey, sameLsaContent, shortestPaths, type SpfRoute } from "./ospf.js";
 import { Prng } from "./prng.js";
@@ -168,6 +174,10 @@ type EventValue =
   | { readonly type: "sdwan-probe"; readonly deviceId: string }
   | { readonly type: "vpn-start"; readonly deviceId: string }
   | { readonly type: "ha-tick"; readonly deviceId: string }
+  | { readonly type: "mgmt-in"; readonly deviceId: string; readonly frame: EthernetFrame; readonly exchange: string | null }
+  | { readonly type: "mgmt-out"; readonly deviceId: string; readonly frame: EthernetFrame; readonly exchange: string | null }
+  | { readonly type: "cloud-tick"; readonly deviceId: string }
+  | { readonly type: "controller-tick"; readonly deviceId: string }
   | { readonly type: "vpn-tick"; readonly deviceId: string }
   | { readonly type: "vpn-client-tick"; readonly deviceId: string; readonly generation: number }
   | { readonly type: "sdwan-timeout"; readonly deviceId: string; readonly portId: string; readonly sequence: number }
@@ -433,6 +443,27 @@ interface TunnelState {
   dpdMisses: number;
   packetsOut: number;
   packetsIn: number;
+}
+
+/** Agent de gestion d'un équipement géré : état vis-à-vis du contrôleur, configuration appliquée. */
+interface ManagedState {
+  status: "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
+  site: string | null;
+  appliedVersion: string | null;
+  lastContact: SimTime | null;
+  pending: boolean;
+  missed: number;
+  sequence: number;
+}
+
+/** Équipement vu par le contrôleur : dernier rendez-vous, adresses, versions. */
+interface ControllerEntry {
+  lastSeen: SimTime;
+  publicAddress: string;
+  managementAddress: string | null;
+  model: string | null;
+  reportedVersion: string | null;
+  online: boolean;
 }
 
 /** Haute disponibilité d'un pare-feu : rôle, pair vu par ses battements, dernière priorité effective. */
@@ -904,6 +935,11 @@ export class Simulation {
   /** Client VPN des PC, par PC. */
   private readonly vpnClients = new Map<string, VpnClientState>();
   private readonly ha = new Map<string, HaState>();
+  /** Équipements gérés : agent de gestion et ports reçus du contrôleur (superposés à la configuration d'usine). */
+  private readonly managed = new Map<string, ManagedState>();
+  private readonly cloudPorts = new Map<string, Map<string, Switchport>>();
+  /** Contrôleur : équipements vus, par numéro de série. */
+  private readonly controllerDevices = new Map<string, ControllerEntry>();
   /** Postes de l'accès distant, par pare-feu puis par adresse attribuée. */
   private readonly remoteClients = new Map<string, Map<string, RemoteClientState>>();
 
@@ -1046,6 +1082,16 @@ export class Simulation {
       state.active = bestSdwanMember(state);
       this.sdwan.set(device.id, state);
       this.schedule(0, { type: "sdwan-probe", deviceId: device.id });
+    }
+    // Cloud Manager : premier rendez-vous à 0 s (échange), puis toutes les 10 s ; le contrôleur vérifie les absences toutes les 10 s.
+    for (const device of this.network.devices.values()) {
+      if (device.serial === null) continue;
+      this.managed.set(device.id, { status: "no-address", site: null, appliedVersion: null, lastContact: null, pending: false, missed: 0, sequence: 0 });
+      this.schedule(0, { type: "cloud-tick", deviceId: device.id });
+    }
+    const controllerId = this.network.cloud?.controller ?? null;
+    if (controllerId !== null && this.network.devices.has(controllerId)) {
+      this.schedule(fromSeconds(CLOUD_CHECKIN_SECONDS), { type: "controller-tick", deviceId: controllerId }, true);
     }
     // HA : premier battement à 0 s (échange : l'élection est calculée par « Terminer les échanges »), puis chaque seconde.
     for (const device of this.network.devices.values()) {
@@ -1506,6 +1552,18 @@ export class Simulation {
       case "ha-tick":
         this.onHaTick(value.deviceId);
         return;
+      case "mgmt-in":
+        this.onManagementFrame(value.deviceId, value.frame, value.exchange);
+        return;
+      case "mgmt-out":
+        this.fromManagement(value.deviceId, value.frame, value.exchange);
+        return;
+      case "cloud-tick":
+        this.onCloudTick(value.deviceId);
+        return;
+      case "controller-tick":
+        this.onControllerTick(value.deviceId);
+        return;
       case "vpn-tick":
         this.onVpnTick(value.deviceId);
         return;
@@ -1744,6 +1802,157 @@ export class Simulation {
     const id = exchange ?? `ike-${device.id}-${tunnel?.name ?? destination}#${String(message.messageId)}`;
     this.emit("vpn.ike-sent", { tunnel: tunnel?.name ?? null, type: message.type, peer: destination, reason: message.reason, remote }, { device, exchange: id, pdu: message });
     this.sendLocal(device, { source: from, destination, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: IKE_PORT, destinationPort: IKE_PORT, payload: message } }, { kind: "local" }, id, false);
+  }
+
+  // ------------------------------------------------------------ Cloud Manager (v26)
+
+  private managementPort(device: RuntimeDevice): RuntimePort | undefined {
+    return device.portById.get(MANAGEMENT_INTERFACE);
+  }
+
+  /** Commutation → interface de gestion (après le temps de traitement d'un hôte). */
+  private toManagement(device: RuntimeDevice, frame: EthernetFrame, exchange: string | null): void {
+    this.schedule(this.clock + this.parameters.hostLatency, { type: "mgmt-in", deviceId: device.id, frame, exchange });
+  }
+
+  /** Trame remise à l'interface de gestion : filtrage comme une carte réseau, puis pile IP de l'équipement. */
+  private onManagementFrame(deviceId: string, frame: EthernetFrame, exchange: string | null): void {
+    const device = this.device(deviceId);
+    const port = this.managementPort(device);
+    if (!port) return;
+    if (frame.destination !== port.mac && frame.destination !== BROADCAST_MAC && !this.joinsGroup(device, port, frame.destination)) {
+      this.emit("nic.filtered", { destination: frame.destination, own: port.mac }, { device, port, exchange, pdu: frame });
+      return;
+    }
+    if (frame.payload.kind === "arp") this.onArp(device, port, frame.payload, exchange);
+    else this.onIpv4(device, port, frame.payload, exchange);
+  }
+
+  /** Trame émise par l'interface de gestion : commutée dans le VLAN de gestion. */
+  private fromManagement(deviceId: string, frame: EthernetFrame, exchange: string | null): void {
+    const device = this.device(deviceId);
+    const port = this.managementPort(device);
+    const switchport = port ? this.switchportOf(device, port) : null;
+    if (!port || switchport?.mode !== "access") return;
+    this.switchFrame(device, port, frame, exchange, switchport.vlan);
+  }
+
+  /** Rendez-vous périodique de l'équipement géré avec le contrôleur ; trois rendez-vous sans réponse : contrôleur perdu. */
+  private onCloudTick(deviceId: string): void {
+    const device = this.device(deviceId);
+    const state = this.managed.get(deviceId);
+    if (!state) return;
+    if (state.pending) {
+      state.missed += 1;
+      if (state.missed >= CLOUD_MISSED_CHECKINS && state.status !== "lost" && state.status !== "no-address") {
+        state.status = "lost";
+        // Le plan de données continue avec la dernière configuration appliquée.
+        this.emit("cloud.controller-lost", { serial: device.serial, missed: state.missed, lastContact: state.lastContact, version: state.appliedVersion }, { device });
+        this.dirtyDevices.add(deviceId);
+      }
+    }
+    this.cloudCheckin(device, state);
+    this.schedule(this.clock + fromSeconds(CLOUD_CHECKIN_SECONDS), { type: "cloud-tick", deviceId }, true);
+  }
+
+  private cloudCheckin(device: RuntimeDevice, state: ManagedState): void {
+    const port = this.managementPort(device);
+    const controller = this.controllerAddress();
+    if (!port?.ipv4 || device.serial === null || controller === null) {
+      if (state.status !== "no-address" && !port?.ipv4) {
+        state.status = "no-address";
+        this.dirtyDevices.add(device.id);
+      }
+      return;
+    }
+    if (state.status === "no-address") {
+      state.status = "contacting";
+      this.dirtyDevices.add(device.id);
+    }
+    state.pending = true;
+    state.sequence += 1;
+    const message: CloudMessage = { kind: "cloud", type: "checkin", serial: device.serial, model: device.model, version: state.appliedVersion, managementAddress: port.ipv4.address, site: null, ports: null };
+    const exchange = `cloud-${device.id}#${String(state.sequence)}`;
+    this.emit("cloud.checkin-sent", { serial: device.serial, controller, version: state.appliedVersion }, { device, port, exchange, pdu: message });
+    this.sendLocal(device, { source: port.ipv4.address, destination: controller, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: CLOUD_PORT, destinationPort: CLOUD_PORT, payload: message } }, { kind: "local" }, exchange);
+  }
+
+  /** Adresse du contrôleur : celle de l'équipement CLOUD-1 désigné (inscrite d'usine dans l'équipement géré, choix NetForge). */
+  private controllerAddress(): string | null {
+    const id = this.network.cloud?.controller ?? null;
+    const device = id === null ? undefined : this.network.devices.get(id);
+    return device?.ports.find((port) => port.ipv4)?.ipv4?.address ?? null;
+  }
+
+  /** Message de gestion reçu (UDP) : rendez-vous côté contrôleur, réponse côté équipement géré. */
+  private onCloudMessage(device: RuntimeDevice, port: RuntimePort | null, packet: Ipv4Packet, datagram: UdpDatagram, message: CloudMessage, exchange: string | null): boolean {
+    if (message.type === "checkin") {
+      if (device.kind !== "cloud" || this.network.cloud?.controller !== device.id) return false;
+      this.onControllerCheckin(device, port, packet, datagram, message, exchange);
+      return true;
+    }
+    const state = this.managed.get(device.id);
+    if (!state || device.serial !== message.serial) return false;
+    this.onControllerReply(device, port, state, message, exchange);
+    return true;
+  }
+
+  private onControllerCheckin(device: RuntimeDevice, port: RuntimePort | null, packet: Ipv4Packet, datagram: UdpDatagram, message: CloudMessage, exchange: string | null): void {
+    const entry = this.network.cloud?.inventory.get(message.serial);
+    const known = this.controllerDevices.get(message.serial);
+    this.controllerDevices.set(message.serial, {
+      lastSeen: this.clock,
+      publicAddress: packet.source,
+      managementAddress: message.managementAddress,
+      model: message.model,
+      reportedVersion: message.version,
+      online: true,
+    });
+    this.dirtyDevices.add(device.id);
+    this.emit("cloud.checkin-received", { serial: message.serial, from: packet.source, managementAddress: message.managementAddress, claimed: entry !== undefined }, { device, port: port ?? undefined, exchange, pdu: message });
+    if (!known?.online) this.emit("cloud.device-online", { serial: message.serial, from: packet.source, site: entry?.site ?? null }, { device, exchange });
+    const reply: CloudMessage = !entry
+      ? { kind: "cloud", type: "unclaimed", serial: message.serial, model: null, version: null, managementAddress: null, site: null, ports: null }
+      : message.version === entry.version
+        ? { kind: "cloud", type: "current", serial: message.serial, model: null, version: entry.version, managementAddress: null, site: entry.site, ports: null }
+        : { kind: "cloud", type: "config", serial: message.serial, model: null, version: entry.version, managementAddress: null, site: entry.site, ports: entry.ports };
+    if (reply.type === "config") this.emit("cloud.config-sent", { serial: message.serial, version: entry?.version ?? null, site: entry?.site ?? null, ports: entry?.ports.length ?? 0, to: packet.source }, { device, exchange, pdu: reply });
+    this.sendLocal(device, { source: packet.destination, destination: packet.source, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: CLOUD_PORT, destinationPort: datagram.sourcePort, payload: reply } }, { kind: "local" }, exchange);
+  }
+
+  private onControllerReply(device: RuntimeDevice, port: RuntimePort | null, state: ManagedState, message: CloudMessage, exchange: string | null): void {
+    const wasLost = state.status === "lost";
+    state.pending = false;
+    state.missed = 0;
+    state.lastContact = this.clock;
+    this.dirtyDevices.add(device.id);
+    if (wasLost) this.emit("cloud.controller-reachable", { serial: device.serial }, { device, exchange });
+    if (message.type === "unclaimed") {
+      if (state.status !== "unclaimed") this.emit("cloud.unclaimed", { serial: device.serial }, { device, port: port ?? undefined, exchange, pdu: message });
+      state.status = state.appliedVersion === null ? "unclaimed" : "adopted";
+      return;
+    }
+    state.status = "adopted";
+    state.site = message.site;
+    if (message.type !== "config" || !message.ports) return;
+    // Configuration reçue : remplace celle des ports (les ports absents reviennent au réglage d'usine).
+    this.cloudPorts.set(device.id, new Map(message.ports.map((item) => [item.port, item.switchport])));
+    state.appliedVersion = message.version;
+    this.emit("cloud.config-applied", { serial: device.serial, version: message.version, site: message.site, ports: message.ports.length }, { device, port: port ?? undefined, exchange, pdu: message });
+  }
+
+  /** Contrôleur : un équipement sans rendez-vous depuis 30 s passe hors ligne. */
+  private onControllerTick(deviceId: string): void {
+    const device = this.device(deviceId);
+    const limit = fromSeconds(CLOUD_CHECKIN_SECONDS * CLOUD_MISSED_CHECKINS);
+    for (const [serial, entry] of this.controllerDevices) {
+      if (entry.online && this.clock - entry.lastSeen > limit) {
+        entry.online = false;
+        this.dirtyDevices.add(deviceId);
+        this.emit("cloud.device-offline", { serial, lastSeen: entry.lastSeen }, { device });
+      }
+    }
+    this.schedule(this.clock + fromSeconds(CLOUD_CHECKIN_SECONDS), { type: "controller-tick", deviceId }, true);
   }
 
   // ------------------------------------------------------------ Haute disponibilité (v24)
@@ -2613,9 +2822,14 @@ export class Simulation {
    * VLAN ; port de switch en trunk → VLAN de la trame sauf VLAN natif ;
    * sinon aucune (accès, PC, port physique de routeur).
    */
+  /** Configuration effective d'un port de switch : celle reçue du Cloud Manager, sinon la configuration locale ou d'usine. */
+  private switchportOf(device: RuntimeDevice, port: RuntimePort): Switchport | null {
+    return this.cloudPorts.get(device.id)?.get(port.portId) ?? port.switchport;
+  }
+
   private tagFor(device: RuntimeDevice, port: RuntimePort, vlan: number | null): number | null {
     if (device.kind !== "switch") return port.vlan;
-    const switchport = port.switchport;
+    const switchport = this.switchportOf(device, port);
     return switchport?.mode === "trunk" && vlan !== null && vlan !== switchport.nativeVlan ? vlan : null;
   }
 
@@ -2625,6 +2839,12 @@ export class Simulation {
    * de la trame dans un switch (étiquette des trunks).
    */
   private transmit(device: RuntimeDevice, logical: RuntimePort, untagged: EthernetFrame, exchange: string | null, vlan: number | null = null): boolean {
+    if (logical.internal) {
+      // Interface de gestion : la trame entre dans la commutation de l'équipement, comme reçue sur un port d'accès.
+      const { vlan: _tag, ...bare } = untagged;
+      this.schedule(this.clock + this.parameters.hostLatency, { type: "mgmt-out", deviceId: device.id, frame: bare, exchange });
+      return true;
+    }
     const port = logical.parent === null ? logical : (device.portById.get(logical.parent) ?? logical);
     const tag = this.tagFor(device, logical, vlan);
     const { vlan: _previous, ...bare } = untagged;
@@ -2706,7 +2926,7 @@ export class Simulation {
    * sans étiquette (VLAN non autorisé refusé). null : trame refusée.
    */
   private classify(device: RuntimeDevice, port: RuntimePort, frame: EthernetFrame, exchange: string | null): number | null {
-    const switchport = port.switchport ?? DEFAULT_SWITCHPORT;
+    const switchport = this.switchportOf(device, port) ?? DEFAULT_SWITCHPORT;
     const where = { device, port, exchange, pdu: frame };
     if (switchport.mode === "access") {
       if (frame.vlan === undefined) return switchport.vlan;
@@ -2752,7 +2972,8 @@ export class Simulation {
       return;
     }
     this.emit("switch.forward", { mac: frame.destination, outPort: entry.portId, vlan }, where);
-    this.transmit(device, out, frame, exchange, vlan);
+    if (out.internal) this.toManagement(device, frame, exchange);
+    else this.transmit(device, out, frame, exchange, vlan);
   }
 
   private learnMac(device: RuntimeDevice, state: DeviceState, port: RuntimePort, mac: MacAddress, vlan: number, where: Where): void {
@@ -2786,7 +3007,10 @@ export class Simulation {
   ): void {
     // Diffusion limitée au VLAN : ports actifs qui le transportent, sauf le port d'entrée.
     const outPorts = device.ports.filter(
-      (port) => port !== ingress && this.isUp(port) && (port.switchport === null || carriesVlan(port.switchport, vlan)) && this.stpForwards(device, port),
+      (port) => {
+        const switchport = this.switchportOf(device, port);
+        return port !== ingress && this.isUp(port) && (switchport === null || carriesVlan(switchport, vlan)) && this.stpForwards(device, port);
+      },
     );
     this.emit(code, { mac: frame.destination, outPorts: outPorts.map((port) => port.portId).join(", "), count: outPorts.length, vlan }, {
       device,
@@ -2794,7 +3018,10 @@ export class Simulation {
       exchange,
       pdu: frame,
     });
-    for (const port of outPorts) this.transmit(device, port, frame, exchange, vlan);
+    for (const port of outPorts) {
+      if (port.internal) this.toManagement(device, frame, exchange);
+      else this.transmit(device, port, frame, exchange, vlan);
+    }
   }
 
   private onMacAging(deviceId: string, key: string): void {
@@ -3828,6 +4055,8 @@ export class Simulation {
       }
     } else if (message.kind === "app") {
       if (this.onAppDatagram(device, packet, datagram, message, exchange)) return;
+    } else if (message.kind === "cloud") {
+      if (datagram.destinationPort === CLOUD_PORT && this.onCloudMessage(device, port, packet, datagram, message, exchange)) return;
     } else if (message.kind === "ha") {
       if (port && datagram.destinationPort === HA_PORT && this.onHaHeartbeat(device, port, message, exchange)) return;
     } else if (message.kind === "ike") {
@@ -4081,6 +4310,8 @@ export class Simulation {
       where,
     );
     this.schedule(lease.renewAt, { type: "dhcp-lease", deviceId: device.id, portId: port.portId, stage: "renew", generation: client.generation }, true);
+    const managed = port.internal ? this.managed.get(device.id) : undefined;
+    if (managed && !renewed) this.cloudCheckin(device, managed);
   }
 
   private dropLease(client: DhcpClient, device: RuntimeDevice, port: RuntimePort): void {
@@ -6890,6 +7121,35 @@ export class Simulation {
     return {
       sockets: this.socketsOf(device),
       firewall: this.firewallView(device),
+      managed: (() => {
+        const state = this.managed.get(device.id);
+        return state && device.serial !== null
+          ? { serial: device.serial, status: state.status, controller: this.controllerAddress(), site: state.site, appliedVersion: state.appliedVersion, lastContact: state.lastContact, missed: state.missed }
+          : null;
+      })(),
+      controller:
+        device.kind === "cloud" && this.network.cloud?.controller === device.id
+          ? {
+              organization: this.network.cloud.organization,
+              devices: [...this.controllerDevices.entries()]
+                .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+                .map(([serial, entry]) => {
+                  const claim = this.network.cloud?.inventory.get(serial);
+                  return {
+                    serial,
+                    status: entry.online ? ("online" as const) : ("offline" as const),
+                    claimed: claim !== undefined,
+                    site: claim?.site ?? null,
+                    model: entry.model,
+                    lastSeen: entry.lastSeen,
+                    publicAddress: entry.publicAddress,
+                    managementAddress: entry.managementAddress,
+                    reportedVersion: entry.reportedVersion,
+                    expectedVersion: claim?.version ?? null,
+                  };
+                }),
+            }
+          : null,
       vpnClient: (() => {
         const client = this.vpnClients.get(device.id);
         return client

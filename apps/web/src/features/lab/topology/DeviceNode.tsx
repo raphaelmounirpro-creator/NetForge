@@ -18,6 +18,10 @@ function Glyph({ kind, color }: { kind: DeviceKind; color: string }) {
       </>
     );
   }
+  if (kind === "cloud") {
+    // Contrôleur du Cloud Manager : nuage au trait.
+    return <Line points={[-15, 9, -18, 2, -13, -4, -7, -4, -3, -10, 5, -11, 9, -5, 15, -4, 18, 3, 14, 9]} closed tension={0.45} {...stroke} />;
+  }
   if (kind === "switch") {
     return (
       <>

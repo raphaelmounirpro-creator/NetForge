@@ -474,3 +474,14 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Validation des routes** : le doublon de route est apprécié par pare-feu logique, celui de l'interface du prochain saut ; retirer un pare-feu logique qui rendrait deux routes identiques dans un même pare-feu logique est refusé.
 - **Export CSV du journal** dans le navigateur, avec les fonctions CSV de l'export des bilans, désormais partagées (`features/storage/csv.ts`) ; aucune donnée personnelle ni secret.
 - **Versions** : format v25 (migration : aucun pare-feu logique), moteur 0.23.0 (le journal et les sessions portent leur pare-feu logique). Correcteur inchangé (v15), exercices inchangés (v5).
+
+## D-075 — Cloud Manager : contrôleur dans le réseau simulé, adoption par numéro de série, format v26 (phase 11)
+
+- **Contrôleur = équipement de la topologie** (CLOUD-1, nouveau type « cloud ») plutôt qu'un service abstrait : c'est l'exigence de la spécification (« le cloud de gestion fait partie du réseau simulé »). Routes, NAT et politiques s'appliquent au canal de gestion, et un pare-feu mal réglé empêche l'adoption.
+- **Interface de gestion intégrée** au switch géré SC-24P : un port interne « mgmt », sans câble, relié à la commutation dans le VLAN 1, avec sa propre pile IP (ARP, IPv4, client DHCP existant). Les autres modèles sont inchangés ; le switch non géré S-24 reste sans adresse.
+- **Configuration à distance appliquée à l'exécution** : le document garde l'intention (inventaire et ports dans le Cloud Manager du projet) ; l'équipement ne l'applique qu'une fois adopté, pendant la simulation, et la garde si le contrôleur disparaît. Ses ports ne se configurent pas localement, pour qu'il n'y ait qu'une source.
+- **Protocole et port fictifs** (UDP 49998), en clair, avec rendez-vous toutes les 10 s et perte au 3e rendez-vous manqué : valeurs NetForge, documentées ; aucun protocole de constructeur n'est reproduit, aucun nom de produit n'est repris.
+- **Numéros de série NetForge** « NFS-XXXX-XXXX », distincts des numéros PON des ONT ; le champ `serialNumber` existant accepte désormais les deux formats.
+- **Console équivalente** : le Cloud Manager se configure aussi depuis la console du contrôleur (organisation, sites, revendication, ports), avec une configuration rejouable.
+- **Vue « Cloud Manager »** affichée seulement si le projet a un contrôleur, un équipement géré ou une organisation ; elle distingue navigateur, application et connectivité simulée.
+- **Versions** : format v26 (migration : pas de Cloud Manager), catalogue 5 (CLOUD-1 et SC-24P ajoutés, aucun modèle existant modifié), moteur 0.24.0. Correcteur inchangé (v15), exercices inchangés (v5).

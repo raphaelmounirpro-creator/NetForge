@@ -5,6 +5,7 @@
 export * from "./apps.js";
 export * from "./bgp.js";
 export * from "./catalog.js";
+export * from "./cloud.js";
 export * from "./cli.js";
 export * from "./commands.js";
 export * from "./dhcp.js";

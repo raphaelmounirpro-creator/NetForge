@@ -2,7 +2,7 @@ import type { DeviceView } from "@netforge/engine";
 import { useId, useMemo, type ReactNode } from "react";
 import { Button } from "../../components/ui/Button";
 import { compareNames, fill, messages } from "../../i18n";
-import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText, domainLines, haLines, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
+import { firewallClockText, firewallHitLines, firewallLogText, firewallSessionText, controllerLines, domainLines, haLines, managedLines, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
 import { downloadBlob } from "../storage/files";
 import { firewallLogCsv, firewallLogFileName } from "./exportFirewallLog";
 import { buildNameIndex, formatSimTime, ospfSequence, type NameIndex } from "../../i18n/simulation";
@@ -211,6 +211,29 @@ function DeviceRuntime({ device, names, disabled }: { device: DeviceView; names:
         </>
       )}
 
+      {device.managed && (
+        <EntryList title={messages.firewall.runtime.managed} empty={null}>
+          {(() => {
+            const line = managedLines(device.managed);
+            return (
+              <li className={`rounded-sm border border-border px-2 py-1.5 text-xs break-words ${line.ok ? "text-text" : "font-semibold text-danger"}`}>
+                {`${line.ok ? "✓" : "✕"} ${line.label}`}
+                <span className="block font-normal text-text-muted">{line.detail}</span>
+              </li>
+            );
+          })()}
+        </EntryList>
+      )}
+      {device.controller && (
+        <EntryList title={messages.firewall.runtime.controllerTitle} empty={device.controller.devices.length === 0 ? messages.firewall.runtime.controllerNone : null}>
+          {controllerLines(device.controller).map((line) => (
+            <li key={line.label} className={`rounded-sm border border-border px-2 py-1.5 text-xs break-words ${line.online ? "text-text" : "font-semibold text-danger"}`}>
+              {`${line.online ? "●" : "○"} ${line.label}`}
+              <span className="block font-normal text-text-muted">{line.detail}</span>
+            </li>
+          ))}
+        </EntryList>
+      )}
       {device.vpnClient && (
         <EntryList title={messages.firewall.runtime.vpnClient} empty={null}>
           {(() => {

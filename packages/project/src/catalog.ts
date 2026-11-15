@@ -7,10 +7,11 @@
  * Version 2 : ajout des équipements FTTH (aucun modèle existant modifié).
  * Version 3 : ajout de l'OLT et de l'ONT XGS-PON (aucun modèle existant modifié).
  * Version 4 : ajout du pare-feu NG-100 (aucun modèle existant modifié).
+ * Version 5 : ajout du contrôleur CLOUD-1 et du switch géré SC-24P (aucun modèle existant modifié).
  */
-export const CATALOG_VERSION = 4;
+export const CATALOG_VERSION = 5;
 
-export type DeviceKind = "pc" | "switch" | "router" | "firewall" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
+export type DeviceKind = "pc" | "cloud" | "switch" | "router" | "firewall" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
 
 /** Connectique physique : un câble ne relie que deux ports de même support. */
 export type PortMedium = "rj45" | "fiber";
@@ -54,6 +55,8 @@ export interface DeviceModelSpec {
   channels?: readonly ChannelSpec[];
   /** Émetteur-récepteur optique (OLT, ONT). */
   optical?: OpticalProfileId;
+  /** Géré par le Cloud Manager : interface de gestion « mgmt » intégrée et numéro de série NetForge. */
+  managed?: boolean;
 }
 
 function rj45Ports(prefix: string, from: number, to: number): PortSpec[] {
@@ -99,7 +102,9 @@ function splitter(ratio: number): DeviceModelSpec {
 
 export const DEVICE_MODELS = {
   PC: { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0) },
+  "CLOUD-1": { kind: "cloud", namePrefix: "CLOUD", ipCapable: true, ports: rj45Ports("eth", 0, 0) },
   "S-24": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24) },
+  "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24), managed: true },
   "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3) },
   "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5) },
   "OLT-16": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 16, "SC/UPC"), optical: "gpon-b+-olt" },
@@ -161,7 +166,18 @@ export function findPort(modelId: DeviceModelId, portId: string): PortSpec | und
 
 /** Vrai pour les équipements du réseau optique (aucun trafic Ethernet simulé). */
 export function isOptical(kind: DeviceKind): boolean {
-  return kind !== "pc" && kind !== "switch" && kind !== "router" && kind !== "firewall";
+  return kind === "olt" || kind === "ont" || kind === "odf" || kind === "splitter" || kind === "pbo" || kind === "pto" || kind === "splice-box";
+}
+
+/** Modèle géré par le Cloud Manager (interface « mgmt », numéro de série NetForge). */
+export function isManagedModel(modelId: DeviceModelId): boolean {
+  return getModel(modelId).managed === true;
+}
+
+/** Modèle doté d'une pile IP d'hôte (passerelle par défaut, client DHCP) : PC, contrôleur, équipement géré. */
+export function hasHostStack(modelId: DeviceModelId): boolean {
+  const kind = getModel(modelId).kind;
+  return kind === "pc" || kind === "cloud" || isManagedModel(modelId);
 }
 
 /** Équipement qui relaie des paquets IPv4 entre ses interfaces (routes statiques, ARP de routeur) : routeur ou pare-feu. */

@@ -1,7 +1,8 @@
 import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
 import type { Application, WebCategory } from "./security.js";
 import { DEFAULT_FIREWALL_CLOCK, SDWAN_DEFAULTS, FIREWALL_LIMITS, formatClockTime, isFirewallZone, isWeekDay, parseClockTime, parsePortRange } from "./firewall.js";
-import { getModel, type DeviceKind } from "./catalog.js";
+import { getModel, isManagedModel, type DeviceKind } from "./catalog.js";
+import { MANAGEMENT_INTERFACE } from "./cloud.js";
 import {
   addStaticRoute,
   parseIpv4Input,
@@ -32,6 +33,12 @@ import {
   setVpnRemoteAccess,
   setFirewallHa,
   setFirewallDomain,
+  setCloudOrganization,
+  setCloudController,
+  setCloudSite,
+  claimCloudDevice,
+  releaseCloudDevice,
+  setCloudPort,
   setHaVirtualAddress,
   deleteFirewallPolicy,
   moveFirewallPolicy,
@@ -129,6 +136,7 @@ export type CliRequest =
   | { readonly kind: "show-sdwan" }
   | { readonly kind: "show-vpn" }
   | { readonly kind: "show-ha" }
+  | { readonly kind: "show-cloud" }
   | { readonly kind: "vpn-connect"; readonly gateway: string; readonly keyId: string }
   | { readonly kind: "vpn-disconnect" }
   | { readonly kind: "clear-table"; readonly table: "arp" | "mac" }
@@ -201,7 +209,7 @@ const NETWORK_DEVICES: readonly DeviceKind[] = ["router", "switch", "firewall"];
 const FORWARDING_DEVICES: readonly DeviceKind[] = ["router", "firewall"];
 /** Équipements actifs du réseau optique : OLT (autorisations) et ONT (numéro de série). */
 const PON_DEVICES: readonly DeviceKind[] = ["olt", "ont"];
-const CONFIGURABLE_DEVICES: readonly DeviceKind[] = [...NETWORK_DEVICES, ...PON_DEVICES];
+const CONFIGURABLE_DEVICES: readonly DeviceKind[] = [...NETWORK_DEVICES, ...PON_DEVICES, "cloud"];
 
 const ok = (mode: CliMode, extra: { edit?: (doc: NfgDocument) => CommandResult; request?: CliRequest } = {}): CliResult => ({
   ok: true,
@@ -400,7 +408,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["ipconfig"],
     syntax: "",
     modes: ["operation"],
-    devices: ["pc"],
+    devices: ["pc", "cloud"],
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "ipconfig" } }),
@@ -410,7 +418,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["ipconfig", "set"],
     syntax: "<adresse> <masque> [passerelle]",
     modes: ["operation"],
-    devices: ["pc"],
+    devices: ["pc", "cloud"],
     required: ["adresse"],
     maxArgs: 3,
     run: ({ device, mode, args }) => {
@@ -434,7 +442,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["ipconfig", "clear"],
     syntax: "",
     modes: ["operation"],
-    devices: ["pc"],
+    devices: ["pc", "cloud"],
     required: [],
     maxArgs: 0,
     run: ({ device, mode }) =>
@@ -1701,6 +1709,153 @@ const COMMANDS: readonly CommandSpec[] = [
     },
   },
   {
+    id: "management-ip",
+    words: ["management", "ip"],
+    syntax: "<adresse> <masque> [passerelle]",
+    modes: ["config"],
+    devices: ["switch"],
+    required: ["adresse"],
+    maxArgs: 3,
+    run: ({ device, mode, args }) => {
+      if (!isManagedModel(device.model)) return invalid(mode, [error("cloud.not-managed", { deviceId: device.id, deviceName: device.name })]);
+      const { address, mask, rest } = splitCidr(args);
+      if (mask === "") return fail(mode, "cli.missing-argument", { argument: "masque" });
+      const parsed = parseIpv4Input(address, mask);
+      if (!parsed.ok) return invalid(mode, parsed.errors);
+      const gateway = rest[0] ?? null;
+      if (gateway !== null && !isIpv4Address(gateway)) return invalid(mode, [error("ipv4.invalid-address", { value: gateway })]);
+      return ok(mode, {
+        edit: (doc) => chain(setInterfaceIpv4(doc, { deviceId: device.id, portId: MANAGEMENT_INTERFACE, ipv4: parsed.ipv4 }), (next) => setDefaultGateway(next, { deviceId: device.id, gateway })),
+      });
+    },
+  },
+  {
+    id: "management-dhcp",
+    words: ["management", "dhcp"],
+    syntax: "",
+    modes: ["config"],
+    devices: ["switch"],
+    required: [],
+    maxArgs: 0,
+    run: ({ device, mode }) => {
+      if (!isManagedModel(device.model)) return invalid(mode, [error("cloud.not-managed", { deviceId: device.id, deviceName: device.name })]);
+      return ok(mode, { edit: (doc) => setInterfaceDhcp(doc, { deviceId: device.id, portId: MANAGEMENT_INTERFACE, enabled: true }) });
+    },
+  },
+  {
+    id: "cloud-controller",
+    words: ["cloud", "controller"],
+    syntax: "[delete]",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: [],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      if (args.length === 1 && args[0]?.toLowerCase() !== "delete") return fail(mode, "cli.unexpected-argument", { word: args[0] ?? "" });
+      const deviceId = args.length === 1 ? null : device.id;
+      return ok(mode, { edit: (doc) => setCloudController(doc, { deviceId }) });
+    },
+  },
+  {
+    id: "organization",
+    words: ["organization"],
+    syntax: "<nom>",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["nom"],
+    maxArgs: 12,
+    run: ({ mode, args }) => ok(mode, { edit: (doc) => setCloudOrganization(doc, { name: args.join(" ") }) }),
+  },
+  {
+    id: "site",
+    words: ["site"],
+    syntax: "<nom> | <nom> delete",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["nom"],
+    maxArgs: 2,
+    run: ({ mode, args }) => {
+      const [name = "", keyword] = args;
+      if (keyword !== undefined && keyword.toLowerCase() !== "delete") return fail(mode, "cli.unexpected-argument", { word: keyword });
+      return ok(mode, { edit: (doc) => setCloudSite(doc, { name, present: keyword === undefined }) });
+    },
+  },
+  {
+    id: "claim",
+    words: ["claim"],
+    syntax: "<numéro de série> site <nom>",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["numéro de série"],
+    maxArgs: 3,
+    run: ({ mode, args }) => {
+      const [serial = "", keyword, site] = args;
+      if (keyword === undefined || site === undefined) return fail(mode, "cli.missing-argument", { argument: "site" });
+      if (keyword.toLowerCase() !== "site") return fail(mode, "cli.unexpected-argument", { word: keyword });
+      return ok(mode, { edit: (doc) => claimCloudDevice(doc, { serial, site }) });
+    },
+  },
+  {
+    id: "release",
+    words: ["release"],
+    syntax: "<numéro de série>",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["numéro de série"],
+    maxArgs: 1,
+    run: ({ mode, args }) => ok(mode, { edit: (doc) => releaseCloudDevice(doc, { serial: args[0] ?? "" }) }),
+  },
+  {
+    id: "cloud-port",
+    words: ["cloud-port"],
+    syntax: "<numéro de série> <port> access <vlan> | trunk [native <vlan>] [allowed <liste>|all] | default",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["numéro de série", "port"],
+    maxArgs: 7,
+    run: ({ mode, args }) => {
+      const [serial = "", portText = "", action, ...rest] = args;
+      const portId = portText.toLowerCase();
+      const verb = action?.toLowerCase();
+      if (verb === undefined) return fail(mode, "cli.missing-argument", { argument: "access|trunk|default" });
+      if (verb === "default" && rest.length === 0) return ok(mode, { edit: (doc) => setCloudPort(doc, { serial, portId, switchport: null }) });
+      if (verb === "access") {
+        const vlan = vlanNumber(rest[0] ?? "");
+        if (vlan === null || rest.length !== 1) return invalid(mode, [error("vlan.invalid-id", { value: rest[0] ?? "", min: VLAN_MIN, max: VLAN_MAX })]);
+        return ok(mode, { edit: (doc) => setCloudPort(doc, { serial, portId, switchport: { mode: "access", vlan } }) });
+      }
+      if (verb !== "trunk") return fail(mode, "cli.unexpected-argument", { word: action ?? "" });
+      let nativeVlan = DEFAULT_VLAN;
+      let allowedVlans: "all" | number[] = "all";
+      for (let index = 0; index < rest.length; index += 2) {
+        const keyword = (rest[index] ?? "").toLowerCase();
+        const value = rest[index + 1];
+        if (keyword !== "native" && keyword !== "allowed") return fail(mode, "cli.unexpected-argument", { word: rest[index] ?? "" });
+        if (value === undefined) return fail(mode, "cli.missing-argument", { argument: keyword === "native" ? "vlan" : "liste" });
+        if (keyword === "native") {
+          const vlan = vlanNumber(value);
+          if (vlan === null) return invalid(mode, [error("vlan.invalid-id", { value, min: VLAN_MIN, max: VLAN_MAX })]);
+          nativeVlan = vlan;
+        } else {
+          const list = parseVlanList(value);
+          if (list === null) return invalid(mode, [error("vlan.invalid-id", { value, min: VLAN_MIN, max: VLAN_MAX })]);
+          allowedVlans = list;
+        }
+      }
+      return ok(mode, { edit: (doc) => setCloudPort(doc, { serial, portId, switchport: { mode: "trunk", nativeVlan, allowedVlans } }) });
+    },
+  },
+  {
+    id: "show-cloud",
+    words: ["show", "cloud"],
+    syntax: "",
+    modes: ALL_MODES,
+    devices: ["switch", "cloud"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-cloud" } }),
+  },
+  {
     id: "show-ha",
     words: ["show", "ha"],
     syntax: "",
@@ -2010,6 +2165,32 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
   if (!device) return [];
   const config = doc.configurations[device.id];
   const model = getModel(device.model);
+  if (model.kind === "cloud") {
+    const lines: string[] = [];
+    const ipv4 = config?.interfaces[pcPort(device)]?.ipv4;
+    if (ipv4) lines.push(["ipconfig set", ipv4.address, prefixToMask(ipv4.prefixLength), config.defaultGateway ?? ""].join(" ").trim());
+    lines.push("configure", `hostname ${device.name}`);
+    // Le Cloud Manager est écrit sous son contrôleur (ou, sans contrôleur, sous le premier CLOUD-1 du projet).
+    const cloud = doc.cloud;
+    const firstCloud = doc.topology.devices.find((item) => getModel(item.model).kind === "cloud");
+    if (cloud && (cloud.controller === device.id || (cloud.controller === null && firstCloud?.id === device.id))) {
+      lines.push(`organization ${cloud.organization}`);
+      if (cloud.controller === device.id) lines.push("cloud controller");
+      for (const site of cloud.sites) lines.push(`site ${site.name}`);
+      for (const entry of cloud.inventory) {
+        lines.push(`claim ${entry.serial} site ${entry.site}`);
+        for (const [portId, switchport] of Object.entries(entry.ports)) {
+          lines.push(
+            switchport.mode === "access"
+              ? `cloud-port ${entry.serial} ${portId} access ${String(switchport.vlan)}`
+              : `cloud-port ${entry.serial} ${portId} trunk native ${String(switchport.nativeVlan)} allowed ${formatVlanList(switchport.allowedVlans)}`,
+          );
+        }
+      }
+    }
+    lines.push("end");
+    return lines;
+  }
   if (model.kind === "pc") {
     const lines: string[] = [];
     const ipv4 = config?.interfaces[pcPort(device)]?.ipv4;
@@ -2020,6 +2201,11 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     return lines;
   }
   const lines = ["configure", `hostname ${device.name}`];
+  if (isManagedModel(device.model)) {
+    const management = config?.interfaces[MANAGEMENT_INTERFACE];
+    if (management?.ipv4) lines.push(["management ip", management.ipv4.address, prefixToMask(management.ipv4.prefixLength), config?.defaultGateway ?? ""].join(" ").trim());
+    else if (management?.dhcp) lines.push("management dhcp");
+  }
   if (model.kind === "ont") {
     if (config?.serialNumber) lines.push(`serial-number ${config.serialNumber}`);
     lines.push("end");

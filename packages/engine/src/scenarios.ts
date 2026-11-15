@@ -31,6 +31,13 @@ import {
   setFirewallHa,
   setHaVirtualAddress,
   setFirewallDomain,
+  setCloudOrganization,
+  setCloudController,
+  setCloudSite,
+  claimCloudDevice,
+  setCloudPort,
+  MANAGEMENT_INTERFACE,
+  type Switchport,
   type Application,
   type WebCategory,
   type WeekDay,
@@ -255,6 +262,47 @@ export function vpnScenario(options: { keyMismatch?: boolean; selectorMismatch?:
       .ip("srv", "eth0", "10.0.0.10/24").gateway("srv", "10.0.0.1")
       .policy("fw1", 15, { from: ["dmz"], to: ["vpn"], log: true });
   }
+  return builder.build();
+}
+
+/**
+ * Cloud Manager, adoption (v26) : CLOUD (contrôleur, 198.51.100.10) derrière
+ * R2 (« Internet », 198.51.100.1 et 203.0.113.1) ; site Lyon : FW1 (NAT sur
+ * 203.0.113.2, politique 10 LAN → WAN) puis SW1, switch géré SC-24P, gestion
+ * en 192.168.10.2 (passerelle FW1). PC1, PC2, PC3 (192.168.10.11 à 13) sur
+ * ge2, ge3, ge4. Inventaire : SW1 revendiqué dans « Lyon », ge4 en accès
+ * VLAN 20 (PC3 isolé une fois la configuration appliquée).
+ * Câbles : l1 CLOUD–R2, l2 R2–FW1, l3 FW1–SW1, l4 SW1–PC1, l5 SW1–PC2, l6 SW1–PC3.
+ * Options : SW1 non revendiqué ; gestion en DHCP (R1 routeur et serveur DHCP
+ * à la place de FW1, R2 avec une route de retour) ; politique de FW1 limitée
+ * à HTTPS (canal de gestion bloqué).
+ */
+export function cloudScenario(options: { claimed?: boolean; dhcp?: boolean; httpsOnly?: boolean } = {}): NfgDocument {
+  const dhcp = options.dhcp === true;
+  const gateway = dhcp ? "r1" : "fw1";
+  const builder = new ScenarioBuilder("cloud", "Cloud Manager : adoption d'un switch géré")
+    .device("cloud", "CLOUD-1", 900, 220).device("r2", "R-200", 700, 220)
+    .device(gateway, dhcp ? "R-200" : "NG-100", 500, 220).device("sw1", "SC-24P", 300, 220)
+    .device("pc1", "PC", 100, 100).device("pc2", "PC", 100, 220).device("pc3", "PC", 100, 340)
+    .link("cloud", "eth0", "r2", "ge1").link("r2", "ge0", gateway, "ge2").link(gateway, "ge0", "sw1", "ge1")
+    .link("sw1", "ge2", "pc1", "eth0").link("sw1", "ge3", "pc2", "eth0").link("sw1", "ge4", "pc3", "eth0")
+    .ip("cloud", "eth0", "198.51.100.10/24").gateway("cloud", "198.51.100.1")
+    .ip("r2", "ge0", "203.0.113.1/30").ip("r2", "ge1", "198.51.100.1/24")
+    .ip(gateway, "ge0", "192.168.10.1/24").ip(gateway, "ge2", "203.0.113.2/30")
+    .ip("pc1", "eth0", "192.168.10.11/24").gateway("pc1", "192.168.10.1")
+    .ip("pc2", "eth0", "192.168.10.12/24").gateway("pc2", "192.168.10.1")
+    .ip("pc3", "eth0", "192.168.10.13/24").gateway("pc3", "192.168.10.1");
+  if (dhcp) {
+    builder.route("r1", "0.0.0.0/0", "203.0.113.1").route("r2", "192.168.10.0/24", "203.0.113.2").dhcpPool("r1", "ge0", "192.168.10.100", "192.168.10.150", "192.168.10.1").management("sw1", "dhcp");
+  } else {
+    builder
+      .route("fw1", "0.0.0.0/0", "203.0.113.1")
+      .zone("fw1", "ge0", "lan").zone("fw1", "ge2", "wan")
+      .policy("fw1", 10, { from: ["lan"], to: ["wan"], services: options.httpsOnly === true ? ["HTTPS"] : ["ALL"], sourceNat: "interface", log: true })
+      .management("sw1", "192.168.10.2/24", "192.168.10.1");
+  }
+  builder.cloud("Lycée Pasteur", "cloud", ["Lyon", "Paris"]);
+  if (options.claimed !== false) builder.claim("sw1", "Lyon", { ge4: { mode: "access", vlan: 20 } });
   return builder.build();
 }
 
@@ -803,6 +851,33 @@ export class ScenarioBuilder {
     });
     this.doc = ok(setVpnRemoteAccess(this.doc, { deviceId, value: { interface: portId, poolStart, poolEnd, networks: list, keyId } }));
     return this;
+  }
+
+  /** Cloud Manager : organisation, contrôleur et sites. */
+  cloud(organization: string, controller: string, sites: readonly string[]): this {
+    this.doc = ok(setCloudOrganization(this.doc, { name: organization }));
+    this.doc = ok(setCloudController(this.doc, { deviceId: controller }));
+    for (const name of sites) this.doc = ok(setCloudSite(this.doc, { name, present: true }));
+    return this;
+  }
+
+  /** Revendication d'un équipement géré du projet (par son numéro de série) et configuration de ses ports. */
+  claim(deviceId: string, site: string, ports: Readonly<Record<string, Switchport>> = {}): this {
+    const serial = this.doc.configurations[deviceId]?.serialNumber;
+    if (!serial) throw new Error(`numéro de série attendu pour ${deviceId}`);
+    this.doc = ok(claimCloudDevice(this.doc, { serial, site }));
+    for (const [portId, switchport] of Object.entries(ports)) this.doc = ok(setCloudPort(this.doc, { serial, portId, switchport }));
+    return this;
+  }
+
+  /** Interface de gestion d'un équipement géré : adresse fixe et passerelle, ou DHCP. */
+  management(deviceId: string, cidr: string, gateway: string | null = null): this {
+    if (cidr === "dhcp") {
+      this.doc = ok(setInterfaceDhcp(this.doc, { deviceId, portId: MANAGEMENT_INTERFACE, enabled: true }));
+      return this;
+    }
+    this.ip(deviceId, MANAGEMENT_INTERFACE, cidr);
+    return gateway === null ? this : this.gateway(deviceId, gateway);
   }
 
   /** Pare-feu logique et ses interfaces. */

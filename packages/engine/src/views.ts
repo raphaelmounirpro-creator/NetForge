@@ -492,6 +492,32 @@ export interface DeviceView {
   readonly sockets: readonly SocketView[];
   /** Pare-feu (NG-100). */
   readonly firewall: FirewallView | null;
+  /** Équipement géré : état de sa gestion par le Cloud Manager (null ailleurs). */
+  readonly managed: {
+    readonly serial: string;
+    readonly status: "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
+    readonly controller: string | null;
+    readonly site: string | null;
+    readonly appliedVersion: string | null;
+    readonly lastContact: SimTime | null;
+    readonly missed: number;
+  } | null;
+  /** Contrôleur du Cloud Manager : équipements vus par lui (null ailleurs). */
+  readonly controller: {
+    readonly organization: string;
+    readonly devices: ReadonlyArray<{
+      readonly serial: string;
+      readonly status: "online" | "offline";
+      readonly claimed: boolean;
+      readonly site: string | null;
+      readonly model: string | null;
+      readonly lastSeen: SimTime;
+      readonly publicAddress: string;
+      readonly managementAddress: string | null;
+      readonly reportedVersion: string | null;
+      readonly expectedVersion: string | null;
+    }>;
+  } | null;
   /** Client VPN d'accès distant d'un PC (null : jamais connecté). */
   readonly vpnClient: {
     readonly gateway: string;

@@ -16,8 +16,7 @@ import {
   validateDocument,
   type Device,
   type Issue,
-  type NfgDocument,
-} from "@netforge/project";
+  type NfgDocument, isManagedModel, MANAGEMENT_INTERFACE, formatVlanList, type NfgDocument as CloudDocument } from "@netforge/project";
 import { useMemo, useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { Notice } from "../../../components/ui/Notice";
@@ -126,6 +125,13 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
           onApply={(location) => useLabStore.getState().apply(projectId, (doc) => setDeviceLocation(doc, { deviceId: device.id, location }))}
         />
       )}
+      {isManagedModel(device.model) && (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dt className="text-text-muted">{t.managedSerial}</dt>
+          <dd className="font-mono text-text">{serial}</dd>
+          <dd className="col-span-2 text-xs text-text-muted">{t.managedSerialHint}</dd>
+        </dl>
+      )}
       {model.kind === "ont" && (
         <SingleFieldForm
           key={serial}
@@ -169,6 +175,33 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
     <div className="flex flex-col gap-3 p-4">
       <ConnectForm key={`${device.id}-${String(doc.topology.links.length)}`} projectId={projectId} doc={doc} deviceId={device.id} disabled={!editable} />
       <p className="text-xs text-text-muted">{model.ipCapable ? t.maskHint : isOptical(model.kind) ? t.noIpOptical : t.noIp}</p>
+      {isManagedModel(device.model) && (
+        <section aria-label={t.managementTitle} className="flex flex-col gap-2 rounded-sm border border-border p-3">
+          <h3 className="text-sm font-semibold text-text">{t.managementTitle}</h3>
+          <p className="text-xs text-text-muted">{t.managementHint}</p>
+          <DhcpMode projectId={projectId} deviceId={device.id} portId={MANAGEMENT_INTERFACE} automatic={config?.interfaces[MANAGEMENT_INTERFACE]?.dhcp ?? false} disabled={!editable} />
+          {!config?.interfaces[MANAGEMENT_INTERFACE]?.dhcp && (
+            <>
+              <Ipv4Form
+                key={`mgmt:${JSON.stringify(config?.interfaces[MANAGEMENT_INTERFACE]?.ipv4 ?? null)}`}
+                projectId={projectId}
+                deviceId={device.id}
+                portId={MANAGEMENT_INTERFACE}
+                current={config?.interfaces[MANAGEMENT_INTERFACE]?.ipv4 ?? null}
+                disabled={!editable}
+              />
+              <SingleFieldForm
+                key={config?.defaultGateway ?? "-"}
+                label={t.gateway}
+                hint={t.gatewayHint}
+                initial={config?.defaultGateway ?? ""}
+                disabled={!editable}
+                onApply={(gateway) => useLabStore.getState().apply(projectId, (current) => setDefaultGateway(current, { deviceId: device.id, gateway }))}
+              />
+            </>
+          )}
+        </section>
+      )}
       <ul className="flex flex-col gap-2">
         {model.ports.map((port) => {
           const link = findLinkOnPort(doc, device.id, port.id);
@@ -205,7 +238,8 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                     <span className="text-xs text-text-muted">{t.free}</span>
                   )}
                 </div>
-                {model.kind === "switch" && (
+                {isManagedModel(device.model) && <p className="mt-2 text-xs text-text-muted">{fill(t.cloudPort, { config: cloudPortText(project.document, config?.serialNumber ?? null, port.id) })}</p>}
+                {model.kind === "switch" && !isManagedModel(device.model) && (
                   <SwitchportForm
                     key={`${port.id}:${JSON.stringify(switchportOf(config?.switchports, port.id))}`}
                     projectId={projectId}
@@ -244,7 +278,7 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
       {model.kind === "router" && <SubinterfacesSection projectId={projectId} doc={doc} device={device} disabled={!editable} />}
       {model.kind === "router" && config && <DhcpPools projectId={projectId} deviceId={device.id} config={config} disabled={!editable} />}
       {model.kind === "router" && <DnsServiceSection projectId={projectId} deviceId={device.id} records={config?.dnsRecords ?? null} disabled={!editable} />}
-      {model.kind === "pc" && !Object.values(config?.interfaces ?? {}).some((value) => value.dhcp) && (
+      {(model.kind === "pc" || model.kind === "cloud") && !Object.values(config?.interfaces ?? {}).some((value) => value.dhcp) && (
         <SingleFieldForm
           key={config?.defaultGateway ?? "-"}
           label={t.gateway}
@@ -371,6 +405,13 @@ function AnnotationProperties({ projectId, project, annotationId }: { projectId:
 }
 
 /** Panneau de droite : propriétés de la sélection, partagé par les deux vues. */
+/** Configuration d'un port de switch géré, telle que définie dans l'inventaire du Cloud Manager. */
+function cloudPortText(doc: CloudDocument, serial: string | null, portId: string): string {
+  const switchport = serial === null ? undefined : doc.cloud?.inventory.find((entry) => entry.serial === serial)?.ports[portId];
+  if (!switchport) return t.cloudPortFactory;
+  return switchport.mode === "access" ? fill(t.cloudPortAccess, { vlan: switchport.vlan }) : fill(t.cloudPortTrunk, { native: switchport.nativeVlan, allowed: formatVlanList(switchport.allowedVlans) });
+}
+
 export function PropertiesPanel({ projectId, project }: { projectId: string; project: OpenProject }) {
   const { selection, document: doc } = project;
   const warnings = useMemo(() => validateDocument(doc).filter((issue) => issue.severity === "warning"), [doc]);

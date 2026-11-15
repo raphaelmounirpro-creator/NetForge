@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 25,
+  "schemaVersion": 26,
   "models": {
-    "catalog": 4
+    "catalog": 5
   },
   "metadata": {
     "id": "dhcp",
@@ -244,6 +244,7 @@
     }
   },
   "faults": [],
+  "cloud": null,
   "layout": {
     "devices": {
       "pc1": {
