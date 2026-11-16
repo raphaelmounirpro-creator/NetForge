@@ -32,6 +32,7 @@ import {
   credentialDigest,
   poeDemandW,
   siteSsids,
+  autoVpnTunnelName,
   firmwareOf,
   type DeviceModelId,
   type SsidSecurity,
@@ -416,7 +417,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       vrrpGroups: new Map(model.kind === "router" ? Object.entries(config?.vrrpGroups ?? {}).sort(([a], [b]) => a.localeCompare(b)) : []),
       bgp: model.kind === "router" ? (config?.bgp ?? null) : null,
       listening: new Set(model.kind === "pc" ? (config?.listeningPorts ?? []).map((item) => `${item.protocol}/${String(item.port)}`) : []),
-      firewall: model.kind === "firewall" && config?.firewall ? compileFirewall(config.firewall) : null,
+      firewall: model.kind === "firewall" && config?.firewall ? compileFirewall(config.firewall, autoVpnOf(doc, device.id)) : null,
       serial: isManagedModel(device.model) ? (config?.serialNumber ?? null) : null,
       model: device.model,
       poeBudgetW: model.poeBudgetW ?? null,
@@ -471,7 +472,58 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
   return { devices, links, cloud, positions };
 }
 
-function compileFirewall(config: NonNullable<NfgDocument["configurations"][string]["firewall"]>): RuntimeFirewall {
+/** Identifiant de politique des règles du VPN intersites automatique (hors de la plage des politiques saisies). */
+export const AUTO_VPN_POLICY_IDS = [9001, 9002] as const;
+const ALL_SERVICES = { tcp: [[1, 65535]] as const, udp: [[1, 65535]] as const, icmp: true, any: true };
+
+/**
+ * VPN intersites automatique (v33) : le pare-feu d'un site du maillage reçoit
+ * un tunnel vers chaque autre site du maillage (son WAN vers le WAN de l'autre,
+ * réseaux des deux sites) et deux politiques qui laissent passer le trafic
+ * entre ses réseaux (zone lan) et ceux des autres sites (zone vpn). Clé commune
+ * dérivée du nom de l'organisation : un libellé comparé, jamais une clé.
+ */
+function autoVpnOf(doc: NfgDocument, deviceId: string): { readonly tunnels: RuntimeTunnel[]; readonly policies: RuntimeFirewallPolicy[] } {
+  const cloud = doc.cloud;
+  const own = cloud?.sites.find((site) => site.vpn?.firewall === deviceId);
+  const ownVpn = own?.vpn;
+  if (!cloud || !own || !ownVpn) return { tunnels: [], policies: [] };
+  const networks = (list: ReadonlyArray<{ address: string; prefixLength: number }>) =>
+    list.map((item) => ({ network: (parseIpv4(item.address) ?? 0) >>> 0, prefixLength: item.prefixLength, text: `${item.address}/${String(item.prefixLength)}` }));
+  const ranges = (list: ReadonlyArray<{ address: string; prefixLength: number }>): Array<readonly [number, number]> =>
+    list.map((item) => {
+      const value = parseIpv4(item.address) ?? 0;
+      return [networkAddress(value, item.prefixLength) >>> 0, broadcastAddress(value, item.prefixLength) >>> 0] as const;
+    });
+  const keyId = `AUTO-${credentialDigest(cloud.organization, "vpn")}`;
+  const peers = cloud.sites.flatMap((site) => {
+    const vpn = site.vpn;
+    const address = vpn && site.name !== own.name ? doc.configurations[vpn.firewall]?.interfaces[vpn.wan]?.ipv4?.address : undefined;
+    return vpn && address ? [{ site, vpn, address }] : [];
+  });
+  const tunnels = peers.map((peer) => ({ name: autoVpnTunnelName(peer.site.name), portId: ownVpn.wan, peer: peer.address, keyId, local: networks(ownVpn.networks), remote: networks(peer.vpn.networks) }));
+  if (tunnels.length === 0) return { tunnels: [], policies: [] };
+  const local = ranges(ownVpn.networks);
+  const remote = peers.flatMap((peer) => ranges(peer.vpn.networks));
+  const policy = (id: number, from: FirewallZone, to: FirewallZone, sources: AddressSet, destinations: AddressSet): RuntimeFirewallPolicy => ({
+    id,
+    name: "VPN-AUTO",
+    enabled: true,
+    from: new Set([from]),
+    to: new Set([to]),
+    sources,
+    destinations,
+    services: ALL_SERVICES,
+    action: "accept",
+    log: false,
+    sourceNat: null,
+    schedule: null,
+    profile: null,
+  });
+  return { tunnels, policies: [policy(AUTO_VPN_POLICY_IDS[0], "lan", "vpn", local, remote), policy(AUTO_VPN_POLICY_IDS[1], "vpn", "lan", remote, local)] };
+}
+
+function compileFirewall(config: NonNullable<NfgDocument["configurations"][string]["firewall"]>, auto: { readonly tunnels: readonly RuntimeTunnel[]; readonly policies: readonly RuntimeFirewallPolicy[] }): RuntimeFirewall {
   const policies = config.policies.flatMap((policy) => {
     const sources = resolveAddresses(config, policy.sources);
     const destinations = resolveAddresses(config, policy.destinations);
@@ -494,11 +546,14 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
     sdwan: config.sdwan,
     domainNames: config.domains.map((domain) => domain.name),
     domains: new Map(config.domains.flatMap((domain) => domain.interfaces.map((portId) => [portId, domain.name] as const))),
-    tunnels: config.tunnels.map((tunnel) => {
-      const networks = (list: ReadonlyArray<{ address: string; prefixLength: number }>) =>
-        list.map((item) => ({ network: (parseIpv4(item.address) ?? 0) >>> 0, prefixLength: item.prefixLength, text: `${item.address}/${String(item.prefixLength)}` }));
-      return { name: tunnel.name, portId: tunnel.interface, peer: tunnel.peer, keyId: tunnel.keyId, local: networks(tunnel.localNetworks), remote: networks(tunnel.remoteNetworks) };
-    }),
+    tunnels: [
+      ...config.tunnels.map((tunnel) => {
+        const networks = (list: ReadonlyArray<{ address: string; prefixLength: number }>) =>
+          list.map((item) => ({ network: (parseIpv4(item.address) ?? 0) >>> 0, prefixLength: item.prefixLength, text: `${item.address}/${String(item.prefixLength)}` }));
+        return { name: tunnel.name, portId: tunnel.interface, peer: tunnel.peer, keyId: tunnel.keyId, local: networks(tunnel.localNetworks), remote: networks(tunnel.remoteNetworks) };
+      }),
+      ...auto.tunnels,
+    ],
     ha: config.ha
       ? {
           group: config.ha.group,
@@ -520,7 +575,8 @@ function compileFirewall(config: NonNullable<NfgDocument["configurations"][strin
           keyId: config.remoteAccess.keyId,
         }
       : null,
-    policies,
+    // Politiques du VPN automatique en tête : le trafic entre sites ne dépend pas des politiques saisies.
+    policies: [...auto.policies, ...policies],
   };
 }
 

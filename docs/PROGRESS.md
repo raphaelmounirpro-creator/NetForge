@@ -21,9 +21,9 @@ Détail des preuves : commits `6b49de3` à `aff43fc`. Limites restantes : Docker
 
 Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests unitaires seulement ; éditeur prévu pour ≥ 1 024 px.
 
-## Phase active : 11 — Cloud Manager simulé
+## Phase 11 — Cloud Manager simulé : terminée, en attente de validation
 
-**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client), 4a (micrologiciels, alertes, journal), 4b (diagnostic et rôles) et 5a (modèles, carte et topologie des sites) terminées et vérifiées les 2026-11-15 et 16.
+**État : terminée et vérifiée le 2026-11-16, en attente de validation du propriétaire.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Toutes les tranches sont livrées et vérifiées les 2026-11-15 et 16 : 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client), 4a (micrologiciels, alertes, journal), 4b (diagnostic et rôles), 5a (modèles, carte et topologie des sites) et 5b (VPN intersites automatique). Tous les critères d'acceptation du tableau sont atteints. Commits locaux par tranche ; rien n'est poussé ni déployé (push en fin de projet, sauf demande du propriétaire).
 
 ### Périmètre retenu
 
@@ -56,7 +56,21 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 | Exploitation | Alerte à la perte d'un équipement ; mise à jour fictive observable (redémarrage, hors ligne pendant ce temps) | atteint : `engine/cloud-operations.test.ts` (mise à jour d'AP1 et de SW1 : téléchargement en service, redémarrage hors service, réseau et PoE coupés, alertes, journal, retour avec la nouvelle version ; alerte à la perte et levée), `project/firmware.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (version cible au formulaire, journal, alerte en lecture accélérée) ; [fiche](protocols/cloud-manager.md) |
 | Diagnostic et rôles | Ping depuis un équipement géré et état de ses ports dans le Cloud Manager ; rôle en lecture seule sans modification possible | atteint : `engine/cloud-operations.test.ts` (ping depuis SW1 et le contrôleur, refus pour un routeur, ports rapportés), `project/operators.test.ts` (règle d'édition, dernier administrateur, console), `wifi.spec.ts` (formulaires désactivés en lecture seule, ping depuis SW1 et ports dans le Cloud Manager) ; [fiche](protocols/cloud-manager.md) |
 | Plusieurs sites | Modèle appliqué à deux sites ; carte et topologie cohérentes | atteint : `engine/cloud-sites.test.ts` (SSID du modèle diffusés dans deux sites, association), `project/templates.test.ts`, `wifi.spec.ts` (modèle créé et lié, carte et topologie, état en ligne après simulation) ; [fiche](protocols/cloud-manager.md) |
-| VPN intersites | VPN intersites établi automatiquement entre les pare-feux des sites et traversé | à faire |
+| VPN intersites | VPN intersites établi automatiquement entre les pare-feux des sites et traversé | atteint : `engine/cloud-sites.test.ts` (tunnels établis seuls, ping par ESP sans NAT, politiques automatiques, hors maillage injoignable), `project/site-vpn.test.ts`, `cloud.spec.ts` (ping traversant le tunnel, état « établi » dans le Cloud Manager et sur la carte) ; [fiche](protocols/cloud-manager.md) |
+
+### Vérifications de la tranche VPN intersites automatique (2026-11-16, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 5a commitée (`07d4d31`).
+- Aucune source nouvelle : tunnels et politiques du VPN de la phase 10 ([pare-feu.md](protocols/pare-feu.md)) ; choix documentés (D-082).
+- Les 347 tests du moteur antérieurs passent sans modification ; nouveau scénario de référence `multiSiteScenario` et projet `multi-site.nfg.json` des parcours navigateur.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **847 tests : format 293, moteur 349, interface 150, contrats 2, API 53 sur PostgreSQL réel** ;
+  - bundle principal 1 801 kB (504 kB gzip), Worker 475 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **72 parcours** réussis, dont les 3 de `cloud.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15). Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : carte des sites (états, lignes VPN), section « VPN intersites ».
+- Format **v33**, catalogue **8**, moteur **0.31.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche modèles, carte et topologie des sites (2026-11-16, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

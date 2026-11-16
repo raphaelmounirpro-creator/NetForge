@@ -545,3 +545,12 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Carte sans service externe** : positions abstraites de 0 à 100 dessinées en SVG. Aucune donnée géographique, aucune requête réseau (exclusion de la spécification : fonds de carte externes).
 - **Topologie d'un site** déduite du projet (équipements revendiqués et voisins directs, positions du canevas) et de l'état vu par le contrôleur, sans nouvelle donnée.
 - **Versions** : format v32 (migration : aucun modèle, sites sans modèle ni position), catalogue inchangé (8), moteur 0.30.0 (SSID effectifs des sites liés). Correcteur inchangé (v15), exercices inchangés (v5).
+
+## D-082 — VPN intersites automatique dérivé du Cloud Manager, format v33 (phase 11)
+
+- **Maillage complet déclaré par site** : un site s'inscrit avec son pare-feu, son WAN et ses réseaux ; tous les sites inscrits sont reliés deux à deux. C'est la promesse de « VPN établi automatiquement » de la spécification, sans saisir de tunnel sur chaque pare-feu.
+- **Réutilisation du VPN site à site de la phase 10** : les tunnels automatiques sont des tunnels ordinaires ajoutés au démarrage, avec la même négociation, la même encapsulation et les mêmes traces. Aucun nouveau protocole, aucune nouvelle source.
+- **Politiques automatiques en tête** (9001 et 9002, lan ↔ vpn entre réseaux de sites) : le trafic intersites fonctionne sans politique saisie, comme dans les solutions gérées où le VPN automatique ouvre les échanges entre sites. Placées avant les politiques de l'élève, elles se voient (compteurs) et s'expliquent.
+- **Rien n'est écrit dans la configuration du pare-feu** : le Cloud Manager reste la seule source ; retirer un site du maillage retire ses tunnels au démarrage suivant.
+- **Clé commune dérivée de l'organisation** (empreinte NetForge) : un libellé comparé, cohérent avec le reste du VPN pédagogique.
+- **Versions** : format v33 (migration : aucun site dans le maillage), catalogue inchangé (8), moteur 0.31.0. Correcteur inchangé (v15), exercices inchangés (v5).

@@ -126,6 +126,25 @@ Références consultées le 2026-11-15 : article « Power over Ethernet » de Wi
   - Chaque site y porte son nom et, simulation lancée, ses équipements en ligne sur le total ; un texte complète la couleur.
 - **Topologie d'un site** : les équipements revendiqués dans le site et leurs voisins directs, disposés comme sur le canevas, avec l'état vu par le contrôleur (en ligne, hors ligne, voisin).
 
+## VPN intersites automatique (tranche 5b)
+
+- **Participation** : un site entre dans le maillage avec trois données :
+  - le pare-feu NG-100 qui le relie à Internet (un pare-feu par site) ;
+  - son interface WAN, adressée ;
+  - les réseaux du site (1 à 8, écrits adresse/préfixe).
+- **Au démarrage de la simulation**, chaque pare-feu du maillage reçoit automatiquement :
+  - un tunnel IPsec pédagogique « AUTO-<site> » vers le WAN de chaque autre site, avec les réseaux des deux sites et une clé commune dérivée du nom de l'organisation (un libellé comparé, jamais une clé) ;
+  - deux politiques « VPN-AUTO » (9001 : zone lan → zone vpn, 9002 : vpn → lan), placées avant les politiques saisies, pour le trafic entre ses réseaux et ceux des autres sites.
+- La négociation, l'encapsulation ESP, le contrôle de vivacité et les pannes sont ceux du VPN site à site de la phase 10 ([pare-feu.md](pare-feu.md)).
+- **Affichage** :
+  - section « VPN intersites » du Cloud Manager : sites du maillage, état de chaque paire de sites (établi, en négociation, coupé, refusé) d'après le pare-feu du premier site ;
+  - lignes de la carte entre les sites placés, avec un texte d'état, pleines quand le tunnel est établi et en pointillés sinon.
+- **Limites** :
+  - le maillage relie les zones lan seulement ;
+  - les WAN doivent être joignables directement (pas de traversée de NAT) ;
+  - tous les sites du maillage sont reliés deux à deux, sans topologie en étoile ;
+  - les tunnels et politiques automatiques ne s'écrivent pas dans la configuration du pare-feu : ils dérivent du Cloud Manager à chaque démarrage.
+
 ## Simplifications et limites
 
 - Protocole de gestion propre à NetForge, en clair, sans authentification de l'équipement ni du contrôleur.
@@ -156,7 +175,11 @@ Références consultées le 2026-11-15 : article « Power over Ethernet » de Wi
 - `packages/engine/src/cloud-operations.test.ts` : mise à jour d'AP1 (téléchargement en service, redémarrage hors service, retour en 1.1.0 avec sa configuration, journal du contrôleur) ; redémarrage de SW1 (réseau et PoE coupés, alertes des deux équipements, retour) ; alerte à la perte d'un équipement, levée à son retour.
 - `packages/engine/src/cloud-operations.test.ts` (diagnostic) : ping depuis SW1 et depuis le contrôleur, refus pour un routeur, ports actifs rapportés (port désactivé absent).
 - `packages/project/src/operators.test.ts` : règle d'édition par rôle, dernier administrateur gardé, refus, console équivalente et rejouable, ping accepté par la console d'un équipement géré, migration v30 → v31.
-- `packages/engine/src/cloud-sites.test.ts` : modèle lié à deux sites (SSID du modèle diffusés par AP1 à Lyon et AP2 à Paris, association), sites non liés.
+- `packages/engine/src/cloud-sites.test.ts` :
+  - modèle lié à deux sites (SSID du modèle diffusés par AP1 à Lyon et AP2 à Paris, association), sites non liés ;
+  - VPN intersites (scénario `multiSiteScenario`) : tunnels établis seuls, ping de PC1 à PC2 par ESP sans NAT, politiques automatiques en tête, switches adoptés à travers le NAT ; hors maillage, aucun tunnel et PC2 injoignable.
+- `packages/project/src/site-vpn.test.ts` : participation au maillage, refus (pare-feu, WAN, pare-feu partagé, réseaux), console équivalente et rejouable, migration v32 → v33.
+- `apps/web/e2e/cloud.spec.ts` (plusieurs sites) : maillage affiché, ping traversant le tunnel, état « établi » dans le Cloud Manager et sur la carte, retrait d'un site.
 - `packages/project/src/templates.test.ts` : modèles, liaison et détachement, SSID effectifs, refus, position sur la carte, console équivalente et rejouable, migration v31 → v32.
 - `packages/project/src/firmware.test.ts` : versions du catalogue, version cible (refus), console équivalente et rejouable, migration v29 → v30.
 - `packages/engine/src/poe.test.ts` (scénario `wifiScenario`, options `thirdAp`, `poeOff`, `disabled`) :

@@ -18,6 +18,8 @@ import {
   setCloudTemplate,
   setCloudSiteTemplate,
   setCloudSiteMap,
+  setCloudSiteVpn,
+  autoVpnTunnelName,
   SITE_MAP_MAX,
   cloudCanEdit,
   CLOUD_ROLES,
@@ -144,7 +146,8 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
           <>
             <SitesSection doc={doc} apply={apply} />
             <TemplatesSection doc={doc} apply={apply} />
-            <MapSection doc={doc} apply={apply} controllerView={controllerView} />
+            <MapSection doc={doc} apply={apply} controllerView={controllerView} devices={session?.devices ?? null} />
+            <VpnSection doc={doc} apply={apply} devices={session?.devices ?? null} />
             <InventorySection doc={doc} apply={apply} controllerView={controllerView} devices={session?.devices ?? null} />
             <PortsSection doc={doc} apply={apply} />
             <PortStateSection doc={doc} apply={apply} />
@@ -1148,7 +1151,7 @@ function siteStatus(doc: NfgDocument, controllerView: DeviceView["controller"], 
 }
 
 /** Carte schématique des sites : positions de 0 à 100, dessinée localement, état vu par le contrôleur. */
-function MapSection({ doc, apply, controllerView }: { doc: NfgDocument; apply: Apply; controllerView: DeviceView["controller"] }) {
+function MapSection({ doc, apply, controllerView, devices }: { doc: NfgDocument; apply: Apply; controllerView: DeviceView["controller"]; devices: Readonly<Record<string, DeviceView>> | null }) {
   const titleId = useId();
   const cloud = doc.cloud;
   const [site, setSite] = useState(cloud?.sites[0]?.name ?? "");
@@ -1180,6 +1183,20 @@ function MapSection({ doc, apply, controllerView }: { doc: NfgDocument; apply: A
       ) : (
         <svg role="img" aria-label={t.mapLabel} viewBox={`-15 -15 ${String(SITE_MAP_MAX + 30)} ${String(SITE_MAP_MAX + 30)}`} className="h-96 w-full rounded-sm border border-border text-text">
           <rect x={0} y={0} width={SITE_MAP_MAX} height={SITE_MAP_MAX} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeDasharray="2 2" />
+          {vpnPairs(doc, devices).flatMap((pair) => {
+            const a = placed.find((item) => item.name === pair.a)?.map;
+            const b = placed.find((item) => item.name === pair.b)?.map;
+            if (!a || !b) return [];
+            const up = pair.status === "up";
+            return [
+              <g key={`${pair.a}-${pair.b}`}>
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="currentColor" strokeWidth={0.8} strokeDasharray={up ? undefined : "3 2"} className={up ? "text-accent-text" : "text-text-muted"} />
+                <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 + 6} textAnchor="middle" fontSize={4.5} fill="currentColor">
+                  {fill(t.mapVpn, { status: t.vpnStatuses[pair.status] })}
+                </text>
+              </g>,
+            ];
+          })}
           {placed.map((item) => {
             const status = siteStatus(doc, controllerView, item.name);
             const down = status !== null && status.online < status.total;
@@ -1276,6 +1293,109 @@ function SiteTopologySection({ doc, controllerView }: { doc: NfgDocument; contro
           })}
         </svg>
       )}
+    </section>
+  );
+}
+
+/** Paires de sites du maillage VPN et état du tunnel, vu par le pare-feu du premier site (simulation lancée). */
+function vpnPairs(doc: NfgDocument, devices: Readonly<Record<string, DeviceView>> | null): Array<{ a: string; b: string; status: "up" | "connecting" | "down" | "failed" | "unknown" }> {
+  const members = (doc.cloud?.sites ?? []).flatMap((site) => (site.vpn ? [{ name: site.name, firewall: site.vpn.firewall }] : []));
+  return members.flatMap((a, index) =>
+    members.slice(index + 1).map((b) => {
+      const tunnel = devices?.[a.firewall]?.firewall?.tunnels.find((item) => item.name === autoVpnTunnelName(b.name));
+      return { a: a.name, b: b.name, status: devices === null || !tunnel ? ("unknown" as const) : tunnel.status };
+    }),
+  );
+}
+
+/** VPN intersites automatique : sites du maillage (pare-feu, WAN, réseaux) et état des tunnels. */
+function VpnSection({ doc, apply, devices }: { doc: NfgDocument; apply: Apply; devices: Readonly<Record<string, DeviceView>> | null }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const firewalls = doc.topology.devices.filter((device) => getModel(device.model).kind === "firewall");
+  const [site, setSite] = useState(cloud?.sites[0]?.name ?? "");
+  const [firewall, setFirewall] = useState(firewalls[0]?.id ?? "");
+  const [wan, setWan] = useState("");
+  const [networks, setNetworks] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud) return null;
+  const selectedSite = cloud.sites.some((item) => item.name === site) ? site : (cloud.sites[0]?.name ?? "");
+  const selectedFirewall = firewalls.some((item) => item.id === firewall) ? firewall : (firewalls[0]?.id ?? "");
+  const wans = Object.entries(doc.configurations[selectedFirewall]?.interfaces ?? {}).flatMap(([id, value]) => (value.ipv4 ? [id] : []));
+  const selectedWan = wans.includes(wan) ? wan : (wans[0] ?? "");
+  const members = cloud.sites.flatMap((item) => (item.vpn ? [{ site: item.name, vpn: item.vpn }] : []));
+  const nameOf = (id: string) => doc.topology.devices.find((device) => device.id === id)?.name ?? id;
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const list = networks
+      .split(",")
+      .map((item) => item.trim())
+      .filter((item) => item !== "")
+      .map((item) => {
+        const [address = "", prefix = ""] = item.split("/");
+        return { address, prefixLength: /^\d{1,2}$/.test(prefix) ? Number(prefix) : Number.NaN };
+      });
+    setError(apply((current) => setCloudSiteVpn(current, { site: selectedSite, vpn: { firewall: selectedFirewall, wan: selectedWan, networks: list } })));
+  };
+  const pairs = vpnPairs(doc, devices);
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.vpnTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.vpnHint}</p>
+      {members.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.vpnNone}</p>
+      ) : (
+        <ul aria-label={t.vpnList} className="flex flex-col gap-1">
+          {members.map((member) => (
+            <li key={member.site} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm">
+              <span className="text-text">
+                {fill(t.vpnLine, { site: member.site, firewall: nameOf(member.vpn.firewall), wan: member.vpn.wan, networks: member.vpn.networks.map((item) => `${item.address}/${String(item.prefixLength)}`).join(", ") })}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={fill(t.vpnRemove, { site: member.site })}
+                onClick={() => {
+                  setError(apply((current) => setCloudSiteVpn(current, { site: member.site, vpn: null })));
+                }}
+              >
+                {t.remove}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {pairs.length > 0 && (
+        <ul aria-label={t.vpnPairs} aria-live="polite" className="flex flex-col gap-1">
+          {pairs.map((pair) => (
+            <li key={`${pair.a}-${pair.b}`} className={`text-sm ${pair.status === "up" || pair.status === "unknown" ? "text-text" : "font-semibold text-danger"}`}>
+              {`${pair.status === "up" ? "●" : "○"} ${fill(t.vpnPair, { a: pair.a, b: pair.b, status: t.vpnStatuses[pair.status] })}`}
+            </li>
+          ))}
+        </ul>
+      )}
+      {cloud.sites.length > 0 && (
+        <form onSubmit={submit} noValidate aria-label={t.vpnTitle} className="flex flex-wrap items-end gap-2">
+          <SelectField label={t.vpnSite} value={selectedSite} className="w-40" options={cloud.sites.map((item) => ({ value: item.name, label: item.name }))} onChange={(event) => { setSite(event.target.value); }} />
+          <SelectField
+            label={t.vpnFirewall}
+            value={selectedFirewall}
+            className="w-40"
+            options={firewalls.length === 0 ? [{ value: "", label: t.vpnFirewallNone }] : firewalls.map((item) => ({ value: item.id, label: item.name }))}
+            onChange={(event) => {
+              setFirewall(event.target.value);
+            }}
+          />
+          <SelectField label={t.vpnWan} value={selectedWan} className="w-32" options={wans.map((id) => ({ value: id, label: id }))} onChange={(event) => { setWan(event.target.value); }} />
+          <TextField label={t.vpnNetworks} hint={t.vpnNetworksHint} value={networks} spellCheck={false} className="w-64" onChange={(event) => { setNetworks(event.target.value); }} />
+          <Button type="submit" size="sm" variant="secondary">
+            {t.vpnApply}
+          </Button>
+        </form>
+      )}
+      <ErrorLine error={error} />
     </section>
   );
 }

@@ -436,6 +436,16 @@ function migrateV31toV32(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v32 → v33 : aucun site dans le maillage VPN automatique. */
+function migrateV32toV33(doc: Record<string, unknown>): Record<string, unknown> {
+  const cloud = doc["cloud"];
+  return {
+    ...doc,
+    schemaVersion: 33,
+    cloud: isRecord(cloud) ? { ...cloud, sites: Array.isArray(cloud["sites"]) ? cloud["sites"].map((site: unknown) => (isRecord(site) ? { ...site, vpn: null } : site)) : cloud["sites"] } : cloud,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -472,6 +482,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   29: migrateV29toV30,
   30: migrateV30toV31,
   31: migrateV31toV32,
+  32: migrateV32toV33,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

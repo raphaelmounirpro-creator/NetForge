@@ -21,7 +21,7 @@ import {
   type FirewallPolicy,
 } from "./firewall.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
-import { SITE_MAP_MAX, CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
+import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_PRIORITY_MAX, isOspfCost, isOspfPriority, parseOspfArea, type OspfInterface } from "./ospf.js";
@@ -573,7 +573,7 @@ export function setCloudSite(doc: NfgDocument, params: { name: string; present: 
   if (!isCloudSiteName(params.name)) return fail(error("cloud.invalid-site", { name: params.name }));
   if (cloud.sites.some((site) => site.name === params.name) || cloud.templates.some((item) => item.name === params.name)) return fail(error("cloud.duplicate-site", { name: params.name }));
   if (cloud.sites.length >= CLOUD_LIMITS.sites) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.sites }));
-  return withCloud(doc, { ...cloud, sites: [...cloud.sites, { name: params.name, ssids: [], template: null, map: null }] });
+  return withCloud(doc, { ...cloud, sites: [...cloud.sites, { name: params.name, ssids: [], template: null, map: null, vpn: null }] });
 }
 
 /** Modèle de configuration (v32) : SSID partagés par les sites liés ; retrait refusé tant qu'un site y est lié. */
@@ -599,6 +599,36 @@ export function setCloudSiteTemplate(doc: NfgDocument, params: { site: string; t
   if (!cloud.sites.some((site) => site.name === params.site)) return fail(error("cloud.unknown-site", { name: params.site }));
   if (params.template !== null && !cloud.templates.some((item) => item.name === params.template)) return fail(error("template.unknown", { name: params.template }));
   return withCloud(doc, { ...cloud, sites: cloud.sites.map((site) => (site.name === params.site ? { ...site, template: params.template } : site)) });
+}
+
+/**
+ * VPN intersites automatique (v33) : le site entre dans le maillage avec son
+ * pare-feu NG-100, l'interface WAN (adressée) et ses réseaux ; null l'en retire.
+ * Chaque pare-feu ne sert qu'un site.
+ */
+export function setCloudSiteVpn(
+  doc: NfgDocument,
+  params: { site: string; vpn: { firewall: string; wan: string; networks: ReadonlyArray<{ address: string; prefixLength: number }> } | null },
+): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  if (!cloud.sites.some((site) => site.name === params.site)) return fail(error("cloud.unknown-site", { name: params.site }));
+  const vpn = params.vpn;
+  if (vpn) {
+    const invalid = (reason: string) => fail(error("cloud.vpn-invalid", { site: params.site, reason }));
+    const device = doc.topology.devices.find((item) => item.id === vpn.firewall);
+    if (!device || getModel(device.model).kind !== "firewall") return invalid("firewall");
+    if (!doc.configurations[device.id]?.interfaces[vpn.wan]?.ipv4) return invalid("wan");
+    if (cloud.sites.some((site) => site.name !== params.site && site.vpn?.firewall === vpn.firewall)) return invalid("shared");
+    if (vpn.networks.length === 0 || vpn.networks.length > SITE_VPN_NETWORKS) return invalid("networks");
+    for (const network of vpn.networks) {
+      const value = parseIpv4(network.address);
+      if (value === null || !Number.isInteger(network.prefixLength) || network.prefixLength < 0 || network.prefixLength > 32) return invalid("networks");
+      if (networkAddress(value, network.prefixLength) >>> 0 !== value >>> 0) return invalid("networks");
+    }
+  }
+  const stored = vpn ? { firewall: vpn.firewall, wan: vpn.wan, networks: vpn.networks.map((item) => ({ address: item.address, prefixLength: item.prefixLength })) } : null;
+  return withCloud(doc, { ...cloud, sites: cloud.sites.map((site) => (site.name === params.site ? { ...site, vpn: stored } : site)) });
 }
 
 /** Position d'un site sur la carte schématique (entiers de 0 à 100), ou null. */

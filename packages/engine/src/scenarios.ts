@@ -41,6 +41,8 @@ import {
   setCloudPortState,
   setCloudPolicy,
   setCloudFirmware,
+  setCloudSiteVpn,
+  setCloudSiteMap,
   MANAGEMENT_INTERFACE,
   type SsidSecurity,
   type Switchport,
@@ -373,6 +375,42 @@ export function wifiScenario(
   if (options.claimed !== false) builder.claim("ap1", "Lyon");
   if (options.secondAp === true) builder.claim("ap2", "Lyon");
   if (options.thirdAp === true) builder.claim("ap3", "Lyon");
+  return builder.build();
+}
+
+/**
+ * Plusieurs sites (v33) : INET (R-200) relie FW1 (Lyon, WAN ge2 203.0.113.2/30,
+ * LAN ge0 192.168.10.1/24), FW2 (Paris, WAN ge2 198.51.100.2/30, LAN ge0
+ * 192.168.20.1/24) et CLOUD (192.0.2.10, sur ge2 192.0.2.1/24). Chaque site :
+ * un switch géré (SW1 et SW2, gestion .2) et un poste (PC1 192.168.10.10,
+ * PC2 192.168.20.10, TCP 80 en écoute). Pare-feux : zones lan et wan, NAT des
+ * réseaux internes vers le WAN (politique 30). Cloud Manager : sites Lyon et
+ * Paris placés sur la carte, SW1 et SW2 revendiqués, et les deux sites dans le
+ * maillage VPN automatique (sauf option).
+ * Câbles : l1 INET–FW1, l2 INET–FW2, l3 INET–CLOUD, l4 FW1–SW1, l5 SW1–PC1, l6 FW2–SW2, l7 SW2–PC2.
+ */
+export function multiSiteScenario(options: { vpn?: boolean } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("multi-site", "Cloud Manager : plusieurs sites et VPN intersites")
+    .device("inet", "R-200", 500, 120).device("fw1", "NG-100", 300, 260).device("fw2", "NG-100", 700, 260).device("cloud", "CLOUD-1", 500, 20)
+    .device("sw1", "SC-24P", 300, 380).device("pc1", "PC", 300, 500).device("sw2", "SC-24P", 700, 380).device("pc2", "PC", 700, 500)
+    .link("inet", "ge0", "fw1", "ge2").link("inet", "ge1", "fw2", "ge2").link("inet", "ge2", "cloud", "eth0")
+    .link("fw1", "ge0", "sw1", "ge1").link("sw1", "ge2", "pc1", "eth0").link("fw2", "ge0", "sw2", "ge1").link("sw2", "ge2", "pc2", "eth0")
+    .ip("inet", "ge0", "203.0.113.1/30").ip("inet", "ge1", "198.51.100.1/30").ip("inet", "ge2", "192.0.2.1/24")
+    .ip("cloud", "eth0", "192.0.2.10/24").gateway("cloud", "192.0.2.1");
+  for (const [fw, sw, pc, wan, gateway, lan, net] of [
+    ["fw1", "sw1", "pc1", "203.0.113.2/30", "203.0.113.1", "192.168.10", "192.168.10.0/24"],
+    ["fw2", "sw2", "pc2", "198.51.100.2/30", "198.51.100.1", "192.168.20", "192.168.20.0/24"],
+  ] as const) {
+    builder
+      .ip(fw, "ge0", `${lan}.1/24`).ip(fw, "ge2", wan).route(fw, "0.0.0.0/0", gateway)
+      .zone(fw, "ge0", "lan").zone(fw, "ge2", "wan")
+      .fwAddress(fw, "LAN", net)
+      .policy(fw, 30, { from: ["lan"], to: ["wan"], sources: ["LAN"], sourceNat: "interface" })
+      .management(sw, `${lan}.2/24`, `${lan}.1`)
+      .ip(pc, "eth0", `${lan}.10/24`).gateway(pc, `${lan}.1`).listen(pc, "tcp", 80);
+  }
+  builder.cloud("Lycée Pasteur", "cloud", ["Lyon", "Paris"]).siteMap("Lyon", 30, 60).siteMap("Paris", 70, 30).claim("sw1", "Lyon").claim("sw2", "Paris");
+  if (options.vpn !== false) builder.siteVpn("Lyon", "fw1", "ge2", ["192.168.10.0/24"]).siteVpn("Paris", "fw2", "ge2", ["192.168.20.0/24"]);
   return builder.build();
 }
 
@@ -943,6 +981,22 @@ export class ScenarioBuilder {
   /** SSID d'un site (phrase pour un SSID personnel), avec sa politique de groupe éventuelle. */
   ssid(site: string, name: string, security: SsidSecurity, passphrase: string | null, vlan: number, captivePortal = false, policy: string | null = null): this {
     this.doc = ok(setCloudSsid(this.doc, { site, name, value: { security, passphrase, vlan, captivePortal, policy } }));
+    return this;
+  }
+
+  /** Site dans le maillage VPN automatique : pare-feu, interface WAN, réseaux « a.b.c.d/n ». */
+  siteVpn(site: string, firewall: string, wan: string, cidrs: readonly string[]): this {
+    const networks = cidrs.map((cidr) => {
+      const [address = "", prefix = "0"] = cidr.split("/");
+      return { address, prefixLength: Number(prefix) };
+    });
+    this.doc = ok(setCloudSiteVpn(this.doc, { site, vpn: { firewall, wan, networks } }));
+    return this;
+  }
+
+  /** Position d'un site sur la carte schématique. */
+  siteMap(site: string, x: number, y: number): this {
+    this.doc = ok(setCloudSiteMap(this.doc, { site, position: { x, y } }));
     return this;
   }
 

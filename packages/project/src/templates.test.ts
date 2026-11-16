@@ -79,6 +79,6 @@ describe("Modèles de configuration", () => {
     const legacy = projectWith(["pc1", "PC"]);
     const old = { ...legacy, schemaVersion: 31, models: { catalog: 8 }, cloud: { organization: "Lycée", controller: null, sites: [{ name: "Lyon", ssids: [] }], users: [], policies: [], firmware: {}, operators: [], inventory: [] } };
     const migrated = parseNfgValue(old);
-    expect(migrated.ok && [migrated.document.cloud?.templates, migrated.document.cloud?.sites]).toEqual([[], [{ name: "Lyon", ssids: [], template: null, map: null }]]);
+    expect(migrated.ok && [migrated.document.cloud?.templates, migrated.document.cloud?.sites]).toEqual([[], [{ name: "Lyon", ssids: [], template: null, map: null, vpn: null }]]);
   });
 });

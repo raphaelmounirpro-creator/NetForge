@@ -65,6 +65,16 @@ function checkCloud(doc: NfgDocument): Issue[] {
   const templateNames = cloud.templates.map((item) => item.name);
   for (const name of templateNames.filter((item, index) => templateNames.indexOf(item) !== index || siteNames.includes(item))) issues.push(error("cloud.duplicate-site", { name }));
   for (const site of cloud.sites) if (site.template !== null && !templateNames.includes(site.template)) issues.push(error("template.unknown", { name: site.template }));
+  // VPN intersites : pare-feu existant, interface WAN adressée, un pare-feu par site.
+  for (const site of cloud.sites) {
+    const vpn = site.vpn;
+    if (!vpn) continue;
+    const device = doc.topology.devices.find((item) => item.id === vpn.firewall);
+    const shared = cloud.sites.filter((other) => other.vpn?.firewall === vpn.firewall).length > 1;
+    if (!device || getModel(device.model).kind !== "firewall") issues.push(error("cloud.vpn-invalid", { site: site.name, reason: "firewall" }));
+    else if (!doc.configurations[device.id]?.interfaces[vpn.wan]?.ipv4) issues.push(error("cloud.vpn-invalid", { site: site.name, reason: "wan" }));
+    else if (shared) issues.push(error("cloud.vpn-invalid", { site: site.name, reason: "shared" }));
+  }
   // SSID des sites et des modèles : mêmes règles.
   for (const site of [...cloud.sites, ...cloud.templates]) {
     const names = site.ssids.map((ssid) => ssid.name);

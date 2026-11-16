@@ -240,6 +240,7 @@ export const ISSUE_CODES = [
   "template.unknown",
   "template.in-use",
   "cloud.invalid-position",
+  "cloud.vpn-invalid",
   "wifi.invalid-ssid",
   "wifi.duplicate-ssid",
   "wifi.unknown-ssid",

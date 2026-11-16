@@ -39,6 +39,7 @@ import {
   setCloudTemplate,
   setCloudSiteTemplate,
   setCloudSiteMap,
+  setCloudSiteVpn,
   claimCloudDevice,
   releaseCloudDevice,
   setCloudPort,
@@ -1784,14 +1785,28 @@ const COMMANDS: readonly CommandSpec[] = [
   {
     id: "site",
     words: ["site"],
-    syntax: "<nom> | <nom> delete | <nom> template <modèle>|none | <nom> map <x> <y>|none",
+    syntax: "<nom> | <nom> delete | <nom> template <modèle>|none | <nom> map <x> <y>|none | <nom> vpn <pare-feu> <wan> <réseau>/<préfixe>[,…] | <nom> vpn none",
     modes: ["config"],
     devices: ["cloud"],
     required: ["nom"],
-    maxArgs: 4,
+    maxArgs: 5,
     run: ({ mode, args }) => {
-      const [name = "", keyword, first, second] = args;
+      const [name = "", keyword, first, second, third] = args;
       const word = keyword?.toLowerCase();
+      if (word === "vpn" && first?.toLowerCase() === "none" && second === undefined) return ok(mode, { edit: (doc) => setCloudSiteVpn(doc, { site: name, vpn: null }) });
+      if (word === "vpn" && first !== undefined && second !== undefined && third !== undefined) {
+        const networks = third.split(",").map((item) => {
+          const [address = "", prefix = ""] = item.split("/");
+          return { address, prefixLength: /^\d{1,2}$/.test(prefix) ? Number(prefix) : Number.NaN };
+        });
+        // Le pare-feu se désigne par son nom (ou son identifiant).
+        return ok(mode, {
+          edit: (doc) => {
+            const device = doc.topology.devices.find((item) => item.name.toLowerCase() === first.toLowerCase() || item.id === first);
+            return setCloudSiteVpn(doc, { site: name, vpn: { firewall: device?.id ?? first, wan: second.toLowerCase(), networks } });
+          },
+        });
+      }
       if (word === "template" && first !== undefined && second === undefined) {
         return ok(mode, { edit: (doc) => setCloudSiteTemplate(doc, { site: name, template: first.toLowerCase() === "none" ? null : first }) });
       }
@@ -2410,6 +2425,9 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
         lines.push(`site ${site.name}`, ...ssidLines(site.name, site.ssids));
         if (site.template !== null) lines.push(`site ${site.name} template ${site.template}`);
         if (site.map !== null) lines.push(`site ${site.name} map ${String(site.map.x)} ${String(site.map.y)}`);
+        const vpn = site.vpn;
+        const firewall = vpn ? doc.topology.devices.find((item) => item.id === vpn.firewall) : undefined;
+        if (vpn && firewall) lines.push(`site ${site.name} vpn ${firewall.name} ${vpn.wan} ${vpn.networks.map((item) => `${item.address}/${String(item.prefixLength)}`).join(",")}`);
       }
       for (const user of cloud.users) lines.push(`user ${user.identity} password ${user.password}`);
       for (const entry of cloud.inventory) {

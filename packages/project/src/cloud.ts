@@ -19,6 +19,14 @@ export const CLOUD_SITE_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,31}$/;
 
 export const CLOUD_LIMITS = { organizationLength: 64, sites: 16, inventory: 64, ssidsPerSite: 4, users: 32, policies: 8, operators: 16, templates: 8 } as const;
 
+/** VPN intersites automatique (v33) : réseaux annoncés par site, au plus. */
+export const SITE_VPN_NETWORKS = 8;
+
+/** Nom du tunnel créé automatiquement vers un autre site. */
+export function autoVpnTunnelName(site: string): string {
+  return `AUTO-${site}`.slice(0, 32);
+}
+
 /** Carte schématique des sites (v32) : coordonnées entières de 0 à 100, sans fond de carte. */
 export const SITE_MAP_MAX = 100;
 

@@ -7,7 +7,7 @@ import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
 import { DNS_MAX_RECORDS, normalizeDnsName } from "./dns.js";
 import { BGP_AS_MAX, BGP_AS_MIN, BGP_MAX_NEIGHBORS, BGP_MAX_NETWORKS } from "./bgp.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_MODES, OSPF_PRIORITY_MAX, parseOspfArea } from "./ospf.js";
-import { SITE_MAP_MAX, CLOUD_LIMITS, CLOUD_ROLES, CLOUD_POLICY_PATTERN, CLOUD_SERIAL_PATTERN, CLOUD_SITE_PATTERN, IDENTITY_PATTERN, PASSPHRASE_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, SSID_PATTERN, SSID_SECURITIES, USER_PASSWORD_PATTERN } from "./cloud.js";
+import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, CLOUD_ROLES, CLOUD_POLICY_PATTERN, CLOUD_SERIAL_PATTERN, CLOUD_SITE_PATTERN, IDENTITY_PATTERN, PASSPHRASE_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, SSID_PATTERN, SSID_SECURITIES, USER_PASSWORD_PATTERN } from "./cloud.js";
 import { normalizeServices, ONU_ID_MAX, PON_MAX_AUTHORIZATIONS, PON_RATE_MAX_KBPS, PON_SERIAL_PATTERN, PON_SERVICES } from "./pon.js";
 import { RIP_MODES } from "./rip.js";
 import { isIpv4Address } from "./ipv4.js";
@@ -29,7 +29,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 32;
+export const CURRENT_SCHEMA_VERSION = 33;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -482,6 +482,8 @@ export const nfgDocumentSchema = z.strictObject({
             template: z.string().regex(CLOUD_SITE_PATTERN).nullable(),
             /** Position sur la carte schématique des sites (v32), ou null. */
             map: z.strictObject({ x: z.int().min(0).max(SITE_MAP_MAX), y: z.int().min(0).max(SITE_MAP_MAX) }).nullable(),
+            /** VPN intersites automatique (v33) : pare-feu du site, son interface WAN et les réseaux du site ; null : hors du maillage. */
+            vpn: z.strictObject({ firewall: idSchema, wan: interfaceIdSchema, networks: z.array(tunnelNetworkSchema).min(1).max(SITE_VPN_NETWORKS) }).nullable(),
           }),
         )
         .max(CLOUD_LIMITS.sites),

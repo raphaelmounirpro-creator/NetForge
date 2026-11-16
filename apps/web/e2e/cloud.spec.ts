@@ -105,3 +105,33 @@ test("Cloud Manager : formulaires et console équivalents ; ports du switch gér
   await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
   await expect(page.getByRole("region", { name: "Inventaire", exact: true })).toContainText("Aucun équipement revendiqué.");
 });
+
+test("Plusieurs sites : VPN intersites établi automatiquement entre les pare-feux de Lyon et Paris, et traversé", async ({ page }) => {
+  const multi = new URL("./fixtures/multi-site.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(multi);
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  const members = page.getByRole("list", { name: "Sites du maillage VPN", exact: true });
+  await expect(members).toContainText("Lyon · FW1 ge2 · 192.168.10.0/24");
+  await expect(members).toContainText("Paris · FW2 ge2 · 192.168.20.0/24");
+  await expect(page.getByRole("list", { name: "Tunnels du maillage", exact: true })).toContainText("Lyon ↔ Paris : état inconnu (simulation arrêtée)");
+
+  await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();
+  await expect(actions(page).getByRole("button", { name: "Lancer le ping" })).toBeEnabled();
+  await finish(page);
+  await consoleOf(page, "PC1");
+  await line(page, "ping 192.168.20.10 -n 1");
+  await finish(page);
+  await expect(log(page)).toContainText("1 envoyé(s), 1 reçu(s)");
+  await runtime(page).getByLabel("Équipement inspecté").selectOption({ label: "FW1" });
+  await expect(runtime(page)).toContainText("AUTO-Paris");
+
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Tunnels du maillage", exact: true })).toContainText("Lyon ↔ Paris : établi");
+  await expect(page.getByRole("img", { name: "Carte schématique des sites", exact: true })).toContainText("VPN établi");
+  await page.getByRole("button", { name: "Retirer Paris du maillage", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Sites du maillage VPN", exact: true })).not.toContainText("Paris");
+  await page.getByRole("region", { name: "Carte des sites", exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/cloud-vpn-1440.png" });
+});
