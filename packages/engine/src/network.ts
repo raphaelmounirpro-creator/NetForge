@@ -31,6 +31,7 @@ import {
   CLOUD_LIMITS,
   credentialDigest,
   poeDemandW,
+  siteSsids,
   firmwareOf,
   type DeviceModelId,
   type SsidSecurity,
@@ -439,7 +440,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
             // Politique résolue dans les SSID : modifier une politique change la version de configuration du point d'accès.
             const ssids =
               kindOfSerial.get(entry.serial) === "ap"
-                ? (doc.cloud?.sites.find((site) => site.name === entry.site)?.ssids ?? []).map((ssid) => ({ ...ssid, policy: doc.cloud?.policies.find((policy) => policy.name === ssid.policy) ?? null }))
+                ? (doc.cloud ? siteSsids(doc.cloud, entry.site) : []).map((ssid) => ({ ...ssid, policy: doc.cloud?.policies.find((policy) => policy.name === ssid.policy) ?? null }))
                 : null;
             return [
               entry.serial,

@@ -21,7 +21,7 @@ import {
   type FirewallPolicy,
 } from "./firewall.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
-import { CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
+import { SITE_MAP_MAX, CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_PRIORITY_MAX, isOspfCost, isOspfPriority, parseOspfArea, type OspfInterface } from "./ospf.js";
@@ -547,7 +547,7 @@ function withCloud(doc: NfgDocument, cloud: CloudConfig | null): CommandResult {
 export function setCloudOrganization(doc: NfgDocument, params: { name: string }): CommandResult {
   const name = params.name.trim();
   if (name.length === 0 || name.length > CLOUD_LIMITS.organizationLength) return fail(error("cloud.invalid-organization", { max: CLOUD_LIMITS.organizationLength }));
-  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [], users: [], policies: [], firmware: {}, operators: [] });
+  return withCloud(doc, doc.cloud ? { ...doc.cloud, organization: name } : { organization: name, controller: null, sites: [], inventory: [], users: [], policies: [], firmware: {}, operators: [], templates: [] });
 }
 
 /** Contrôleur : un équipement CLOUD-1 du projet, ou null. */
@@ -571,9 +571,45 @@ export function setCloudSite(doc: NfgDocument, params: { name: string; present: 
     return withCloud(doc, { ...cloud, sites: cloud.sites.filter((site) => site.name !== params.name) });
   }
   if (!isCloudSiteName(params.name)) return fail(error("cloud.invalid-site", { name: params.name }));
-  if (cloud.sites.some((site) => site.name === params.name)) return fail(error("cloud.duplicate-site", { name: params.name }));
+  if (cloud.sites.some((site) => site.name === params.name) || cloud.templates.some((item) => item.name === params.name)) return fail(error("cloud.duplicate-site", { name: params.name }));
   if (cloud.sites.length >= CLOUD_LIMITS.sites) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.sites }));
-  return withCloud(doc, { ...cloud, sites: [...cloud.sites, { name: params.name, ssids: [] }] });
+  return withCloud(doc, { ...cloud, sites: [...cloud.sites, { name: params.name, ssids: [], template: null, map: null }] });
+}
+
+/** Modèle de configuration (v32) : SSID partagés par les sites liés ; retrait refusé tant qu'un site y est lié. */
+export function setCloudTemplate(doc: NfgDocument, params: { name: string; present: boolean }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  if (!params.present) {
+    if (!cloud.templates.some((item) => item.name === params.name)) return fail(error("template.unknown", { name: params.name }));
+    const bound = cloud.sites.find((site) => site.template === params.name);
+    if (bound) return fail(error("template.in-use", { name: params.name, site: bound.name }));
+    return withCloud(doc, { ...cloud, templates: cloud.templates.filter((item) => item.name !== params.name) });
+  }
+  if (!isCloudSiteName(params.name)) return fail(error("template.invalid", { name: params.name }));
+  if (cloud.sites.some((site) => site.name === params.name) || cloud.templates.some((item) => item.name === params.name)) return fail(error("cloud.duplicate-site", { name: params.name }));
+  if (cloud.templates.length >= CLOUD_LIMITS.templates) return fail(error("cloud.too-many", { max: CLOUD_LIMITS.templates }));
+  return withCloud(doc, { ...cloud, templates: [...cloud.templates, { name: params.name, ssids: [] }] });
+}
+
+/** Lie un site à un modèle de configuration (ou l'en détache) : ses SSID effectifs deviennent ceux du modèle. */
+export function setCloudSiteTemplate(doc: NfgDocument, params: { site: string; template: string | null }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  if (!cloud.sites.some((site) => site.name === params.site)) return fail(error("cloud.unknown-site", { name: params.site }));
+  if (params.template !== null && !cloud.templates.some((item) => item.name === params.template)) return fail(error("template.unknown", { name: params.template }));
+  return withCloud(doc, { ...cloud, sites: cloud.sites.map((site) => (site.name === params.site ? { ...site, template: params.template } : site)) });
+}
+
+/** Position d'un site sur la carte schématique (entiers de 0 à 100), ou null. */
+export function setCloudSiteMap(doc: NfgDocument, params: { site: string; position: { x: number; y: number } | null }): CommandResult {
+  if (!doc.cloud) return fail(error("cloud.not-configured", {}));
+  const cloud = doc.cloud;
+  if (!cloud.sites.some((site) => site.name === params.site)) return fail(error("cloud.unknown-site", { name: params.site }));
+  const position = params.position;
+  const valid = (value: number) => Number.isInteger(value) && value >= 0 && value <= SITE_MAP_MAX;
+  if (position && (!valid(position.x) || !valid(position.y))) return fail(error("cloud.invalid-position", { max: SITE_MAP_MAX }));
+  return withCloud(doc, { ...cloud, sites: cloud.sites.map((site) => (site.name === params.site ? { ...site, map: position ? { x: position.x, y: position.y } : null } : site)) });
 }
 
 /** Revendication d'un équipement par son numéro de série, dans un site ; il est ajouté sans configuration de ports. */
@@ -603,10 +639,18 @@ export function setCloudSsid(
 ): CommandResult {
   if (!doc.cloud) return fail(error("cloud.not-configured", {}));
   const cloud = doc.cloud;
-  const site = cloud.sites.find((item) => item.name === params.site);
+  // Conteneur des SSID : un site, ou un modèle de configuration (v32).
+  const site = cloud.sites.find((item) => item.name === params.site) ?? cloud.templates.find((item) => item.name === params.site);
   if (!site) return fail(error("cloud.unknown-site", { name: params.site }));
+  const template = !cloud.sites.some((item) => item.name === params.site);
   const others = site.ssids.filter((item) => item.name !== params.name);
-  const update = (ssids: typeof site.ssids) => withCloud(doc, { ...cloud, sites: cloud.sites.map((item) => (item.name === site.name ? { ...item, ssids } : item)) });
+  const update = (ssids: typeof site.ssids) =>
+    withCloud(
+      doc,
+      template
+        ? { ...cloud, templates: cloud.templates.map((item) => (item.name === site.name ? { ...item, ssids } : item)) }
+        : { ...cloud, sites: cloud.sites.map((item) => (item.name === site.name ? { ...item, ssids } : item)) },
+    );
   if (params.value === null) {
     if (others.length === site.ssids.length) return fail(error("wifi.unknown-ssid", { name: params.name, site: site.name }));
     return update(others);

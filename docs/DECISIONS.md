@@ -536,3 +536,12 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Règle pure et testée** : `cloudCanEdit` décide ; l'interface désactive les formulaires et refuse toute modification en lecture seule. La console du contrôleur reste un accès local hors rôles, comme une console série.
 - **Toujours un administrateur** dès qu'un opérateur existe, pour qu'aucun projet ne devienne impossible à modifier depuis la vue.
 - **Versions** : format v31 (migration : aucun opérateur, tout le monde administre), catalogue inchangé (8), moteur 0.29.0. Correcteur inchangé (v15), exercices inchangés (v5).
+
+## D-081 — Modèles de configuration, carte schématique et topologie des sites, format v32 (phase 11)
+
+- **Tranche 5 découpée** : 5a (modèles, carte, topologie) puis 5b (VPN intersites automatique).
+- **Modèles = SSID partagés** : c'est ce qui se répète d'un site à l'autre dans un établissement. Les ports dépendent de chaque équipement et ne sont pas dans les modèles. Un site lié garde ses propres SSID, ignorés tant qu'il est lié : se détacher ne perd rien.
+- **Même commande pour les SSID** d'un site et d'un modèle : `ssid <site ou modèle> …` et un sélecteur unique dans la vue, d'où l'interdiction des noms partagés entre sites et modèles.
+- **Carte sans service externe** : positions abstraites de 0 à 100 dessinées en SVG. Aucune donnée géographique, aucune requête réseau (exclusion de la spécification : fonds de carte externes).
+- **Topologie d'un site** déduite du projet (équipements revendiqués et voisins directs, positions du canevas) et de l'état vu par le contrôleur, sans nouvelle donnée.
+- **Versions** : format v32 (migration : aucun modèle, sites sans modèle ni position), catalogue inchangé (8), moteur 0.30.0 (SSID effectifs des sites liés). Correcteur inchangé (v15), exercices inchangés (v5).

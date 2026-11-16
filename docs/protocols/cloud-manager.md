@@ -113,6 +113,19 @@ Références consultées le 2026-11-15 : article « Power over Ethernet » de Wi
   - en lecture seule, tous les formulaires sont désactivés et toute modification est refusée ; alertes, journal et diagnostic restent consultables ;
   - la console du contrôleur est un accès local, hors de ces rôles.
 
+## Plusieurs sites : modèles, carte, topologie (tranche 5a)
+
+- **Modèles de configuration** (8 au plus) :
+  - un modèle porte des SSID, déclarés comme ceux d'un site (`ssid <modèle> …`) ;
+  - un site lié à un modèle fait diffuser par ses points d'accès les SSID du modèle à la place des siens, qu'il garde pour le jour où il en sera détaché ;
+  - modifier le modèle modifie tous les sites liés : leur version de configuration change ;
+  - un modèle utilisé ne peut pas être retiré, et sites et modèles ne peuvent pas porter le même nom.
+  - Limite : les ports, propres à chaque équipement, ne sont pas dans les modèles.
+- **Carte schématique des sites** : chaque site peut recevoir une position (entiers de 0 à 100).
+  - La carte est dessinée par NetForge, sans fond de carte ni service externe.
+  - Chaque site y porte son nom et, simulation lancée, ses équipements en ligne sur le total ; un texte complète la couleur.
+- **Topologie d'un site** : les équipements revendiqués dans le site et leurs voisins directs, disposés comme sur le canevas, avec l'état vu par le contrôleur (en ligne, hors ligne, voisin).
+
 ## Simplifications et limites
 
 - Protocole de gestion propre à NetForge, en clair, sans authentification de l'équipement ni du contrôleur.
@@ -143,6 +156,8 @@ Références consultées le 2026-11-15 : article « Power over Ethernet » de Wi
 - `packages/engine/src/cloud-operations.test.ts` : mise à jour d'AP1 (téléchargement en service, redémarrage hors service, retour en 1.1.0 avec sa configuration, journal du contrôleur) ; redémarrage de SW1 (réseau et PoE coupés, alertes des deux équipements, retour) ; alerte à la perte d'un équipement, levée à son retour.
 - `packages/engine/src/cloud-operations.test.ts` (diagnostic) : ping depuis SW1 et depuis le contrôleur, refus pour un routeur, ports actifs rapportés (port désactivé absent).
 - `packages/project/src/operators.test.ts` : règle d'édition par rôle, dernier administrateur gardé, refus, console équivalente et rejouable, ping accepté par la console d'un équipement géré, migration v30 → v31.
+- `packages/engine/src/cloud-sites.test.ts` : modèle lié à deux sites (SSID du modèle diffusés par AP1 à Lyon et AP2 à Paris, association), sites non liés.
+- `packages/project/src/templates.test.ts` : modèles, liaison et détachement, SSID effectifs, refus, position sur la carte, console équivalente et rejouable, migration v31 → v32.
 - `packages/project/src/firmware.test.ts` : versions du catalogue, version cible (refus), console équivalente et rejouable, migration v29 → v30.
 - `packages/engine/src/poe.test.ts` (scénario `wifiScenario`, options `thirdAp`, `poeOff`, `disabled`) :
   - budget épuisé (AP3 éteint, invisible du contrôleur) ;

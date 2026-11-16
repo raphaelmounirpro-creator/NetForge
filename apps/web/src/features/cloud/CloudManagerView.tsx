@@ -15,6 +15,10 @@ import {
   setCloudPolicy,
   setCloudFirmware,
   setCloudOperator,
+  setCloudTemplate,
+  setCloudSiteTemplate,
+  setCloudSiteMap,
+  SITE_MAP_MAX,
   cloudCanEdit,
   CLOUD_ROLES,
   isCloudRole,
@@ -139,6 +143,8 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
         {cloud && (
           <>
             <SitesSection doc={doc} apply={apply} />
+            <TemplatesSection doc={doc} apply={apply} />
+            <MapSection doc={doc} apply={apply} controllerView={controllerView} />
             <InventorySection doc={doc} apply={apply} controllerView={controllerView} devices={session?.devices ?? null} />
             <PortsSection doc={doc} apply={apply} />
             <PortStateSection doc={doc} apply={apply} />
@@ -151,6 +157,7 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
           </>
         )}
         </fieldset>
+        {cloud && <SiteTopologySection doc={doc} controllerView={controllerView} />}
         {cloud && session && <DiagnosticSection doc={doc} controllerView={controllerView} session={session} />}
         {cloud && <EventsSection doc={doc} controllerView={controllerView} running={session !== null} />}
       </div>
@@ -251,6 +258,16 @@ function SitesSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
           {cloud.sites.map((site) => (
             <li key={site.name} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm">
               <span className="text-text">{fill(t.siteLine, { name: site.name, count: cloud.inventory.filter((entry) => entry.site === site.name).length })}</span>
+              <SelectField
+                label={fill(t.siteTemplate, { name: site.name })}
+                value={site.template ?? ""}
+                className="ml-auto w-44"
+                options={[{ value: "", label: t.siteTemplateNone }, ...cloud.templates.map((item) => ({ value: item.name, label: item.name }))]}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setError(apply((current) => setCloudSiteTemplate(current, { site: site.name, template: value === "" ? null : value })));
+                }}
+              />
               <Button
                 size="sm"
                 variant="ghost"
@@ -475,7 +492,10 @@ function SsidsSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
   const [policy, setPolicy] = useState("");
   const [error, setError] = useState<string | null>(null);
   if (!cloud) return null;
-  const current = cloud.sites.find((item) => item.name === site) ?? cloud.sites[0];
+  // Conteneur des SSID : un site ou un modèle de configuration.
+  const containers = [...cloud.sites, ...cloud.templates];
+  const current = containers.find((item) => item.name === site) ?? containers[0];
+  const boundTo = cloud.sites.find((item) => item.name === current?.name)?.template ?? null;
   const selectedPolicy = cloud.policies.some((item) => item.name === policy) ? policy : "";
   const personal = security === "wpa2-psk" || security === "wpa3-sae";
   const submit = (event: SubmitEvent) => {
@@ -501,14 +521,15 @@ function SsidsSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
       ) : (
         <>
           <SelectField
-            label={t.ssidsSite}
+            label={t.ssidsContainer}
             value={current.name}
             className="max-w-72"
-            options={cloud.sites.map((item) => ({ value: item.name, label: item.name }))}
+            options={[...cloud.sites.map((item) => ({ value: item.name, label: item.name })), ...cloud.templates.map((item) => ({ value: item.name, label: fill(t.ssidsTemplateOption, { name: item.name }) }))]}
             onChange={(event) => {
               setSite(event.target.value);
             }}
           />
+          {boundTo !== null && <p className="text-xs font-semibold text-text">{fill(t.ssidsBoundNote, { template: boundTo })}</p>}
           {current.ssids.length === 0 ? (
             <p className="text-sm text-text-muted">{t.ssidsNone}</p>
           ) : (
@@ -1059,6 +1080,202 @@ function DiagnosticSection({ doc, controllerView, session }: { doc: NfgDocument;
       <p className="text-xs text-text-muted">
         {seen?.portsUp ? fill(t.diagnosticPorts, { ports: seen.portsUp.length === 0 ? t.diagnosticPortsNone : seen.portsUp.join(", ") }) : t.diagnosticPortsUnknown}
       </p>
+    </section>
+  );
+}
+
+/** Modèles de configuration : SSID partagés par les sites liés. */
+function TemplatesSection({ doc, apply }: { doc: NfgDocument; apply: Apply }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud) return null;
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    const message = apply((current) => setCloudTemplate(current, { name: name.trim(), present: true }));
+    setError(message);
+    if (message === null) setName("");
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.templatesTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.templatesHint}</p>
+      {cloud.templates.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.templatesNone}</p>
+      ) : (
+        <ul aria-label={t.templatesList} className="flex flex-col gap-1">
+          {cloud.templates.map((template) => {
+            const sites = cloud.sites.filter((site) => site.template === template.name).map((site) => site.name);
+            return (
+              <li key={template.name} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm">
+                <span className="text-text">
+                  {fill(t.templateLine, { name: template.name, count: template.ssids.length, sites: sites.length === 0 ? t.templateSitesNone : fill(t.templateSites, { list: sites.join(", ") }) })}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={fill(t.templateRemove, { name: template.name })}
+                  onClick={() => {
+                    setError(apply((current) => setCloudTemplate(current, { name: template.name, present: false })));
+                  }}
+                >
+                  {t.remove}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <form onSubmit={submit} noValidate aria-label={t.templatesTitle} className="flex flex-wrap items-end gap-2">
+        <TextField label={t.templateName} value={name} spellCheck={false} className="w-56" onChange={(event) => { setName(event.target.value); }} />
+        <Button type="submit" size="sm" variant="secondary">
+          {t.templateAdd}
+        </Button>
+      </form>
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** État d'un site vu par le contrôleur : équipements revendiqués en ligne sur le total (null : simulation arrêtée). */
+function siteStatus(doc: NfgDocument, controllerView: DeviceView["controller"], site: string): { online: number; total: number } | null {
+  const serials = (doc.cloud?.inventory ?? []).filter((entry) => entry.site === site).map((entry) => entry.serial);
+  if (!controllerView) return null;
+  return { online: serials.filter((serial) => controllerView.devices.some((device) => device.serial === serial && device.status === "online")).length, total: serials.length };
+}
+
+/** Carte schématique des sites : positions de 0 à 100, dessinée localement, état vu par le contrôleur. */
+function MapSection({ doc, apply, controllerView }: { doc: NfgDocument; apply: Apply; controllerView: DeviceView["controller"] }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const [site, setSite] = useState(cloud?.sites[0]?.name ?? "");
+  const [x, setX] = useState("50");
+  const [y, setY] = useState("50");
+  const [error, setError] = useState<string | null>(null);
+  if (!cloud) return null;
+  const selected = cloud.sites.some((item) => item.name === site) ? site : (cloud.sites[0]?.name ?? "");
+  const placed = cloud.sites.flatMap((item) => (item.map ? [{ name: item.name, map: item.map }] : []));
+  const unplaced = cloud.sites.filter((item) => item.map === null).map((item) => item.name);
+  const label = (name: string) => {
+    const total = cloud.inventory.filter((entry) => entry.site === name).length;
+    const status = siteStatus(doc, controllerView, name);
+    return status ? fill(t.mapSite, { name, online: status.online, total: status.total }) : fill(t.mapSiteUnknown, { name, total });
+  };
+  const coordinate = (value: string) => (/^\d{1,3}$/.test(value.trim()) ? Number(value.trim()) : Number.NaN);
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    setError(apply((current) => setCloudSiteMap(current, { site: selected, position: { x: coordinate(x), y: coordinate(y) } })));
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.mapTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.mapHint}</p>
+      {placed.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.mapNone}</p>
+      ) : (
+        <svg role="img" aria-label={t.mapLabel} viewBox={`-15 -15 ${String(SITE_MAP_MAX + 30)} ${String(SITE_MAP_MAX + 30)}`} className="h-96 w-full rounded-sm border border-border text-text">
+          <rect x={0} y={0} width={SITE_MAP_MAX} height={SITE_MAP_MAX} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeDasharray="2 2" />
+          {placed.map((item) => {
+            const status = siteStatus(doc, controllerView, item.name);
+            const down = status !== null && status.online < status.total;
+            return (
+              <g key={item.name}>
+                <circle cx={item.map.x} cy={item.map.y} r={3} fill="currentColor" className={down ? "text-danger" : "text-accent-text"} />
+                <text x={item.map.x} y={item.map.y - 5} textAnchor="middle" fontSize={5.5} fill="currentColor">
+                  {label(item.name)}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      )}
+      {unplaced.length > 0 && <p className="text-xs text-text-muted">{fill(t.mapUnplaced, { list: unplaced.join(", ") })}</p>}
+      {cloud.sites.length > 0 && (
+        <form onSubmit={submit} noValidate aria-label={t.mapTitle} className="flex flex-wrap items-end gap-2">
+          <SelectField label={t.mapFormSite} value={selected} className="w-44" options={cloud.sites.map((item) => ({ value: item.name, label: item.name }))} onChange={(event) => { setSite(event.target.value); }} />
+          <TextField label={t.mapX} value={x} inputMode="numeric" className="w-32" onChange={(event) => { setX(event.target.value); }} />
+          <TextField label={t.mapY} value={y} inputMode="numeric" className="w-32" onChange={(event) => { setY(event.target.value); }} />
+          <Button type="submit" size="sm" variant="secondary">
+            {t.mapApply}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setError(apply((current) => setCloudSiteMap(current, { site: selected, position: null })));
+            }}
+          >
+            {t.mapRemove}
+          </Button>
+        </form>
+      )}
+      <ErrorLine error={error} />
+    </section>
+  );
+}
+
+/** Topologie d'un site : équipements revendiqués et leurs voisins directs, disposés comme sur le canevas. */
+function SiteTopologySection({ doc, controllerView }: { doc: NfgDocument; controllerView: DeviceView["controller"] }) {
+  const titleId = useId();
+  const cloud = doc.cloud;
+  const [site, setSite] = useState(cloud?.sites[0]?.name ?? "");
+  if (!cloud || cloud.sites.length === 0) return null;
+  const selected = cloud.sites.some((item) => item.name === site) ? site : (cloud.sites[0]?.name ?? "");
+  const members = managedDevices(doc).filter((device) => cloud.inventory.some((entry) => entry.serial === device.serial && entry.site === selected));
+  const memberIds = new Set(members.map((device) => device.id));
+  const links = doc.topology.links.filter((link) => link.endpoints.some((end) => memberIds.has(end.deviceId)));
+  const shownIds = new Set([...memberIds, ...links.flatMap((link) => link.endpoints.map((end) => end.deviceId))]);
+  const shown = doc.topology.devices.filter((device) => shownIds.has(device.id));
+  const positions = shown.map((device) => doc.layout.devices[device.id] ?? { x: 0, y: 0 });
+  const minX = Math.min(...positions.map((p) => p.x));
+  const minY = Math.min(...positions.map((p) => p.y));
+  const width = Math.max(1, Math.max(...positions.map((p) => p.x)) - minX);
+  const height = Math.max(1, Math.max(...positions.map((p) => p.y)) - minY);
+  const scale = 100 / Math.max(width, height);
+  const at = (id: string) => {
+    const p = doc.layout.devices[id] ?? { x: 0, y: 0 };
+    return { x: (p.x - minX) * scale, y: (p.y - minY) * scale };
+  };
+  const stateOf = (id: string): string => {
+    const member = members.find((device) => device.id === id);
+    if (!member) return t.topologyNeighbor;
+    const seen = controllerView?.devices.find((device) => device.serial === member.serial);
+    return !controllerView ? t.topologyUnknown : seen?.status === "online" ? t.topologyOnline : t.topologyOffline;
+  };
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.topologyTitle}
+      </h3>
+      <p className="text-xs text-text-muted">{t.topologyHint}</p>
+      <SelectField label={t.topologySite} value={selected} className="max-w-60" options={cloud.sites.map((item) => ({ value: item.name, label: item.name }))} onChange={(event) => { setSite(event.target.value); }} />
+      {members.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.topologyEmpty}</p>
+      ) : (
+        <svg role="img" aria-label={fill(t.topologyLabel, { name: selected })} viewBox="-20 -15 140 135" className="h-96 w-full rounded-sm border border-border text-text">
+          {links.map((link) => {
+            const [a, b] = link.endpoints.map((end) => at(end.deviceId));
+            return a && b ? <line key={link.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="currentColor" strokeOpacity={0.5} strokeWidth={0.6} /> : null;
+          })}
+          {shown.map((device) => {
+            const p = at(device.id);
+            const state = stateOf(device.id);
+            return (
+              <g key={device.id}>
+                <circle cx={p.x} cy={p.y} r={3} fill="currentColor" className={state === t.topologyOffline ? "text-danger" : memberIds.has(device.id) ? "text-accent-text" : "text-text-muted"} />
+                <text x={p.x} y={p.y - 5} textAnchor="middle" fontSize={5} fill="currentColor">
+                  {`${device.name} · ${state}`}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      )}
     </section>
   );
 }

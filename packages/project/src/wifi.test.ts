@@ -101,6 +101,6 @@ describe("Wi-Fi : SSID et comptes 802.1X", () => {
     const legacy = projectWith(["pc1", "PC"]);
     const old = { ...legacy, schemaVersion: 26, models: { catalog: 5 }, cloud: { organization: "Lycée", controller: null, sites: [{ name: "Lyon" }], inventory: [] } };
     const migrated = parseNfgValue(old);
-    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([{ organization: "Lycée", controller: null, sites: [{ name: "Lyon", ssids: [] }], inventory: [], users: [], policies: [], firmware: {}, operators: [] }, 8]);
+    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([{ organization: "Lycée", controller: null, sites: [{ name: "Lyon", ssids: [], template: null, map: null }], inventory: [], users: [], policies: [], firmware: {}, operators: [], templates: [] }, 8]);
   });
 });

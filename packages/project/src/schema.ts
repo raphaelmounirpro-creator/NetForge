@@ -7,7 +7,7 @@ import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
 import { DNS_MAX_RECORDS, normalizeDnsName } from "./dns.js";
 import { BGP_AS_MAX, BGP_AS_MIN, BGP_MAX_NEIGHBORS, BGP_MAX_NETWORKS } from "./bgp.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_MODES, OSPF_PRIORITY_MAX, parseOspfArea } from "./ospf.js";
-import { CLOUD_LIMITS, CLOUD_ROLES, CLOUD_POLICY_PATTERN, CLOUD_SERIAL_PATTERN, CLOUD_SITE_PATTERN, IDENTITY_PATTERN, PASSPHRASE_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, SSID_PATTERN, SSID_SECURITIES, USER_PASSWORD_PATTERN } from "./cloud.js";
+import { SITE_MAP_MAX, CLOUD_LIMITS, CLOUD_ROLES, CLOUD_POLICY_PATTERN, CLOUD_SERIAL_PATTERN, CLOUD_SITE_PATTERN, IDENTITY_PATTERN, PASSPHRASE_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, SSID_PATTERN, SSID_SECURITIES, USER_PASSWORD_PATTERN } from "./cloud.js";
 import { normalizeServices, ONU_ID_MAX, PON_MAX_AUTHORIZATIONS, PON_RATE_MAX_KBPS, PON_SERIAL_PATTERN, PON_SERVICES } from "./pon.js";
 import { RIP_MODES } from "./rip.js";
 import { isIpv4Address } from "./ipv4.js";
@@ -29,7 +29,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 31;
+export const CURRENT_SCHEMA_VERSION = 32;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -431,6 +431,21 @@ const faultSchema = z.strictObject({
 
 const coordinateSchema = z.number().min(-LIMITS.maxCoordinate).max(LIMITS.maxCoordinate);
 
+/** SSID d'un site ou d'un modèle de configuration (v27, politique en v29). */
+const cloudSsidsSchema = z
+  .array(
+    z.strictObject({
+      name: z.string().regex(SSID_PATTERN),
+      security: z.enum(SSID_SECURITIES),
+      passphrase: z.string().regex(PASSPHRASE_PATTERN).nullable(),
+      vlan: vlanIdSchema,
+      captivePortal: z.boolean(),
+      /** Politique de groupe appliquée aux clients du SSID (v29), ou null. */
+      policy: z.string().regex(CLOUD_POLICY_PATTERN).nullable(),
+    }),
+  )
+  .max(CLOUD_LIMITS.ssidsPerSite);
+
 export const nfgDocumentSchema = z.strictObject({
   format: z.literal(NFG_FORMAT),
   schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
@@ -462,22 +477,16 @@ export const nfgDocumentSchema = z.strictObject({
           z.strictObject({
             name: z.string().regex(CLOUD_SITE_PATTERN),
             /** SSID du site (v27) : sécurité, phrase pédagogique (SSID personnels), VLAN, portail captif. */
-            ssids: z
-              .array(
-                z.strictObject({
-                  name: z.string().regex(SSID_PATTERN),
-                  security: z.enum(SSID_SECURITIES),
-                  passphrase: z.string().regex(PASSPHRASE_PATTERN).nullable(),
-                  vlan: vlanIdSchema,
-                  captivePortal: z.boolean(),
-                  /** Politique de groupe appliquée aux clients du SSID (v29), ou null. */
-                  policy: z.string().regex(CLOUD_POLICY_PATTERN).nullable(),
-                }),
-              )
-              .max(CLOUD_LIMITS.ssidsPerSite),
+            ssids: cloudSsidsSchema,
+            /** Modèle de configuration dont le site reprend les SSID (v32), ou null. */
+            template: z.string().regex(CLOUD_SITE_PATTERN).nullable(),
+            /** Position sur la carte schématique des sites (v32), ou null. */
+            map: z.strictObject({ x: z.int().min(0).max(SITE_MAP_MAX), y: z.int().min(0).max(SITE_MAP_MAX) }).nullable(),
           }),
         )
         .max(CLOUD_LIMITS.sites),
+      /** Modèles de configuration (v32) : SSID partagés par les sites qui y sont liés. */
+      templates: z.array(z.strictObject({ name: z.string().regex(CLOUD_SITE_PATTERN), ssids: cloudSsidsSchema })).max(CLOUD_LIMITS.templates),
       /** Politiques de groupe (v29) : catégories web bloquées et limite de débit par client, appliquées par les points d'accès. */
       policies: z
         .array(

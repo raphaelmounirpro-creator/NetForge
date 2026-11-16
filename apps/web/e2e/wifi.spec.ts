@@ -228,6 +228,46 @@ test("Rôles : un opérateur en lecture seule ne peut rien modifier ; diagnostic
   await page.screenshot({ path: "test-results/cloud-roles-1440.png" });
 });
 
+test("Plusieurs sites : modèle de configuration appliqué à Lyon, carte schématique et topologie du site", async ({ page }) => {
+  await load(page);
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  const templates = page.getByRole("form", { name: "Modèles de configuration", exact: true });
+  await templates.getByLabel("Nom du modèle", { exact: true }).fill("Commun");
+  await templates.getByRole("button", { name: "Créer le modèle", exact: true }).click();
+  const ssids = page.getByRole("form", { name: "Réseaux Wi-Fi (SSID)", exact: true });
+  await page.getByLabel("Site ou modèle", { exact: true }).selectOption({ label: "modèle : Commun" });
+  await ssids.getByLabel("Nom du SSID", { exact: true }).fill("Campus");
+  await ssids.getByLabel("Sécurité", { exact: true }).selectOption({ label: "ouvert" });
+  await ssids.getByLabel("VLAN", { exact: true }).fill("20");
+  await ssids.getByRole("button", { name: "Enregistrer le SSID", exact: true }).click();
+  await page.getByLabel("Modèle de Lyon", { exact: true }).selectOption("Commun");
+  await expect(page.getByRole("list", { name: "Modèles de configuration", exact: true })).toContainText("Commun · 1 SSID · sites liés : Lyon");
+  await page.getByLabel("Site ou modèle", { exact: true }).selectOption({ label: "Lyon" });
+  await expect(page.getByText("Ce site est lié au modèle Commun")).toBeVisible();
+
+  const map = page.getByRole("form", { name: "Carte des sites", exact: true });
+  await map.getByLabel("Abscisse (0 à 100)", { exact: true }).fill("30");
+  await map.getByLabel("Ordonnée (0 à 100)", { exact: true }).fill("40");
+  await map.getByRole("button", { name: "Placer sur la carte", exact: true }).click();
+  await expect(page.getByRole("img", { name: "Carte schématique des sites", exact: true })).toContainText("Lyon · 2 équipement(s)");
+  await expect(page.getByRole("img", { name: "Topologie du site Lyon", exact: true })).toContainText("SW1 · état inconnu");
+
+  await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();
+  const reset = page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration" });
+  const pingButton = actions(page).getByRole("button", { name: "Lancer le ping" });
+  await expect(reset.or(pingButton)).toBeVisible();
+  if (await reset.isVisible()) await reset.click();
+  await expect(pingButton).toBeEnabled();
+  await finish(page);
+  await runtime(page).getByLabel("Équipement inspecté").selectOption({ label: "AP1" });
+  await expect(runtime(page).getByRole("region", { name: "Point d'accès", exact: true })).toContainText("Campus · ouvert · VLAN 20");
+  await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
+  await expect(page.getByRole("img", { name: "Carte schématique des sites", exact: true })).toContainText("Lyon · 2 / 2 en ligne");
+  await expect(page.getByRole("img", { name: "Topologie du site Lyon", exact: true })).toContainText("AP1 · en ligne");
+  await page.getByRole("region", { name: "Carte des sites", exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/cloud-sites-1440.png" });
+});
+
 test("Wi-Fi : console du portable, 802.1X refusé, portail captif ; SSID ajouté par le formulaire et la console", async ({ page }) => {
   await load(page);
   await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();

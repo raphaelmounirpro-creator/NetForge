@@ -23,7 +23,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 11 — Cloud Manager simulé
 
-**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client), 4a (micrologiciels, alertes, journal) et 4b (diagnostic et rôles) terminées et vérifiées le 2026-11-15.
+**État : en cours.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Tranches 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client), 4a (micrologiciels, alertes, journal), 4b (diagnostic et rôles) et 5a (modèles, carte et topologie des sites) terminées et vérifiées les 2026-11-15 et 16.
 
 ### Périmètre retenu
 
@@ -39,7 +39,9 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
   4. **Exploitation**, découpée (D-079) :
      - 4a : alertes ; journal des événements ; mises à jour fictives (version, redémarrage) ;
      - 4b : outils de diagnostic (ping depuis l'équipement, état des ports) ; rôles (administration, lecture seule) dans le Cloud Manager du projet.
-  5. **Plusieurs sites** : modèles de configuration appliqués à plusieurs sites ; carte schématique des sites (sans service de cartes externe) ; topologie d'un site ; VPN intersites établi automatiquement entre les pare-feux des sites.
+  5. **Plusieurs sites**, découpée (D-081) :
+     - 5a : modèles de configuration appliqués à plusieurs sites ; carte schématique des sites (sans service de cartes externe) ; topologie d'un site ;
+     - 5b : VPN intersites établi automatiquement entre les pare-feux des sites.
 - Exclus (restent dans la feuille de route) : propagation radio, puissance, canaux et itinérance ; cryptographie réelle (WPA, 802.1X, TLS) ; service cloud réel, compte ou API externes (tout reste local au projet) ; fonds de carte externes ; micrologiciels réels ; rôles liés aux comptes réels (phase 17).
 - Données : aucune donnée personnelle ; numéros de série, organisation, sites, SSID et identifiants 802.1X fictifs, stockés dans le projet (nouvelles versions du format, migrations explicites) ; aucun secret réel (phrases et identifiants pédagogiques signalés comme tels).
 
@@ -53,7 +55,22 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 | Politiques | Politique de groupe bloquant une catégorie ; limite de débit observable ; trafic par catégorie et par client | atteint : `engine/wifi-policy.test.ts` (page 403 du point d'accès en HTTP, réinitialisation en HTTPS, serveur jamais atteint, SSID sans politique, sérialisation à 10 Mb/s contre 300, trafic classé et rapporté au contrôleur), `project/policy.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (blocage à la console, trafic du client, politique créée et refusée au formulaire) ; [fiche](protocols/wifi.md) |
 | Exploitation | Alerte à la perte d'un équipement ; mise à jour fictive observable (redémarrage, hors ligne pendant ce temps) | atteint : `engine/cloud-operations.test.ts` (mise à jour d'AP1 et de SW1 : téléchargement en service, redémarrage hors service, réseau et PoE coupés, alertes, journal, retour avec la nouvelle version ; alerte à la perte et levée), `project/firmware.test.ts`, `i18n/simulation.test.ts`, `wifi.spec.ts` (version cible au formulaire, journal, alerte en lecture accélérée) ; [fiche](protocols/cloud-manager.md) |
 | Diagnostic et rôles | Ping depuis un équipement géré et état de ses ports dans le Cloud Manager ; rôle en lecture seule sans modification possible | atteint : `engine/cloud-operations.test.ts` (ping depuis SW1 et le contrôleur, refus pour un routeur, ports rapportés), `project/operators.test.ts` (règle d'édition, dernier administrateur, console), `wifi.spec.ts` (formulaires désactivés en lecture seule, ping depuis SW1 et ports dans le Cloud Manager) ; [fiche](protocols/cloud-manager.md) |
-| Plusieurs sites | Modèle appliqué à deux sites ; VPN intersites établi automatiquement et traversé ; carte et topologie cohérentes | à faire |
+| Plusieurs sites | Modèle appliqué à deux sites ; carte et topologie cohérentes | atteint : `engine/cloud-sites.test.ts` (SSID du modèle diffusés dans deux sites, association), `project/templates.test.ts`, `wifi.spec.ts` (modèle créé et lié, carte et topologie, état en ligne après simulation) ; [fiche](protocols/cloud-manager.md) |
+| VPN intersites | VPN intersites établi automatiquement entre les pare-feux des sites et traversé | à faire |
+
+### Vérifications de la tranche modèles, carte et topologie des sites (2026-11-16, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 4b commitée (`746caaf`).
+- Aucune source : choix NetForge documentés (D-081) ; carte sans service externe.
+- Les 345 tests du moteur antérieurs passent sans modification.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **841 tests : format 290, moteur 347, interface 149, contrats 2, API 53 sur PostgreSQL réel** ;
+  - bundle principal 1 792 kB (502 kB gzip), Worker 472 kB.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` : **71 parcours** réussis, dont les 7 de `wifi.spec.ts`.
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e:accounts` : **5 parcours** réussis (correcteur inchangé, v15). Aucun port de test resté en écoute.
+- Inspection visuelle réelle (Edge, 1 440 px) : textes de la carte et de la topologie d'abord trop petits (environ 8 px), agrandis.
+- Format **v32**, catalogue **8**, moteur **0.30.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche diagnostic et rôles (2026-11-15, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

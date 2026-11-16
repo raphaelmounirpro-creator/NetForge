@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 31,
+  "schemaVersion": 32,
   "models": {
     "catalog": 8
   },
@@ -508,7 +508,9 @@
             "captivePortal": false,
             "policy": null
           }
-        ]
+        ],
+        "template": null,
+        "map": null
       }
     ],
     "inventory": [
@@ -559,7 +561,8 @@
       }
     ],
     "firmware": {},
-    "operators": []
+    "operators": [],
+    "templates": []
   },
   "layout": {
     "devices": {

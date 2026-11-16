@@ -62,7 +62,11 @@ function checkCloud(doc: NfgDocument): Issue[] {
     if (!controller || getModel(controller.model).kind !== "cloud") issues.push(error("cloud.controller-invalid", { deviceId: cloud.controller, deviceName: controller?.name ?? cloud.controller }));
   }
   const siteNames = cloud.sites.map((site) => site.name);
-  for (const site of cloud.sites) {
+  const templateNames = cloud.templates.map((item) => item.name);
+  for (const name of templateNames.filter((item, index) => templateNames.indexOf(item) !== index || siteNames.includes(item))) issues.push(error("cloud.duplicate-site", { name }));
+  for (const site of cloud.sites) if (site.template !== null && !templateNames.includes(site.template)) issues.push(error("template.unknown", { name: site.template }));
+  // SSID des sites et des modèles : mêmes règles.
+  for (const site of [...cloud.sites, ...cloud.templates]) {
     const names = site.ssids.map((ssid) => ssid.name);
     for (const name of names.filter((item, index) => names.indexOf(item) !== index)) issues.push(error("wifi.duplicate-ssid", { name, site: site.name }));
     for (const ssid of site.ssids) {
@@ -79,7 +83,7 @@ function checkCloud(doc: NfgDocument): Issue[] {
   if (cloud.operators.length > 0 && !cloud.operators.some((item) => item.role === "admin")) issues.push(error("operator.last-admin", { name: "" }));
   const policyNames = cloud.policies.map((policy) => policy.name);
   for (const name of policyNames.filter((item, index) => policyNames.indexOf(item) !== index)) issues.push(error("policy.invalid", { name, min: 1, max: 1000 }));
-  for (const site of cloud.sites) {
+  for (const site of [...cloud.sites, ...cloud.templates]) {
     for (const ssid of site.ssids) if (ssid.policy !== null && !policyNames.includes(ssid.policy)) issues.push(error("policy.unknown", { name: ssid.policy }));
   }
   const identities = cloud.users.map((user) => user.identity);

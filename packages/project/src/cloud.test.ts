@@ -67,12 +67,13 @@ describe("Cloud Manager : organisation, sites et inventaire", () => {
     expect(doc.cloud).toEqual({
       organization: "Lycée Pasteur",
       controller: "cloud",
-      sites: [{ name: "Lyon", ssids: [] }, { name: "Paris", ssids: [] }],
+      sites: [{ name: "Lyon", ssids: [], template: null, map: null }, { name: "Paris", ssids: [], template: null, map: null }],
       inventory: [{ serial: "NFS-0000-0001", site: "Lyon", ports: { ge2: { mode: "access", vlan: 10 } }, disabledPorts: [], poeOff: [] }],
       users: [],
       policies: [],
       firmware: {},
       operators: [],
+      templates: [],
     });
     expect(validateDocument(doc)).toEqual([]);
     // Changement de site : la configuration suit l'équipement.

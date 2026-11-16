@@ -17,7 +17,24 @@ export const CLOUD_SERIAL_PATTERN = /^NFS-[0-9A-F]{4}-[0-9A-F]{4}$/;
 /** Nom de site : lettre initiale, puis lettres, chiffres, « _ », « . » ou « - » (32 caractères au plus). */
 export const CLOUD_SITE_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,31}$/;
 
-export const CLOUD_LIMITS = { organizationLength: 64, sites: 16, inventory: 64, ssidsPerSite: 4, users: 32, policies: 8, operators: 16 } as const;
+export const CLOUD_LIMITS = { organizationLength: 64, sites: 16, inventory: 64, ssidsPerSite: 4, users: 32, policies: 8, operators: 16, templates: 8 } as const;
+
+/** Carte schématique des sites (v32) : coordonnées entières de 0 à 100, sans fond de carte. */
+export const SITE_MAP_MAX = 100;
+
+/**
+ * SSID effectifs d'un site : ceux de son modèle de configuration s'il est lié
+ * à un modèle (v32), sinon les siens.
+ */
+export function siteSsids<S>(
+  cloud: { readonly sites: ReadonlyArray<{ readonly name: string; readonly template: string | null; readonly ssids: readonly S[] }>; readonly templates: ReadonlyArray<{ readonly name: string; readonly ssids: readonly S[] }> },
+  siteName: string,
+): readonly S[] {
+  const site = cloud.sites.find((item) => item.name === siteName);
+  if (!site) return [];
+  const template = site.template === null ? undefined : cloud.templates.find((item) => item.name === site.template);
+  return template ? template.ssids : site.ssids;
+}
 
 /** Rôles des opérateurs du Cloud Manager du projet (v31) : pédagogiques, sans lien avec les comptes NetForge. */
 export const CLOUD_ROLES = ["admin", "read-only"] as const;

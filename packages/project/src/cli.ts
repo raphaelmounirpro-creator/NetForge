@@ -36,6 +36,9 @@ import {
   setCloudOrganization,
   setCloudController,
   setCloudSite,
+  setCloudTemplate,
+  setCloudSiteTemplate,
+  setCloudSiteMap,
   claimCloudDevice,
   releaseCloudDevice,
   setCloudPort,
@@ -1781,6 +1784,29 @@ const COMMANDS: readonly CommandSpec[] = [
   {
     id: "site",
     words: ["site"],
+    syntax: "<nom> | <nom> delete | <nom> template <modèle>|none | <nom> map <x> <y>|none",
+    modes: ["config"],
+    devices: ["cloud"],
+    required: ["nom"],
+    maxArgs: 4,
+    run: ({ mode, args }) => {
+      const [name = "", keyword, first, second] = args;
+      const word = keyword?.toLowerCase();
+      if (word === "template" && first !== undefined && second === undefined) {
+        return ok(mode, { edit: (doc) => setCloudSiteTemplate(doc, { site: name, template: first.toLowerCase() === "none" ? null : first }) });
+      }
+      if (word === "map" && first?.toLowerCase() === "none" && second === undefined) return ok(mode, { edit: (doc) => setCloudSiteMap(doc, { site: name, position: null }) });
+      if (word === "map" && first !== undefined && second !== undefined) {
+        const coordinate = (value: string) => (/^\d{1,3}$/.test(value) ? Number(value) : Number.NaN);
+        return ok(mode, { edit: (doc) => setCloudSiteMap(doc, { site: name, position: { x: coordinate(first), y: coordinate(second) } }) });
+      }
+      if (keyword !== undefined && (word !== "delete" || first !== undefined)) return fail(mode, "cli.unexpected-argument", { word: keyword });
+      return ok(mode, { edit: (doc) => setCloudSite(doc, { name, present: keyword === undefined }) });
+    },
+  },
+  {
+    id: "template",
+    words: ["template"],
     syntax: "<nom> | <nom> delete",
     modes: ["config"],
     devices: ["cloud"],
@@ -1789,7 +1815,7 @@ const COMMANDS: readonly CommandSpec[] = [
     run: ({ mode, args }) => {
       const [name = "", keyword] = args;
       if (keyword !== undefined && keyword.toLowerCase() !== "delete") return fail(mode, "cli.unexpected-argument", { word: keyword });
-      return ok(mode, { edit: (doc) => setCloudSite(doc, { name, present: keyword === undefined }) });
+      return ok(mode, { edit: (doc) => setCloudTemplate(doc, { name, present: keyword === undefined }) });
     },
   },
   {
@@ -2373,12 +2399,17 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
         if (policy.rateLimitMbps !== null) parts.push(`limit ${String(policy.rateLimitMbps)}`);
         lines.push(parts.join(" "));
       }
-      for (const site of cloud.sites) {
-        lines.push(`site ${site.name}`);
-        for (const ssid of site.ssids) {
+      const ssidLines = (container: string, ssids: (typeof cloud.sites)[number]["ssids"]) =>
+        ssids.map((ssid) => {
           const security = ssid.security === "open" ? "open" : ssid.security === "wpa2-psk" ? `wpa2 ${ssid.passphrase ?? ""}` : ssid.security === "wpa3-sae" ? `wpa3 ${ssid.passphrase ?? ""}` : "enterprise";
-          lines.push(`ssid ${site.name} ${ssid.name} ${security} vlan ${String(ssid.vlan)}${ssid.captivePortal ? " portal" : ""}${ssid.policy === null ? "" : ` policy ${ssid.policy}`}`);
-        }
+          return `ssid ${container} ${ssid.name} ${security} vlan ${String(ssid.vlan)}${ssid.captivePortal ? " portal" : ""}${ssid.policy === null ? "" : ` policy ${ssid.policy}`}`;
+        });
+      // Modèles avant les sites qui s'y lient.
+      for (const template of cloud.templates) lines.push(`template ${template.name}`, ...ssidLines(template.name, template.ssids));
+      for (const site of cloud.sites) {
+        lines.push(`site ${site.name}`, ...ssidLines(site.name, site.ssids));
+        if (site.template !== null) lines.push(`site ${site.name} template ${site.template}`);
+        if (site.map !== null) lines.push(`site ${site.name} map ${String(site.map.x)} ${String(site.map.y)}`);
       }
       for (const user of cloud.users) lines.push(`user ${user.identity} password ${user.password}`);
       for (const entry of cloud.inventory) {

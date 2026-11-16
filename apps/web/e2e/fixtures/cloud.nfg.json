@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 31,
+  "schemaVersion": 32,
   "models": {
     "catalog": 8
   },
@@ -414,11 +414,15 @@
     "sites": [
       {
         "name": "Lyon",
-        "ssids": []
+        "ssids": [],
+        "template": null,
+        "map": null
       },
       {
         "name": "Paris",
-        "ssids": []
+        "ssids": [],
+        "template": null,
+        "map": null
       }
     ],
     "inventory": [
@@ -438,7 +442,8 @@
     "users": [],
     "policies": [],
     "firmware": {},
-    "operators": []
+    "operators": [],
+    "templates": []
   },
   "layout": {
     "devices": {

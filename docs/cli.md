@@ -101,6 +101,8 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `cloud controller` / `cloud controller delete` | configuration (CLOUD-1) | Désigne ce CLOUD-1 comme contrôleur du Cloud Manager, ou aucun |
 | `organization <nom>` | configuration (CLOUD-1) | Crée ou renomme l'organisation du Cloud Manager |
 | `site <nom>` / `site <nom> delete` | configuration (CLOUD-1) | Site du Cloud Manager |
+| `site <nom> template <modèle> \| none` / `site <nom> map <x> <y> \| none` | configuration (CLOUD-1) | Lie le site à un modèle de configuration (ses SSID remplacent ceux du site), place le site sur la carte schématique (0 à 100) |
+| `template <nom>` / `template <nom> delete` | configuration (CLOUD-1) | Modèle de configuration ; ses SSID se déclarent avec `ssid <modèle> …` |
 | `claim <numéro de série> site <nom>` / `release <numéro de série>` | configuration (CLOUD-1) | Revendique un équipement géré dans un site (ou le déplace), ou le retire de l'inventaire |
 | `cloud-port <numéro de série> <port> access <vlan> \| trunk [native <vlan>] [allowed <liste>\|all] \| default` | configuration (CLOUD-1) | Port d'un switch revendiqué, appliqué par l'équipement une fois adopté |
 | `cloud-port <numéro de série> <port> enable \| disable` / `cloud-port <numéro de série> <port> poe on \| off` | configuration (CLOUD-1) | Port activé ou désactivé ; PoE activé ou coupé (switch géré SC-24P) |
