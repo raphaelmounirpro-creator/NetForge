@@ -1,5 +1,7 @@
 # Suivi d'avancement
 
+Le 2026-11-20, à la demande du propriétaire (« oui push github »), `main` a été poussée sans forçage de `8c74b96` à `67af260` (phases 10 et 11) ; identité des SHA local et distant vérifiée par `git ls-remote`. Le projet Vercel n'est pas relié au dépôt GitHub (vérifié par l'API Vercel) : ce push n'a rien déployé. CI GitHub non vérifiée.
+
 Le 2026-11-13, à la fin de la phase 8, le propriétaire a demandé un push GitHub (« une fois fini push github », puis « push github ») : `main` poussée sans forçage de `735cf16` à `b7cfcb3` sur `raphaelmounirpro-creator/NetForge` ; identité des SHA local et distant vérifiée par `git ls-remote`. CI GitHub non vérifiée.
 
 Le propriétaire a demandé un commit et un push GitHub le 2026-11-12, en cours de phase 7. Le commit de sauvegarde `735cf16` a été poussé sur `raphaelmounirpro-creator/NetForge`, branche `main` ; identité des SHA local et distant vérifiée. Cette exception concerne ce point de sauvegarde ; les travaux suivants restent locaux jusqu'à une nouvelle demande ou la fin du projet. CI GitHub non vérifiée.
@@ -21,9 +23,9 @@ Détail des preuves : commits `6b49de3` à `aff43fc`. Limites restantes : Docker
 
 Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests unitaires seulement ; éditeur prévu pour ≥ 1 024 px.
 
-## Phase 11 — Cloud Manager simulé : terminée, en attente de validation
+## Phase 11 — Cloud Manager simulé : validée par le propriétaire (2026-11-20)
 
-**État : terminée et vérifiée le 2026-11-16, en attente de validation du propriétaire.** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Toutes les tranches sont livrées et vérifiées les 2026-11-15 et 16 : 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client), 4a (micrologiciels, alertes, journal), 4b (diagnostic et rôles), 5a (modèles, carte et topologie des sites) et 5b (VPN intersites automatique). Tous les critères d'acceptation du tableau sont atteints. Commits locaux par tranche ; rien n'est poussé ni déployé (push en fin de projet, sauf demande du propriétaire).
+**État : terminée et vérifiée le 2026-11-16, validée par le propriétaire le 2026-11-20 (« lance la 12 »).** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Toutes les tranches sont livrées et vérifiées les 2026-11-15 et 16 : 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client), 4a (micrologiciels, alertes, journal), 4b (diagnostic et rôles), 5a (modèles, carte et topologie des sites) et 5b (VPN intersites automatique). Tous les critères d'acceptation du tableau sont atteints. Commits locaux par tranche ; rien n'est poussé ni déployé (push en fin de projet, sauf demande du propriétaire).
 
 ### Périmètre retenu
 
