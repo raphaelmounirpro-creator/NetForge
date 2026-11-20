@@ -25,7 +25,16 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase 11 — Cloud Manager simulé : validée par le propriétaire (2026-11-20)
 
-**État : terminée et vérifiée le 2026-11-16, validée par le propriétaire le 2026-11-20 (« lance la 12 »).** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Toutes les tranches sont livrées et vérifiées les 2026-11-15 et 16 : 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client), 4a (micrologiciels, alertes, journal), 4b (diagnostic et rôles), 5a (modèles, carte et topologie des sites) et 5b (VPN intersites automatique). Tous les critères d'acceptation du tableau sont atteints. Commits locaux par tranche ; rien n'est poussé ni déployé (push en fin de projet, sauf demande du propriétaire).
+**État : terminée et vérifiée le 2026-11-16, validée par le propriétaire le 2026-11-20 (« lance la 12 »).** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Toutes les tranches sont livrées et vérifiées les 2026-11-15 et 16 : 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client), 4a (micrologiciels, alertes, journal), 4b (diagnostic et rôles), 5a (modèles, carte et topologie des sites) et 5b (VPN intersites automatique). Tous les critères d'acceptation du tableau sont atteints. Poussée sur GitHub le 2026-11-20 (« oui push github ») et déployée en production le même jour (« lance la 12 et push vercel et github ») avec les phases 10 et 11 : voir ci-dessous.
+
+### Déploiement (2026-11-20, Windows 11, Vercel CLI 65.7.0, Edge 157)
+
+- Demande du propriétaire : « lance la 12 et push vercel et github ». Dernier déploiement en production : phase 9 (2026-11-14) ; les phases 10 et 11 sont publiées ensemble, depuis `aa961fa` (code identique à `67af260`).
+- CLI Vercel déconnectée au départ : connexion approuvée par le propriétaire (code d'appareil), dépôt toujours relié au projet `netforge` existant.
+- Prévisualisation puis production : build réussi, « No pending migrations to apply » (aucune migration de base depuis la phase 6), `/api/health/ready` → 200 (base « up »), en-têtes de sécurité inchangés (politique de contenu, HSTS, X-Frame-Options, nosniff, Referrer-Policy), route privée → 401 sans session, bundle servi identique au build local (`index-CD6-2ive.js`).
+- Contrôle en production dans Edge (configuration Playwright hors dépôt pointant sur https://netforge-amber.vercel.app ; projets importés dans le stockage local, rien d'écrit côté serveur) : **27 parcours** des phases 10 et 11 réussis (applications, pare-feu, NAT, profils de sécurité, SD-WAN, VPN, accès distant, HA, pare-feux logiques, Cloud Manager, Wi-Fi) ; projets Wi-Fi, plusieurs sites et pare-feu simulés puis ouverts dans le Cloud Manager sans erreur de console ni violation de la politique de contenu ; Cloud Manager à 360 px sans défilement horizontal.
+- Un premier passage du contrôle de politique de contenu a échoué par délai sur le projet pare-feu : défaut du script de contrôle (il attendait le bouton « Terminer les échanges », désactivé à juste titre faute d'échange en attente), corrigé en lançant d'abord un ping ; nouveau passage : 4 contrôles réussis.
+- Parcours connecté non rejoué en production (pas de compte de test sans boîte de courrier lisible) ; vérifié localement par `pnpm test:e2e:accounts` pendant la phase 11.
 
 ### Périmètre retenu
 
