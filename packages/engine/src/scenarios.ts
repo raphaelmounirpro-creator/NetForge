@@ -10,6 +10,7 @@ import {
   setDnsServer,
   setInterfaceDhcp,
   setFiber,
+  setCopper,
   setInterfaceIpv4,
   setListeningPort,
   setFirewallAddress,
@@ -68,6 +69,7 @@ import {
   type DeviceModelId,
   type FaultKind,
   type FaultTarget,
+  type Copper,
   type Fiber,
   type NfgDocument,
   type OspfMode,
@@ -840,6 +842,15 @@ export class ScenarioBuilder {
     return this;
   }
 
+  /** Câble cuivre du dernier lien créé (les propriétés non données gardent le choix automatique). */
+  copper(copper: Partial<Copper>): this {
+    const linkId = `l${String(this.linkCount)}`;
+    const current = this.doc.topology.links.find((link) => link.id === linkId)?.copper;
+    if (!current) throw new Error(`câble cuivre absent : ${linkId}`);
+    this.doc = ok(setCopper(this.doc, { linkId, copper: { ...current, ...copper } }));
+    return this;
+  }
+
   /** Propriétés de la fibre du dernier lien créé. */
   fiber(length: number, type: Fiber["type"] = "G.652.D", cable: Fiber["cable"] = "distribution"): this {
     this.doc = ok(setFiber(this.doc, { linkId: `l${String(this.linkCount)}`, fiber: { length, type, cable } }));
@@ -1074,6 +1085,38 @@ export class ScenarioBuilder {
   build(): NfgDocument {
     return this.doc;
   }
+}
+
+/**
+ * Câblage cuivre (phase 12) :
+ * - atelier 10/100 : PC1 (PC-100, 192.168.10.1/24) — SW1 (S-8) — l3 — SW2 (S-8) — PC2 (PC-100, 192.168.10.2/24) ;
+ *   l3 relie deux ports MDI-X sans croisement automatique : câble droit par défaut (aucun lien), croisé sur option ;
+ * - baie 10GBASE-T : PC3 (PC, 192.168.20.3/24) — X1 (S-24X) te1 — l6 — te1 X2 (S-24X) — PC4 (PC, 192.168.20.4/24) ;
+ *   l6 : catégorie 6 de 70 m par défaut (10GBASE-T impossible : 1 Gb/s), ou le câble demandé.
+ */
+export function copperScenario(options: { uplinkCrossover?: boolean; trunk?: Partial<Copper> } = {}): NfgDocument {
+  return new ScenarioBuilder("copper", "Câblage cuivre")
+    .device("pc1", "PC-100", 100, 150)
+    .device("sw1", "S-8", 300, 150)
+    .device("sw2", "S-8", 500, 150)
+    .device("pc2", "PC-100", 700, 150)
+    .link("pc1", "eth0", "sw1", "fe1")
+    .link("pc2", "eth0", "sw2", "fe1")
+    .link("sw1", "fe8", "sw2", "fe8")
+    .copper({ ends: options.uplinkCrossover === true ? ["T568A", "T568B"] : ["T568B", "T568B"], length: 15 })
+    .device("pc3", "PC", 100, 400)
+    .device("x1", "S-24X", 300, 400)
+    .device("x2", "S-24X", 500, 400)
+    .device("pc4", "PC", 700, 400)
+    .link("pc3", "eth0", "x1", "ge1")
+    .link("pc4", "eth0", "x2", "ge1")
+    .link("x1", "te1", "x2", "te1")
+    .copper({ category: "6", length: 70, ...options.trunk })
+    .ip("pc1", "eth0", "192.168.10.1/24")
+    .ip("pc2", "eth0", "192.168.10.2/24")
+    .ip("pc3", "eth0", "192.168.20.3/24")
+    .ip("pc4", "eth0", "192.168.20.4/24")
+    .build();
 }
 
 /** PC1 (192.168.1.10/24) et PC2 (192.168.1.11/24) reliés par SW1 (liens l1, l2). */

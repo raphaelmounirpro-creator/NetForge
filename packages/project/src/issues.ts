@@ -36,6 +36,11 @@ export const ISSUE_CODES = [
   "link.fiber-missing",
   "link.fiber-unexpected",
   "link.invalid-fiber",
+  "link.copper-missing",
+  "link.copper-unexpected",
+  "link.invalid-copper-length",
+  "link.copper-shielding",
+  "link.port-not-cabled",
   "topology.switch-loop",
   // Configurations et disposition
   "config.missing",

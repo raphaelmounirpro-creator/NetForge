@@ -1,4 +1,5 @@
-import { analyzePon, analyzePonBandwidth, type DeviceView } from "@netforge/engine";
+import { analyzePon, analyzePonBandwidth, type DeviceView, type PhyLink } from "@netforge/engine";
+import { ledText } from "./copper";
 import { formatVlanList, getModel, prefixToMask, switchportOf, type CliError, type CliHelpEntry, type NfgDocument } from "@netforge/project";
 import { fill, messages } from "./index";
 import { formatSimTime, ospfSequence, type NameIndex } from "./simulation";
@@ -40,12 +41,16 @@ export function helpLines(entries: readonly CliHelpEntry[]): string[] {
   return entries.map((entry) => `${entry.usage.padEnd(width)}  ${entry.id in t.help ? t.help[entry.id as keyof typeof t.help] : ""}`.trimEnd());
 }
 
-export function showInterfaces(view: DeviceView): string[] {
+/** Interfaces d'un équipement ; « Lien physique » : état et débit établis par le moteur pour le câble branché. */
+export function showInterfaces(view: DeviceView, linkPhy: Readonly<Record<string, PhyLink>> = {}, links: Readonly<Record<string, boolean>> = {}): string[] {
   const c = t.columns;
   const ports = view.interfaces.filter((item) => item.linkId !== null || item.ipv4 !== null);
   return table(
-    [c.port, c.mac, c.ipv4, c.state],
-    (ports.length > 0 ? ports : view.interfaces).map((item) => [item.portId, item.mac, item.ipv4 ?? "—", item.up ? t.up : t.down]),
+    [c.port, c.mac, c.ipv4, c.state, c.phy],
+    (ports.length > 0 ? ports : view.interfaces).map((item) => {
+      const phy = item.linkId === null ? undefined : linkPhy[item.linkId];
+      return [item.portId, item.mac, item.ipv4 ?? "—", item.up ? t.up : t.down, phy && item.linkId !== null ? ledText(phy, links[item.linkId] !== false) : "—"];
+    }),
   );
 }
 

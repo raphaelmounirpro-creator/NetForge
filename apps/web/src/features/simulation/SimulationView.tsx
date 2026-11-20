@@ -127,7 +127,7 @@ export function SimulationView({ projectId, project }: { projectId: string; proj
         {own && <Banners session={own} stale={stale} />}
       </div>
       <div className="relative min-h-0 flex-1">
-        <TopologyCanvas projectId={projectId} project={project} mode="simulate" linkStates={own?.links} highlightLinks={highlighted} blockedPorts={blockedPorts} />
+        <TopologyCanvas projectId={projectId} project={project} mode="simulate" linkStates={own?.links} linkPhy={own?.linkPhy} highlightLinks={highlighted} blockedPorts={blockedPorts} />
       </div>
       {own && (
         <>

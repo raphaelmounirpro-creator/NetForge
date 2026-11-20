@@ -1,5 +1,5 @@
 import type { MacAddress } from "./mac.js";
-import type { RuntimeDevice, RuntimeNetwork, RuntimePort } from "./network.js";
+import { carries, type RuntimeDevice, type RuntimeNetwork, type RuntimePort } from "./network.js";
 
 /**
  * Spanning Tree IEEE 802.1D, sous-ensemble pédagogique (docs/protocols/stp.md).
@@ -90,7 +90,7 @@ export function computeSpanningTree(network: RuntimeNetwork, isUp: (port: Runtim
   // Liens actifs entre deux switches participants.
   const edges: Edge[] = [];
   for (const link of network.links.values()) {
-    if (!link.up) continue;
+    if (!carries(link)) continue;
     const [first, second] = link.ends;
     const deviceA = network.devices.get(first.deviceId);
     const deviceB = network.devices.get(second.deviceId);

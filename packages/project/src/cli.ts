@@ -1,7 +1,7 @@
 import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
 import type { Application, WebCategory } from "./security.js";
 import { DEFAULT_FIREWALL_CLOCK, SDWAN_DEFAULTS, FIREWALL_LIMITS, formatClockTime, isFirewallZone, isWeekDay, parseClockTime, parsePortRange } from "./firewall.js";
-import { getModel, isManagedModel, type DeviceKind } from "./catalog.js";
+import { findPort, getModel, isManagedModel, type DeviceKind } from "./catalog.js";
 import { MANAGEMENT_INTERFACE } from "./cloud.js";
 import {
   addStaticRoute,
@@ -67,6 +67,7 @@ import {
   setStp,
   setSwitchport,
   type CommandResult,
+  setCopper,
 } from "./commands.js";
 import { DHCP_LEASE_DEFAULT, formatLeaseDuration, parseDhcpPoolInput } from "./dhcp.js";
 import { isDnsAddress, normalizeDnsName, parseDnsRecordInput, sortedDnsRecords } from "./dns.js";
@@ -88,7 +89,7 @@ import {
   type OspfMode,
 } from "./ospf.js";
 import { isIpv4Address, parsePrefixOrMask, prefixToMask } from "./ipv4.js";
-import type { Device, NfgDocument } from "./schema.js";
+import { COPPER_CATEGORIES, COPPER_SHIELDINGS, COPPER_WIRINGS, LIMITS, type Device, type NfgDocument } from "./schema.js";
 import { STP_DEFAULT_PRIORITY, STP_PRIORITY_MAX, STP_PRIORITY_STEP, isStpPriority } from "./stp.js";
 import { DEFAULT_VLAN, VLAN_MAX, VLAN_MIN, formatVlanList, isVlanId, parseSubinterface, parseVlanList, subinterfaceId } from "./vlan.js";
 
@@ -2027,6 +2028,43 @@ const COMMANDS: readonly CommandSpec[] = [
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-poe" } }),
+  },
+  {
+    id: "cable",
+    words: ["cable"],
+    syntax: "<port> <catégorie> <blindage> <brochage local> <brochage distant> <longueur en m>",
+    modes: ["config"],
+    devices: CONFIGURABLE_DEVICES,
+    required: ["port", "catégorie", "blindage", "brochage local", "brochage distant", "longueur en m"],
+    maxArgs: 6,
+    run: ({ device, mode, args }) => {
+      const [portText = "", categoryText = "", shieldingText = "", localText = "", remoteText = "", lengthText = ""] = args;
+      const portId = portText.toLowerCase();
+      const port = findPort(device.model, portId);
+      if (port?.medium !== "rj45") {
+        const ports = getModel(device.model).ports.filter((item) => item.medium === "rj45").map((item) => item.id);
+        return fail(mode, "cli.unknown-port", { port: portText, ports: ports.join(", ") });
+      }
+      const category = COPPER_CATEGORIES.find((item) => item.toLowerCase() === categoryText.toLowerCase());
+      if (!category) return fail(mode, "cli.unexpected-argument", { word: categoryText });
+      const shielding = COPPER_SHIELDINGS.find((item) => item.toLowerCase() === shieldingText.toLowerCase());
+      if (!shielding) return fail(mode, "cli.unexpected-argument", { word: shieldingText });
+      const local = COPPER_WIRINGS.find((item) => item.toLowerCase() === localText.toLowerCase());
+      if (!local) return fail(mode, "cli.unexpected-argument", { word: localText });
+      const remote = COPPER_WIRINGS.find((item) => item.toLowerCase() === remoteText.toLowerCase());
+      if (!remote) return fail(mode, "cli.unexpected-argument", { word: remoteText });
+      const length = Number(lengthText.replace(",", ".").replace(/m$/i, ""));
+      if (lengthText === "" || !Number.isFinite(length)) return invalid(mode, [error("link.invalid-copper-length", { min: LIMITS.minCopperLength, max: LIMITS.maxCopperLength })]);
+      return ok(mode, {
+        edit: (doc) => {
+          const link = doc.topology.links.find((item) => item.endpoints.some((end) => end.deviceId === device.id && end.portId === portId));
+          if (!link) return { ok: false, errors: [error("link.port-not-cabled", { deviceName: device.name, portId })] };
+          // Le brochage local s'applique à l'extrémité de cet équipement, dans l'ordre des extrémités du lien.
+          const localFirst = link.endpoints[0].deviceId === device.id && link.endpoints[0].portId === portId;
+          return setCopper(doc, { linkId: link.id, copper: { category, shielding, ends: localFirst ? [local, remote] : [remote, local], length } });
+        },
+      });
+    },
   },
   {
     id: "cloud-port",

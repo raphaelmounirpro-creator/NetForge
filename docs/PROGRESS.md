@@ -23,6 +23,62 @@ Détail des preuves : commits `6b49de3` à `aff43fc`. Limites restantes : Docker
 
 Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests unitaires seulement ; éditeur prévu pour ≥ 1 024 px.
 
+## Phase active : 12 — Cuivre et câblage physique
+
+**État : en cours.** Phase 11 validée par le propriétaire le 2026-11-20 (« lance la 12 »). Tranche 1 (câbles cuivre et couche physique) terminée et vérifiée le 2026-11-20 ; découpage et choix : D-083.
+
+### Périmètre retenu
+
+La ligne « phase 12 » de la feuille de route (A-EQ-02 à A-EQ-04, CU-01, CU-02 ; spécification §16 A et F) couvre un module entier : elle est découpée (spécification §17). Exigences structurantes de la spécification :
+- le comportement du lien dépend d'un profil explicite (port, câble), sans panne aléatoire universelle au-delà d'un seuil ;
+- la position d'un symbole en vue logique ne détermine jamais une longueur ;
+- le testeur de câble est pédagogique : verdicts selon les profils effectivement modélisés, valeurs et hypothèses affichées, jamais présenté comme une certification.
+
+- Dépend de : phase 3 (moteur, liens), phase 4 (connectique), phase 11 (PoE, switch géré).
+- Inclus, dans l'ordre :
+  1. **Câbles cuivre et couche physique** :
+     - propriétés d'un câble cuivre : catégorie (5e, 6, 6A, 7, 7A), blindage, brochage de chaque extrémité (T568A, T568B : câble droit ou croisé), longueur réelle saisie ;
+     - profil de port par modèle : débits, MDI ou MDI-X, croisement automatique (auto-MDIX) ;
+     - établissement du lien et débit calculés par le moteur à partir du câble et des deux profils (catégorie et longueur exigées par chaque débit) ;
+     - choix automatique du câble à la création d'un lien ;
+     - voyants de ports (lien, débit) ;
+     - modèles qui rendent ces règles observables : poste et switch 10/100 sans croisement automatique, switch à ports 10GBASE-T.
+  2. **Défauts de paires et testeur de câble** :
+     - pannes de paires injectées par le formateur (paire ouverte, court-circuit, paire inversée, paires croisées, paire dédoublée), avec position ;
+     - effet sur le lien selon le profil (paires utilisées par chaque débit, repli de débit si le profil le prévoit) ;
+     - testeur : schéma de câblage, longueur et distance au défaut, atténuation, NEXT et return loss pédagogiques, verdict selon le profil de test choisi.
+  3. **Panneaux, prises, étiquetage et brassage** :
+     - panneau de brassage et prise murale passifs ;
+     - lien Ethernet de bout en bout à travers eux (lien permanent et cordons formant un canal) ;
+     - mesure du lien permanent ou du canal ;
+     - étiquettes des ports et des câbles.
+  4. **Vue physique** :
+     - emplacements ville → bâtiment → étage → local → baie (unités) ;
+     - placement des équipements dans les baies, brassage visible ;
+     - longueurs issues des câbles, indépendantes de la vue logique.
+  5. **Modules et fibre Ethernet** :
+     - switch à emplacements SFP, modules cuivre et optiques (multimode, monomode) ;
+     - remplacement à chaud selon le profil du module ;
+     - fibre multimode pour les liens Ethernet optiques ;
+     - incompatibilités module/fibre observables.
+- Exclus (restent dans la feuille de route) :
+  - câbles coaxiaux et téléphoniques (phase 13, avec la téléphonie et le xDSL) ;
+  - liaisons série et câble console (à planifier avec l'accès local aux équipements) ;
+  - certification réelle, diaphonie exogène, réglage du coefficient de vitesse de propagation ;
+  - débits 2,5G et 5GBASE-T, Ethernet sur une paire ;
+  - exports du brassage et métré (phase 15).
+- Données : nouvelles versions du format (migrations explicites : les liens cuivre existants reçoivent un câble par défaut et gardent leur comportement) ; aucune donnée personnelle.
+
+### Scénarios d'acceptation
+
+| Tranche | Critère | État |
+|---|---|---|
+| Câbles et couche physique | Câble droit entre deux ports de même type sans croisement automatique : aucun lien ; câble croisé : lien établi ; croisement automatique d'un côté : lien établi avec les deux câbles. Débit négocié = plus haut débit commun permis par la catégorie et la longueur (10GBASE-T : catégorie 6 jusqu'à 55 m, 6A et plus jusqu'à 100 m) ; au-delà, comportement du profil affiché. Projets existants inchangés après migration | atteint : `engine/phy.test.ts` (croisement, PC-100 en direct, auto-MDIX d'un côté, 10GBASE-T selon catégorie et longueur avec débits mesurés sur la trace, au-delà de 100 m selon le profil, coût STP, coupure, projets existants sans trace nouvelle), `project/copper.test.ts` (choix automatique, refus, console équivalente, migration v33 → v34), `i18n/simulation.test.ts`, `copper.spec.ts` ; [fiche](protocols/cuivre.md) |
+| Défauts et testeur | Chaque défaut de paire détecté par le testeur avec sa position ; effet sur le lien conforme au profil ; verdict expliqué, mention « pas une certification » | à faire |
+| Panneaux et brassage | Ping de bout en bout à travers prise, lien permanent, panneau et cordon ; mesure du lien permanent et du canal ; étiquettes visibles | à faire |
+| Vue physique | Équipement placé dans une baie ; longueur d'un câble inchangée quand on déplace les symboles en vue logique | à faire |
+| Modules | Module optique incompatible avec la fibre : aucun lien, explication ; remplacement à chaud selon le profil | à faire |
+
 ## Phase 11 — Cloud Manager simulé : validée par le propriétaire (2026-11-20)
 
 **État : terminée et vérifiée le 2026-11-16, validée par le propriétaire le 2026-11-20 (« lance la 12 »).** Phase 10 validée par le propriétaire le 2026-11-15 (« lance la 11 »). Toutes les tranches sont livrées et vérifiées les 2026-11-15 et 16 : 1 (plan de gestion et adoption), 2 (Wi-Fi pédagogique), 3a (état des ports et PoE), 3b (politiques de groupe et trafic par client), 4a (micrologiciels, alertes, journal), 4b (diagnostic et rôles), 5a (modèles, carte et topologie des sites) et 5b (VPN intersites automatique). Tous les critères d'acceptation du tableau sont atteints. Poussée sur GitHub le 2026-11-20 (« oui push github ») et déployée en production le même jour (« lance la 12 et push vercel et github ») avec les phases 10 et 11 : voir ci-dessous.
@@ -68,6 +124,19 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 | Diagnostic et rôles | Ping depuis un équipement géré et état de ses ports dans le Cloud Manager ; rôle en lecture seule sans modification possible | atteint : `engine/cloud-operations.test.ts` (ping depuis SW1 et le contrôleur, refus pour un routeur, ports rapportés), `project/operators.test.ts` (règle d'édition, dernier administrateur, console), `wifi.spec.ts` (formulaires désactivés en lecture seule, ping depuis SW1 et ports dans le Cloud Manager) ; [fiche](protocols/cloud-manager.md) |
 | Plusieurs sites | Modèle appliqué à deux sites ; carte et topologie cohérentes | atteint : `engine/cloud-sites.test.ts` (SSID du modèle diffusés dans deux sites, association), `project/templates.test.ts`, `wifi.spec.ts` (modèle créé et lié, carte et topologie, état en ligne après simulation) ; [fiche](protocols/cloud-manager.md) |
 | VPN intersites | VPN intersites établi automatiquement entre les pare-feux des sites et traversé | atteint : `engine/cloud-sites.test.ts` (tunnels établis seuls, ping par ESP sans NAT, politiques automatiques, hors maillage injoignable), `project/site-vpn.test.ts`, `cloud.spec.ts` (ping traversant le tunnel, état « établi » dans le Cloud Manager et sur la carte) ; [fiche](protocols/cloud-manager.md) |
+
+### Vérifications de la tranche câbles cuivre et couche physique (2026-11-20, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : phase 11 validée, déployée et commitée (`6285675`).
+- Sources consultées le 2026-11-20 : pages Wikipédia « Medium-dependent interface », « ANSI/TIA-568 », « Ethernet over twisted pair », « Category 6 cable », « ISO/IEC 11801 » (texte source téléchargé) ; normes IEEE, TIA et ISO non consultées (payantes ou derrière un compte) ; détail dans [protocols/cuivre.md](protocols/cuivre.md).
+- Les 349 tests du moteur antérieurs passent sans modification (couche physique « ok » à 1 Gb/s pour tous les projets existants) ; nouveau scénario de référence `copperScenario` et projet `copper.nfg.json` des parcours navigateur.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **866 tests (format 301, moteur 357, interface 153, API 53, contrats 2)** ;
+  - bundle JS 1 819,60 kB (509,08 kB compressé).
+- `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e --workers=2` : **74 parcours** réussis, dont les 2 de `copper.spec.ts`. Deux passages avec le nombre de processus par défaut ont donné 4 puis 5 échecs, différents d'un passage à l'autre, tous au premier chargement de la simulation (délai de 5 s dépassé) pendant qu'un jeu occupait le processeur du poste ; chacun réussit seul, et la série complète réussit à 2 processus.
+- Inspection visuelle réelle (Edge, 1 440 px) : voyants des ports (vert, ambre, débit écrit), catégorie et longueur des câbles, état physique du câble sélectionné.
+- Format **v34**, catalogue **9**, moteur **0.32.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche VPN intersites automatique (2026-11-16, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

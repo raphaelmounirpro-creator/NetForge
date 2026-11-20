@@ -9,8 +9,11 @@
  * Version 4 : ajout du pare-feu NG-100 (aucun modèle existant modifié).
  * Version 5 : ajout du contrôleur CLOUD-1 et du switch géré SC-24P (aucun modèle existant modifié).
  * Version 6 : ajout du point d'accès AP-1 et du portable LAPTOP-1 (aucun modèle existant modifié).
+ * Version 9 : profil cuivre de chaque port RJ45 (débits, MDI ou MDI-X, croisement automatique), sans
+ * changement de comportement pour les modèles existants ; ajout du poste PC-100, du switch S-8 (10/100
+ * sans croisement automatique) et du switch S-24X (quatre ports 10GBASE-T).
  */
-export const CATALOG_VERSION = 8;
+export const CATALOG_VERSION = 9;
 
 export type DeviceKind = "pc" | "cloud" | "switch" | "ap" | "router" | "firewall" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
 
@@ -20,11 +23,43 @@ export type PortMedium = "rj45" | "fiber" | "wifi";
 /** Connecteur optique : format (SC, LC) et polissage (APC angle, UPC droit). */
 export type FiberConnector = "SC/APC" | "SC/UPC" | "LC/APC" | "LC/UPC";
 
+/** Débits Ethernet sur paires torsadées modélisés : 10BASE-T, 100BASE-TX, 1000BASE-T, 10GBASE-T. */
+export type EthernetSpeed = 10 | 100 | 1000 | 10000;
+
+/**
+ * Profil cuivre d'un port RJ45 (v9 du catalogue), explicite et propre au modèle :
+ * - débits pris en charge ;
+ * - brochage du port : MDI (poste, routeur) ou MDI-X (switch, croisement interne) ;
+ * - croisement automatique (auto-MDIX) : le port s'adapte au câble, droit ou croisé ;
+ * - hors des conditions de tous les débits (catégorie, longueur) : lien au plus bas débit commun,
+ *   signalé hors spécification, ou aucun lien. Jamais de panne aléatoire.
+ */
+export interface CopperProfile {
+  readonly speeds: readonly EthernetSpeed[];
+  readonly mdi: "mdi" | "mdi-x";
+  readonly autoMdix: boolean;
+  readonly outOfSpec: "lowest-speed" | "no-link";
+}
+
+/** Profils des modèles NetForge. */
+export const COPPER_PROFILES = {
+  /** Poste, routeur, pare-feu, point d'accès : 10/100/1000, croisement automatique (comme tout port 1000BASE-T en pratique). */
+  gigabitHost: { speeds: [10, 100, 1000], mdi: "mdi", autoMdix: true, outOfSpec: "lowest-speed" },
+  gigabitSwitch: { speeds: [10, 100, 1000], mdi: "mdi-x", autoMdix: true, outOfSpec: "lowest-speed" },
+  /** Matériel 10/100 ancien : sans croisement automatique, aucun lien hors spécification. */
+  fastHost: { speeds: [10, 100], mdi: "mdi", autoMdix: false, outOfSpec: "no-link" },
+  fastSwitch: { speeds: [10, 100], mdi: "mdi-x", autoMdix: false, outOfSpec: "no-link" },
+  /** Port 10GBASE-T de switch : 100/1000/10000, croisement automatique. */
+  tenGigabitSwitch: { speeds: [100, 1000, 10000], mdi: "mdi-x", autoMdix: true, outOfSpec: "lowest-speed" },
+} as const satisfies Record<string, CopperProfile>;
+
 export interface PortSpec {
   id: string;
   medium: PortMedium;
-  /** Débit d'un port cuivre (Mb/s) ; 0 pour un port fibre (non simulé en Ethernet). */
+  /** Débit maximal d'un port cuivre (Mb/s) ; 0 pour un port fibre (non simulé en Ethernet). */
   speedMbps: number;
+  /** Port RJ45 : profil cuivre (v9 du catalogue). */
+  copper?: CopperProfile;
   /**
    * Port fibre à connecteur (une jarretière s'y branche : connexion appariée),
    * ou null pour une entrée de câble, dont la fibre est épissurée à l'intérieur.
@@ -89,12 +124,17 @@ export function poeDemandW(modelId: DeviceModelId): number | null {
   return poeClass === undefined ? null : POE_CLASS_PSE_W[poeClass];
 }
 
-function rj45Ports(prefix: string, from: number, to: number): PortSpec[] {
+function rj45Ports(prefix: string, from: number, to: number, copper: CopperProfile): PortSpec[] {
   const ports: PortSpec[] = [];
   for (let index = from; index <= to; index += 1) {
-    ports.push({ id: `${prefix}${String(index)}`, medium: "rj45", speedMbps: 1000, connector: null });
+    ports.push({ id: `${prefix}${String(index)}`, medium: "rj45", speedMbps: Math.max(...copper.speeds), connector: null, copper });
   }
   return ports;
+}
+
+/** Profil cuivre d'un port (null pour un port fibre ou sans fil). */
+export function copperProfileOf(modelId: DeviceModelId, portId: string): CopperProfile | null {
+  return findPort(modelId, portId)?.copper ?? null;
 }
 
 function fiberPorts(prefix: string, count: number, connector: FiberConnector | null): PortSpec[] {
@@ -131,14 +171,22 @@ function splitter(ratio: number): DeviceModelSpec {
 }
 
 export const DEVICE_MODELS = {
-  PC: { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0) },
-  "CLOUD-1": { kind: "cloud", namePrefix: "CLOUD", ipCapable: true, ports: rj45Ports("eth", 0, 0) },
-  "S-24": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24) },
-  "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE },
-  "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
+  PC: { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost) },
+  "PC-100": { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.fastHost) },
+  "CLOUD-1": { kind: "cloud", namePrefix: "CLOUD", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost) },
+  "S-24": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch) },
+  "S-8": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("fe", 1, 8, COPPER_PROFILES.fastSwitch) },
+  "S-24X": {
+    kind: "switch",
+    namePrefix: "SW",
+    ipCapable: false,
+    ports: [...rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), ...rj45Ports("te", 1, 4, COPPER_PROFILES.tenGigabitSwitch)],
+  },
+  "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE },
+  "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
   "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
-  "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3) },
-  "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5) },
+  "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3, COPPER_PROFILES.gigabitHost) },
+  "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5, COPPER_PROFILES.gigabitHost) },
   "OLT-16": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 16, "SC/UPC"), optical: "gpon-b+-olt" },
   "OLT-XGS-8": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 8, "SC/UPC"), optical: "xgs-pon-n1-olt" },
   "ONT-1G": { kind: "ont", namePrefix: "ONT", ipCapable: false, ports: [{ id: "pon", medium: "fiber", speedMbps: 0, connector: "SC/APC" }], optical: "gpon-b+-ont" },

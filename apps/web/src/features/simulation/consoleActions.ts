@@ -92,7 +92,7 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
       consoles.append(key, "output", showBandwidth(doc, deviceId));
       return;
     case "show-interfaces":
-      runtime(() => (view ? showInterfaces(view) : []));
+      runtime(() => (view ? showInterfaces(view, own.linkPhy, own.links) : []));
       return;
     case "show-routes":
       runtime(() => (view ? showRoutes(view) : []));

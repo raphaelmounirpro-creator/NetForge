@@ -181,6 +181,7 @@ describe("projection des lots du moteur", () => {
     connections: {},
     connectionOrder: [],
     links: {},
+    linkPhy: {},
     names: buildNameIndex([]),
     journal: [],
     journalTotal: 0,

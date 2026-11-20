@@ -1,4 +1,5 @@
 import type { DeviceKind, FirewallAction, FirewallZone, SsidSecurity, WebCategory, WeekDay } from "@netforge/project";
+import type { PhyLink } from "./phy.js";
 import type { MacAddress } from "./mac.js";
 import type { BlockReason, HttpResponse, IcmpError } from "./pdu.js";
 import type { InactiveReason, RouteKind } from "./routing.js";
@@ -685,7 +686,10 @@ export interface PingView {
 
 export interface LinkView {
   readonly linkId: string;
+  /** Câble intact (faux après une coupure). */
   readonly up: boolean;
+  /** Couche physique établie au démarrage (v34) : état, débit, croisement (voyants des ports). */
+  readonly phy: PhyLink;
 }
 
 export type SimulationStatus = "ready" | "interrupted";

@@ -102,6 +102,7 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `organization <nom>` | configuration (CLOUD-1) | Crée ou renomme l'organisation du Cloud Manager |
 | `site <nom>` / `site <nom> delete` | configuration (CLOUD-1) | Site du Cloud Manager |
 | `site <nom> template <modèle> \| none` / `site <nom> map <x> <y> \| none` | configuration (CLOUD-1) | Lie le site à un modèle de configuration (ses SSID remplacent ceux du site), place le site sur la carte schématique (0 à 100) |
+| `cable <port> <catégorie> <blindage> <brochage local> <brochage distant> <longueur>` | configuration (routeur, switch, pare-feu, contrôleur) | Décrit le câble cuivre branché sur le port : catégorie (5e, 6, 6A, 7, 7A), blindage (U/UTP, F/UTP, U/FTP, S/FTP), brochage T568A ou T568B de chaque extrémité, longueur en mètres ([fiche](protocols/cuivre.md)) |
 | `site <nom> vpn <pare-feu> <wan> <réseau>/<préfixe>[,…]` / `site <nom> vpn none` | configuration (CLOUD-1) | Inclut le site dans le VPN intersites automatique (pare-feu NG-100 désigné par son nom, interface WAN adressée, réseaux du site), ou l'en retire |
 | `template <nom>` / `template <nom> delete` | configuration (CLOUD-1) | Modèle de configuration ; ses SSID se déclarent avec `ssid <modèle> …` |
 | `claim <numéro de série> site <nom>` / `release <numéro de série>` | configuration (CLOUD-1) | Revendique un équipement géré dans un site (ou le déplace), ou le retire de l'inventaire |

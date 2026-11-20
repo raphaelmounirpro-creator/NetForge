@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 33,
+  "schemaVersion": 34,
   "models": {
-    "catalog": 8
+    "catalog": 9
   },
   "metadata": {
     "id": "scenario-xgs-pon",
@@ -85,7 +85,8 @@
           "length": 2,
           "type": "G.657.A2",
           "cable": "short"
-        }
+        },
+        "copper": null
       },
       {
         "id": "l2",
@@ -103,7 +104,8 @@
           "length": 2000,
           "type": "G.652.D",
           "cable": "distribution"
-        }
+        },
+        "copper": null
       },
       {
         "id": "l3",
@@ -121,7 +123,8 @@
           "length": 300,
           "type": "G.657.A2",
           "cable": "short"
-        }
+        },
+        "copper": null
       },
       {
         "id": "l4",
@@ -139,7 +142,8 @@
           "length": 300,
           "type": "G.657.A2",
           "cable": "short"
-        }
+        },
+        "copper": null
       },
       {
         "id": "l5",
@@ -157,7 +161,8 @@
           "length": 300,
           "type": "G.657.A2",
           "cable": "short"
-        }
+        },
+        "copper": null
       },
       {
         "id": "l6",
@@ -175,7 +180,8 @@
           "length": 2,
           "type": "G.657.A2",
           "cable": "short"
-        }
+        },
+        "copper": null
       },
       {
         "id": "l7",
@@ -193,7 +199,8 @@
           "length": 2,
           "type": "G.657.A2",
           "cable": "short"
-        }
+        },
+        "copper": null
       },
       {
         "id": "l8",
@@ -211,7 +218,8 @@
           "length": 2,
           "type": "G.657.A2",
           "cable": "short"
-        }
+        },
+        "copper": null
       }
     ]
   },

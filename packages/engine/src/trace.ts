@@ -23,6 +23,10 @@ export const TRACE_CODES = [
   "eth.link-down",
   "eth.lost-in-transit",
   "nic.filtered",
+  // Couche physique (câbles cuivre, v34)
+  "phy.no-link",
+  "phy.limited",
+  "phy.out-of-spec",
   // Commutation
   "switch.learn",
   "switch.move",

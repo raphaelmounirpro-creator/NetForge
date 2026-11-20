@@ -22,6 +22,7 @@ import {
 } from "./firewall.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
 import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
+import { automaticCopper, shieldingAllowed } from "./copper.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_PRIORITY_MAX, isOspfCost, isOspfPriority, parseOspfArea, type OspfInterface } from "./ospf.js";
@@ -47,6 +48,7 @@ import {
   type FaultKind,
   type FaultTarget,
   type Fiber,
+  type Copper,
   type StaticRoute,
 } from "./schema.js";
 import { STP_DEFAULT_PRIORITY, STP_PRIORITY_MAX, STP_PRIORITY_STEP, isStpPriority } from "./stp.js";
@@ -263,13 +265,25 @@ export function connectPorts(
   const [deviceA, deviceB] = devices;
   if (!deviceA) return deviceNotFound(params.a.deviceId);
   if (!deviceB) return deviceNotFound(params.b.deviceId);
-  // Une fibre reçoit des propriétés par défaut (jarretière intérieure de 2 m), modifiables ensuite.
-  const fiberLink = findPort(deviceA.model, params.a.portId)?.medium === "fiber" && findPort(deviceB.model, params.b.portId)?.medium === "fiber";
+  // Une fibre reçoit des propriétés par défaut (jarretière intérieure de 2 m), un câble cuivre le câble
+  // choisi automatiquement d'après les deux ports ; les deux restent modifiables ensuite.
+  const mediumA = findPort(deviceA.model, params.a.portId)?.medium;
+  const mediumB = findPort(deviceB.model, params.b.portId)?.medium;
+  const fiberLink = mediumA === "fiber" && mediumB === "fiber";
+  const copperLink = mediumA === "rj45" && mediumB === "rj45";
   return commit(doc, {
     ...doc,
     topology: {
       ...doc.topology,
-      links: [...doc.topology.links, { id: params.linkId, endpoints: [params.a, params.b], fiber: fiberLink ? { ...DEFAULT_FIBER } : null }],
+      links: [
+        ...doc.topology.links,
+        {
+          id: params.linkId,
+          endpoints: [params.a, params.b],
+          fiber: fiberLink ? { ...DEFAULT_FIBER } : null,
+          copper: copperLink ? automaticCopper(deviceA.model, params.a.portId, deviceB.model, params.b.portId) : null,
+        },
+      ],
     },
   });
 }
@@ -370,6 +384,28 @@ export function setFiber(doc: NfgDocument, params: { linkId: string; fiber: Fibe
   return commit(doc, {
     ...doc,
     topology: { ...doc.topology, links: doc.topology.links.map((item) => (item.id === link.id ? { ...item, fiber: { ...params.fiber } } : item)) },
+  });
+}
+
+/**
+ * Modifie un câble cuivre (v34) : catégorie, blindage, brochage de chaque
+ * extrémité (droit ou croisé) et longueur réelle en mètres.
+ */
+export function setCopper(doc: NfgDocument, params: { linkId: string; copper: Copper }): CommandResult {
+  const link = doc.topology.links.find((item) => item.id === params.linkId);
+  if (!link) return fail(error("link.not-found", { linkId: params.linkId }));
+  if (link.copper === null) return fail(error("link.copper-unexpected", { linkId: link.id }));
+  const { length, category, shielding } = params.copper;
+  if (!Number.isFinite(length) || length < LIMITS.minCopperLength || length > LIMITS.maxCopperLength) {
+    return fail(error("link.invalid-copper-length", { min: LIMITS.minCopperLength, max: LIMITS.maxCopperLength }));
+  }
+  if (!shieldingAllowed(category, shielding)) return fail(error("link.copper-shielding", { category, shielding }));
+  return commit(doc, {
+    ...doc,
+    topology: {
+      ...doc.topology,
+      links: doc.topology.links.map((item) => (item.id === link.id ? { ...item, copper: { ...params.copper, ends: [params.copper.ends[0], params.copper.ends[1]] } } : item)),
+    },
   });
 }
 

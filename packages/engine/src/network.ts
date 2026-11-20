@@ -1,9 +1,11 @@
 import {
   broadcastAddress,
+  findPort,
   getModel,
   resolveAddresses,
   resolveServices,
   type AddressSet,
+  type Copper,
   type FirewallAction,
   type FirewallProfile,
   type FirewallSdwan,
@@ -39,6 +41,7 @@ import {
   type WebCategory,
 } from "@netforge/project";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
+import { resolvePhy, unprofiledPhy, type PhyLink } from "./phy.js";
 import type { SimTime } from "./time.js";
 
 /**
@@ -120,6 +123,15 @@ export interface RuntimeLink {
   readonly ends: readonly [PortRef, PortRef];
   /** Faux après une coupure injectée pendant la simulation. */
   up: boolean;
+  /** Couche physique établie au démarrage (câble cuivre et profils des ports, v34). */
+  readonly phy: PhyLink;
+  /** Câble cuivre décrit dans le projet (null sans profil cuivre). */
+  readonly copper: Copper | null;
+}
+
+/** Le lien transporte des trames : câble intact et couche physique établie. */
+export function carries(link: RuntimeLink): boolean {
+  return link.up && link.phy.status !== "no-link";
 }
 
 export interface RuntimeStaticRoute {
@@ -290,9 +302,24 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
   const ethernetIds = new Set(ethernetDevices.map((device) => device.id));
   const linkOfPort = new Map<string, string>();
   const links = new Map<string, RuntimeLink>();
+  const modelOf = new Map(ethernetDevices.map((device) => [device.id, device.model]));
+  /** Débit établi de chaque port câblé : il règle la sérialisation et le coût STP. */
+  const negotiated = new Map<string, number>();
   for (const link of [...doc.topology.links].filter((item) => item.endpoints.every((end) => ethernetIds.has(end.deviceId))).sort(byId)) {
     const [a, b] = link.endpoints;
-    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true });
+    const modelA = modelOf.get(a.deviceId);
+    const modelB = modelOf.get(b.deviceId);
+    const specA = modelA ? findPort(modelA, a.portId) : undefined;
+    const specB = modelB ? findPort(modelB, b.portId) : undefined;
+    const phy =
+      link.copper && specA?.copper && specB?.copper
+        ? resolvePhy(link.copper, specA.copper, specB.copper)
+        : unprofiledPhy(Math.min(specA?.speedMbps ?? 0, specB?.speedMbps ?? 0));
+    if (phy.speedMbps !== null) {
+      negotiated.set(`${a.deviceId}/${a.portId}`, phy.speedMbps);
+      negotiated.set(`${b.deviceId}/${b.portId}`, phy.speedMbps);
+    }
+    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true, phy, copper: link.copper });
     linkOfPort.set(`${a.deviceId}/${a.portId}`, link.id);
     linkOfPort.set(`${b.deviceId}/${b.portId}`, link.id);
   }
@@ -317,7 +344,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
         deviceId: device.id,
         portId: spec.id,
         mac: macs.get(key) ?? "",
-        speedMbps: spec.speedMbps,
+        speedMbps: negotiated.get(key) ?? spec.speedMbps,
         ipv4: ipv4 ? runtimeAddress(ipv4.address, ipv4.prefixLength) : null,
         dhcp: model.kind === "pc" && config?.interfaces[spec.id]?.dhcp === true,
         linkId: spec.medium === "wifi" ? null : (linkOfPort.get(key) ?? null),
@@ -585,7 +612,8 @@ export function isPortUp(network: RuntimeNetwork, port: RuntimePort): boolean {
   if (port.role === "management") return true;
   if (port.role !== "physical") return false;
   if (port.linkId === null) return false;
-  return network.links.get(port.linkId)?.up ?? false;
+  const link = network.links.get(port.linkId);
+  return link ? carries(link) : false;
 }
 
 export function peerOf(link: RuntimeLink, deviceId: string, portId: string): PortRef {

@@ -1,4 +1,5 @@
 import { PING_DEFAULTS } from "@netforge/engine";
+import { ledText } from "../../i18n/copper";
 import { useId, useMemo, useState, type SubmitEvent } from "react";
 import { Button } from "../../components/ui/Button";
 import { TextField } from "../../components/ui/TextField";
@@ -125,6 +126,9 @@ function LinkFaults({ session, disabled }: { session: SimulationSession; disable
         <ul className="flex flex-col gap-1">
           {links.map(({ linkId, label }) => {
             const up = session.links[linkId] ?? true;
+            // Câble intact mais sans lien physique, ou lien limité : l'état établi par le moteur est écrit.
+            const phy = session.linkPhy[linkId];
+            const phyNote = up && phy && phy.status !== "ok" ? ` · ${ledText(phy, up)}` : "";
             return (
               <li key={linkId} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1.5">
                 <span className="min-w-0 text-xs">
@@ -134,7 +138,7 @@ function LinkFaults({ session, disabled }: { session: SimulationSession; disable
                       {end}
                     </span>
                   ))}
-                  <span className={up ? "text-text-muted" : "font-semibold text-danger"}>{up ? `● ${t.linkUp}` : `✕ ${t.linkDown}`}</span>
+                  <span className={up ? "text-text-muted" : "font-semibold text-danger"}>{up ? `● ${t.linkUp}${phyNote}` : `✕ ${t.linkDown}`}</span>
                 </span>
                 <Button
                   size="sm"

@@ -1,0 +1,91 @@
+import type { PhyLink, TraceParams } from "@netforge/engine";
+import { SPEED_REQUIREMENTS, type CopperCategory, type DeviceModelSpec, type EthernetSpeed } from "@netforge/project";
+import { fill, messages } from "./index";
+
+/** Textes du câblage cuivre : débits, causes d'un lien absent ou limité, voyants, ports d'un modèle. */
+const c = messages.copper;
+
+function isSpeed(value: unknown): value is EthernetSpeed {
+  return value === 10 || value === 100 || value === 1000 || value === 10000;
+}
+
+export function speedText(speed: EthernetSpeed): string {
+  return c.speeds[speed];
+}
+
+/** Longueur au format français : « 2,5 m ». */
+export function formatMeters(length: number): string {
+  return `${String(length).replace(".", ",")} m`;
+}
+
+function cableText(category: unknown, length: unknown): string {
+  return typeof category === "string" && typeof length === "number" ? fill(c.cable, { category, length: String(length).replace(".", ",") }) : "";
+}
+
+/** Cause d'une trace de couche physique, aux deux niveaux d'explication. */
+function reasonKey(params: TraceParams): keyof typeof c.reasons | null {
+  const reason = params["reason"];
+  if (reason === "crossing") return params["crossover"] === true ? "crossing-crossed" : "crossing-straight";
+  if (reason === "no-common-speed") return "no-common-speed";
+  if (reason === "cable") return params["speedMbps"] === null ? "cable-no-link" : "cable-limited";
+  return null;
+}
+
+/** Valeurs des gabarits « phy.* » : débits, câble et cause (débutant et technique). */
+export function phyValues(params: TraceParams): Record<string, string> {
+  const values: Record<string, string> = {};
+  const speed = params["speedMbps"];
+  const max = params["maxSpeedMbps"];
+  if (isSpeed(speed)) values["speedText"] = speedText(speed);
+  if (isSpeed(max)) values["maxSpeedText"] = speedText(max);
+  const category = params["category"];
+  const length = params["lengthM"];
+  values["cableText"] = cableText(category, length);
+  const key = reasonKey(params);
+  if (key === null) return values;
+  const fields = { cable: values["cableText"], max: values["maxSpeedText"] ?? "", category: typeof category === "string" ? category : "", length: typeof length === "number" ? String(length).replace(".", ",") : "" };
+  values["reasonText"] = fill(c.reasons[key], fields);
+  if (key === "cable-limited" && isSpeed(max) && typeof category === "string") {
+    const maxLength = SPEED_REQUIREMENTS[max].maxLengthM[category as CopperCategory];
+    values["reasonTechnical"] =
+      maxLength === undefined ? fill(c.technical["cable-limited-category"], fields) : fill(c.technical["cable-limited"], { ...fields, maxLength: String(maxLength) });
+  } else {
+    values["reasonTechnical"] = fill(c.technical[key], fields);
+  }
+  return values;
+}
+
+/** Texte du voyant d'un câble : état du lien et débit établis par le moteur. */
+export function ledText(phy: PhyLink, up: boolean): string {
+  if (!up) return c.led.cut;
+  if (phy.status === "no-link" || phy.speedMbps === null) return c.led["no-link"];
+  const speed = speedText(phy.speedMbps);
+  if (phy.status === "limited") return fill(c.led.limited, { speed, max: phy.maxSpeedMbps === null ? "" : speedText(phy.maxSpeedMbps) });
+  return fill(c.led[phy.status], { speed });
+}
+
+/** Libellé court du voyant sur le canevas : « 1G », « 100M », « ✕ ». */
+export function ledShort(phy: PhyLink, up: boolean): string {
+  return !up || phy.speedMbps === null ? c.noLinkMark : c.shortSpeeds[phy.speedMbps];
+}
+
+/** Ports RJ45 d'un modèle, regroupés par profil : « 24 port(s) RJ45 10 Mb/s / 100 Mb/s / 1 Gb/s, MDI-X, croisement automatique ». */
+export function copperPortsText(model: DeviceModelSpec): string {
+  const p = messages.properties;
+  const groups = new Map<string, { count: number; text: string }>();
+  for (const port of model.ports) {
+    if (!port.copper) continue;
+    const { speeds, mdi, autoMdix } = port.copper;
+    const key = `${speeds.join("/")}|${mdi}|${String(autoMdix)}`;
+    const group = groups.get(key) ?? { count: 0, text: "" };
+    group.count += 1;
+    group.text = fill(p.ports, {
+      count: group.count,
+      speeds: speeds.map(speedText).join(" / "),
+      mdi: p.portsMdi[mdi],
+      autoMdix: autoMdix ? p.portsAutoMdix : p.portsNoAutoMdix,
+    });
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => group.text).join(p.portsSeparator);
+}

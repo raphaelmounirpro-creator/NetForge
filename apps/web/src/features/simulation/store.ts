@@ -3,6 +3,7 @@ import type {
   Diagnostic,
   ConnectionView,
   DnsLookupView,
+  PhyLink,
   PingView,
   PlaybackSpeed,
   SimMode,
@@ -58,6 +59,8 @@ export interface SimulationSession {
   readonly connections: Readonly<Record<string, ConnectionView>>;
   readonly connectionOrder: readonly string[];
   readonly links: Readonly<Record<string, boolean>>;
+  /** Couche physique de chaque câble, établie par le moteur au démarrage (voyants). */
+  readonly linkPhy: Readonly<Record<string, PhyLink>>;
   /** Noms, adresses MAC et câbles du réseau chargé : fixes pendant une session, calculés au chargement. */
   readonly names: NameIndex;
   readonly journal: readonly JournalEntry[];
@@ -103,6 +106,7 @@ function emptySession(projectId: string, projectName: string, fingerprint: strin
     connections: {},
     connectionOrder: [],
     links: {},
+    linkPhy: {},
     names: buildNameIndex([]),
     journal: [],
     journalTotal: 0,
@@ -115,7 +119,7 @@ function emptySession(projectId: string, projectName: string, fingerprint: strin
 export function mergeUpdate(session: SimulationSession, update: UpdateMessage): SimulationSession {
   // Un lot plus ancien qu'un lot déjà intégré est ignoré (ordre garanti par seq).
   if (update.seq <= session.lastSeq) return session;
-  const base = update.full ? { ...session, devices: {}, pings: {}, pingOrder: [], lookups: {}, connections: {}, connectionOrder: [], links: {}, journal: [], journalTotal: 0, journalHidden: 0 } : session;
+  const base = update.full ? { ...session, devices: {}, pings: {}, pingOrder: [], lookups: {}, connections: {}, connectionOrder: [], links: {}, linkPhy: {}, journal: [], journalTotal: 0, journalHidden: 0 } : session;
 
   // Références conservées quand rien n'a changé : les composants ne se redessinent pas pour rien.
   const { changes } = update;
@@ -156,10 +160,16 @@ export function mergeUpdate(session: SimulationSession, update: UpdateMessage): 
     connectionOrder = order;
   }
   let links = base.links;
+  let linkPhy = base.linkPhy;
   if (changes.links.length > 0) {
     const next = { ...base.links };
-    for (const link of changes.links) next[link.linkId] = link.up;
+    const phy = { ...base.linkPhy };
+    for (const link of changes.links) {
+      next[link.linkId] = link.up;
+      phy[link.linkId] = link.phy;
+    }
     links = next;
+    linkPhy = phy;
   }
 
   const appended = update.trace.map((entry, index) => ({ key: base.journalTotal + update.droppedTrace + index, entry }));
@@ -187,6 +197,7 @@ export function mergeUpdate(session: SimulationSession, update: UpdateMessage): 
     connections,
     connectionOrder,
     links,
+    linkPhy,
     names: update.full ? buildNameIndex(changes.devices) : base.names,
     journal: trimmed > 0 ? combined.slice(trimmed) : combined,
     journalTotal: base.journalTotal + update.droppedTrace + update.trace.length,

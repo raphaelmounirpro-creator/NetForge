@@ -22,9 +22,11 @@ import { Button } from "../../../components/ui/Button";
 import { Notice } from "../../../components/ui/Notice";
 import { Tabs } from "../../../components/ui/Tabs";
 import { fill, formatIssue, messages } from "../../../i18n";
+import { copperPortsText } from "../../../i18n/copper";
 import { formatWatts } from "../../../i18n/simulation";
 import { useLabStore, type OpenProject } from "../store";
 import { ConnectForm } from "./ConnectForm";
+import { CopperForm } from "./CopperForm";
 import { FiberForm } from "./FiberForm";
 import { Ipv4Form } from "./Ipv4Form";
 import { DhcpMode, DhcpPools } from "./DhcpForms";
@@ -110,7 +112,9 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
         <dt className="text-text-muted">{t.type}</dt>
         <dd className="text-text">{t.kind[model.kind]}</dd>
         <dt className="text-text-muted">{t.portsLabel}</dt>
-        <dd className="text-text">{fill(isOptical(model.kind) ? t.portsFiber : model.ports.every((port) => port.medium === "wifi") ? t.portsWifi : t.ports, { count: model.ports.length })}</dd>
+        <dd className="text-text">
+          {isOptical(model.kind) ? fill(t.portsFiber, { count: model.ports.length }) : model.ports.every((port) => port.medium === "wifi") ? fill(t.portsWifi, { count: model.ports.length }) : copperPortsText(model)}
+        </dd>
         {model.poeBudgetW !== undefined && (
           <>
             <dt className="text-text-muted">{t.poeBudget}</dt>
@@ -364,6 +368,19 @@ function LinkProperties({ projectId, project, linkId }: { projectId: string; pro
         <dt className="mt-2 text-text-muted">{t.medium}</dt>
         <dd className="text-text">{link.fiber ? t.linkMediumFiber : t.linkMedium}</dd>
       </dl>
+      {link.copper && (
+        <CopperForm
+          key={`${link.id}:${link.copper.category}:${link.copper.shielding}:${link.copper.ends.join("-")}:${String(link.copper.length)}`}
+          projectId={projectId}
+          linkId={link.id}
+          copper={link.copper}
+          ends={[
+            { device: deviceName(project.document, link.endpoints[0].deviceId), port: link.endpoints[0].portId },
+            { device: deviceName(project.document, link.endpoints[1].deviceId), port: link.endpoints[1].portId },
+          ]}
+          disabled={project.access !== "editor"}
+        />
+      )}
       {link.fiber && (
         <FiberForm
           key={`${link.id}:${String(link.fiber.length)}:${link.fiber.type}:${link.fiber.cable}`}

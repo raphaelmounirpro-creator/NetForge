@@ -18,6 +18,9 @@ interface Entry {
 const IP_ENTRIES: readonly Entry[] = [
   { model: "PC", label: t.pc, hint: t.pcHint, icon: Monitor },
   { model: "S-24", label: t.switch, hint: t.switchHint, icon: Network },
+  { model: "S-24X", label: t.switch10g, hint: t.switch10gHint, icon: Network },
+  { model: "S-8", label: t.switchFast, hint: t.switchFastHint, icon: Network },
+  { model: "PC-100", label: t.pcFast, hint: t.pcFastHint, icon: Monitor },
   { model: "SC-24P", label: t.managedSwitch, hint: t.managedSwitchHint, icon: CloudCog },
   { model: "R-200", label: t.router, hint: t.routerHint, icon: Router },
   { model: "NG-100", label: t.firewall, hint: t.firewallHint, icon: BrickWall },

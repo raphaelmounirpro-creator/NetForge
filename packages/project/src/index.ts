@@ -8,6 +8,7 @@ export * from "./catalog.js";
 export * from "./cloud.js";
 export * from "./cli.js";
 export * from "./commands.js";
+export * from "./copper.js";
 export * from "./dhcp.js";
 export * from "./dns.js";
 export * from "./firewall.js";

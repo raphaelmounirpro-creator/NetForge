@@ -18,6 +18,7 @@ import {
   type TraceParams,
 } from "@netforge/engine";
 import { parsePrefixOrMask } from "@netforge/project";
+import { phyValues } from "./copper";
 import { fill, messages } from "./index";
 
 /**
@@ -126,6 +127,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "cloud":
       return "cloud";
     case "poe":
+    case "phy":
       return "link";
     case "wifi":
       return "wifi";
@@ -147,6 +149,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
  * (le moteur, lui, a déjà décidé) ; toujours doublé d'un symbole et d'un texte.
  */
 const LOSS_OR_ERROR_CODES: ReadonlySet<TraceCode> = new Set<TraceCode>([
+  "phy.no-link",
   "eth.no-link",
   "eth.link-down",
   "eth.lost-in-transit",
@@ -441,6 +444,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   }
   if (entry.code.startsWith("wifi.") || entry.code.startsWith("command.wifi-")) Object.assign(values, wifiValues(params, entry.code));
   if (entry.code.startsWith("poe.")) Object.assign(values, poeValues(params, names));
+  if (entry.code.startsWith("phy.")) Object.assign(values, phyValues(params));
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
   }

@@ -1,8 +1,10 @@
+import type { PhyLink } from "@netforge/engine";
 import { connectDevices, DEVICE_MODELS, getModel, moveAnnotation, moveDevice, type DeviceModelId, type NfgDocument } from "@netforge/project";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { memo, useEffect, useId, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent } from "react";
-import { Label, Layer, Line, Stage, Tag, Text } from "react-konva";
+import { Circle, Label, Layer, Line, Stage, Tag, Text } from "react-konva";
 import { fill, messages } from "../../../i18n";
+import { formatMeters, ledShort } from "../../../i18n/copper";
 import { formatLength } from "../../optics/format";
 import { addDeviceAt, deleteSelection, fitToContent, newEntityId, zoomBy } from "../actions";
 import { useLabStore, type OpenProject } from "../store";
@@ -47,6 +49,8 @@ interface TopologyCanvasProps {
   mode?: "edit" | "simulate" | "optics";
   /** État des câbles calculé par le moteur (vue Simulation). */
   linkStates?: Readonly<Record<string, boolean>> | undefined;
+  /** Couche physique de chaque câble établie par le moteur (voyants des ports, vue Simulation). */
+  linkPhy?: Readonly<Record<string, PhyLink>> | undefined;
   /** Câbles empruntés par l'échange suivi (vue Simulation) ou par le chemin optique choisi. */
   highlightLinks?: ReadonlySet<string> | undefined;
   /** Libellés secondaires imposés (état optique des ONT dans la vue Optique). */
@@ -56,7 +60,7 @@ interface TopologyCanvasProps {
 }
 
 /** Mémoïsé : la vue Simulation reçoit des lots fréquents qui ne concernent pas le canevas. */
-export const TopologyCanvas = memo(function TopologyCanvas({ projectId, project, mode = "edit", linkStates, highlightLinks, deviceDetails, blockedPorts }: TopologyCanvasProps) {
+export const TopologyCanvas = memo(function TopologyCanvas({ projectId, project, mode = "edit", linkStates, linkPhy, highlightLinks, deviceDetails, blockedPorts }: TopologyCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const helpId = useId();
   const colors = useThemeColors();
@@ -287,16 +291,22 @@ export const TopologyCanvas = memo(function TopologyCanvas({ projectId, project,
                 return [
                   { end: a, from: posA, to: posB },
                   { end: b, from: posB, to: posA },
-                ].map(({ end, from, to }) => {
+                ].flatMap(({ end, from, to }) => {
                   // VLAN d'un port de switch configuré (le VLAN 1 par défaut n'est pas annoté) ;
                   // l'étiquette, plus longue, est éloignée du symbole pour ne pas couvrir son nom.
                   const switchport = doc.configurations[end.deviceId]?.switchports[end.portId];
-                  const text = switchport ? `${end.portId}·${switchport.mode === "trunk" ? "trunk" : `V${String(switchport.vlan)}`}` : end.portId;
+                  // Vue Simulation : voyant du port (couleur doublée du débit écrit, ou ✕ sans lien).
+                  const phy = linkPhy?.[link.id];
+                  const up = linkStates?.[link.id] !== false;
+                  const led = phy ? ledShort(phy, up) : null;
+                  const base = switchport ? `${end.portId}·${switchport.mode === "trunk" ? "trunk" : `V${String(switchport.vlan)}`}` : end.portId;
+                  const text = led ? `${base} ${led}` : base;
                   const width = Math.max(40, text.length * 6.5);
                   const ratio = Math.min(switchport ? 0.45 : 0.4, (switchport ? PORT_LABEL_DISTANCE + 24 : PORT_LABEL_DISTANCE) / distance);
                   const x = from.x + (to.x - from.x) * ratio;
                   const y = from.y + (to.y - from.y) * ratio;
-                  return (
+                  const ledColor = !phy || !up || phy.status === "no-link" ? null : phy.status === "ok" ? colors.success : colors.warning;
+                  return [
                     <Text
                       key={`${link.id}-${end.deviceId}`}
                       text={text}
@@ -308,9 +318,47 @@ export const TopologyCanvas = memo(function TopologyCanvas({ projectId, project,
                       fontFamily="ui-monospace, Consolas, monospace"
                       fill={colors["text-muted"]}
                       listening={false}
-                    />
-                  );
+                    />,
+                    ...(phy
+                      ? [
+                          <Circle
+                            key={`${link.id}-${end.deviceId}-led`}
+                            x={x - (text.length * 6) / 2 - 6}
+                            y={y - 9}
+                            radius={3.5}
+                            fill={ledColor ?? colors.canvas}
+                            stroke={ledColor ?? colors["text-muted"]}
+                            strokeWidth={1}
+                            listening={false}
+                          />,
+                        ]
+                      : []),
+                  ];
                 });
+              })}
+            {/* Câble cuivre : catégorie et longueur réelle (indépendante de la position des symboles), croisement. */}
+            {showPortLabels &&
+              doc.topology.links.map((link) => {
+                if (link.copper === null || linkStates?.[link.id] === false) return null;
+                const [a, b] = link.endpoints;
+                const posA = positionOf(a.deviceId);
+                const posB = positionOf(b.deviceId);
+                if (!posA || !posB) return null;
+                const crossed = link.copper.ends[0] !== link.copper.ends[1];
+                const text = fill(messages.copper.canvasLabel, { category: link.copper.category, length: formatMeters(link.copper.length) }) + (crossed ? messages.copper.canvasCrossover : "");
+                return (
+                  <Text
+                    key={`${link.id}-copper`}
+                    text={text}
+                    x={(posA.x + posB.x) / 2 - 60}
+                    y={(posA.y + posB.y) / 2 + 4}
+                    width={120}
+                    align="center"
+                    fontSize={10}
+                    fill={colors["text-muted"]}
+                    listening={false}
+                  />
+                );
               })}
             {/* Fibre : sa longueur, écrite au milieu du lien, la distingue d'un câble cuivre. */}
             {showPortLabels &&

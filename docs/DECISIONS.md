@@ -554,3 +554,15 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Rien n'est écrit dans la configuration du pare-feu** : le Cloud Manager reste la seule source ; retirer un site du maillage retire ses tunnels au démarrage suivant.
 - **Clé commune dérivée de l'organisation** (empreinte NetForge) : un libellé comparé, cohérent avec le reste du VPN pédagogique.
 - **Versions** : format v33 (migration : aucun site dans le maillage), catalogue inchangé (8), moteur 0.31.0. Correcteur inchangé (v15), exercices inchangés (v5).
+
+## D-083 — Phase 12 découpée ; câble cuivre et couche physique établie au démarrage, format v34
+
+- **Découpage** (spécification §17) : 1. câbles cuivre et couche physique ; 2. défauts de paires et testeur ; 3. panneaux, prises, étiquetage et brassage ; 4. vue physique ; 5. modules SFP et fibre Ethernet. Câbles coaxiaux et téléphoniques en phase 13 (téléphonie et xDSL) ; liaisons série et câble console à planifier.
+- **Câble décrit, lien calculé** : le projet décrit le câble (catégorie, blindage, brochage de chaque extrémité, longueur réelle) ; le moteur établit le lien et son débit d'après le câble et le profil cuivre de chaque port (débits, MDI ou MDI-X, croisement automatique, comportement hors conditions). L'interface affiche ce que le moteur a établi (voyants, journal, console), elle ne décide jamais.
+- **Calcul unique au démarrage**, sans négociation simulée : la configuration est figée par exécution (D-022) ; un lien absent ou limité est expliqué à 0 s. Aucune trace nouvelle pour un projet sans anomalie.
+- **Comportement hors conditions fixé par le profil**, jamais par le hasard (exigence de la spécification) : au-delà des conditions de tous les débits, lien au plus bas débit commun signalé hors spécification (matériel gigabit), ou aucun lien (matériel 10/100 ancien). Débit retenu : le plus haut débit commun dont le câble remplit les conditions, règle du profil NetForge, documentée comme telle.
+- **Sources** : pages Wikipédia citant IEEE 802.3, ANSI/TIA-568 et ISO/IEC 11801, consultées le 2026-11-20. Les normes elles-mêmes sont payantes (TIA, ISO) ou derrière un compte (IEEE GET) ; même précédent que D-077 (classes PoE).
+- **Modèles nouveaux** pour rendre les règles observables : PC-100 et S-8 (10/100, sans croisement automatique), S-24X (quatre ports 10GBASE-T). Tous les modèles existants croisent automatiquement, comme tout port gigabit en pratique : un projet migré garde ses liens et ses débits.
+- **Catégorie 7 et 7A en S/FTP seulement** (paires blindées et écran global) ; traitées comme 6A pour les débits, faute de connecteurs de classe F modélisés.
+- **Câble hors de « show config »** : il appartient à la topologie, comme le lien lui-même ; la commande `cable` le règle depuis l'une des extrémités configurables.
+- **Versions** : format v34 (migration : cordon droit T568B de 2 m, catégorie 6, U/UTP), catalogue 9 (profils cuivre, trois modèles ajoutés), moteur 0.32.0. Correcteur inchangé (v15) : une soumission existante garde le même comportement ; exercices inchangés (v5).

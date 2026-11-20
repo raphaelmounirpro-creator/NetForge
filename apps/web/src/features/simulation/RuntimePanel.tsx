@@ -1,4 +1,5 @@
 import type { DeviceView } from "@netforge/engine";
+import { ledText } from "../../i18n/copper";
 import { useId, useMemo, type ReactNode } from "react";
 import { Button } from "../../components/ui/Button";
 import { compareNames, fill, messages } from "../../i18n";
@@ -494,6 +495,7 @@ export function RuntimePanel({
   );
   const device = session && selection?.kind === "device" ? session.devices[selection.id] : undefined;
   const linkUp = session && selection?.kind === "link" ? session.links[selection.id] : undefined;
+  const linkPhy = session && selection?.kind === "link" ? session.linkPhy[selection.id] : undefined;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4">
@@ -541,6 +543,12 @@ export function RuntimePanel({
             <span className="text-text-muted">{t.linkState} : </span>
             <State ok={linkUp} label={linkUp ? messages.simulation.linkUp : messages.simulation.linkDown} />
           </p>
+          {linkPhy && (
+            <p className="text-sm">
+              <span className="text-text-muted">{t.linkPhy} : </span>
+              <State ok={linkUp && linkPhy.status === "ok"} label={ledText(linkPhy, linkUp)} />
+            </p>
+          )}
           <Button size="sm" disabled={disabled} className="self-start" onClick={() => void simulation.setLink(selection.id, !linkUp)}>
             {linkUp ? messages.simulation.faultCut : messages.simulation.faultRestore}
           </Button>

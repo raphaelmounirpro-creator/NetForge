@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 33,
+  "schemaVersion": 34,
   "models": {
-    "catalog": 8
+    "catalog": 9
   },
   "metadata": {
     "id": "ospf-lan",
@@ -69,7 +69,16 @@
             "portId": "ge0"
           }
         ],
-        "fiber": null
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        }
       },
       {
         "id": "l2",
@@ -83,7 +92,16 @@
             "portId": "ge0"
           }
         ],
-        "fiber": null
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        }
       },
       {
         "id": "l3",
@@ -97,7 +115,16 @@
             "portId": "ge0"
           }
         ],
-        "fiber": null
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        }
       },
       {
         "id": "l4",
@@ -111,7 +138,16 @@
             "portId": "ge0"
           }
         ],
-        "fiber": null
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        }
       },
       {
         "id": "l5",
@@ -125,7 +161,16 @@
             "portId": "eth0"
           }
         ],
-        "fiber": null
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        }
       },
       {
         "id": "l6",
@@ -139,7 +184,16 @@
             "portId": "eth0"
           }
         ],
-        "fiber": null
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        }
       }
     ]
   },

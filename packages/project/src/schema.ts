@@ -29,7 +29,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 33;
+export const CURRENT_SCHEMA_VERSION = 34;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -50,6 +50,9 @@ export const LIMITS = {
   /** Longueur d'une fibre, en mètres. */
   minFiberLength: 0.1,
   maxFiberLength: 100_000,
+  /** Longueur d'un câble cuivre, en mètres (v34) : au-delà de 100 m, le lien sort des conditions des débits Ethernet. */
+  minCopperLength: 0.5,
+  maxCopperLength: 300,
   /** Perte supplémentaire d'une panne, en dB. */
   minFaultLoss: 0.1,
   maxFaultLoss: 30,
@@ -399,10 +402,30 @@ const fiberSchema = z.strictObject({
   cable: z.enum(FIBER_CABLES),
 });
 
+/** Catégories de câble à paires torsadées (ISO/IEC 11801 classes D, E, EA, F, FA). */
+export const COPPER_CATEGORIES = ["5e", "6", "6A", "7", "7A"] as const;
+/** Blindage : écran global (U sans, F feuillard, S tresse) / blindage des paires (UTP sans, FTP feuillard). */
+export const COPPER_SHIELDINGS = ["U/UTP", "F/UTP", "U/FTP", "S/FTP"] as const;
+/** Brochage d'une extrémité : deux extrémités identiques font un câble droit, différentes un câble croisé. */
+export const COPPER_WIRINGS = ["T568A", "T568B"] as const;
+
+/**
+ * Propriétés d'un câble cuivre (v34) : catégorie, blindage, brochage de chaque
+ * extrémité (dans l'ordre des extrémités du lien) et longueur réelle en mètres,
+ * indépendante de la position des symboles. null pour une fibre.
+ */
+const copperSchema = z.strictObject({
+  category: z.enum(COPPER_CATEGORIES),
+  shielding: z.enum(COPPER_SHIELDINGS),
+  ends: z.tuple([z.enum(COPPER_WIRINGS), z.enum(COPPER_WIRINGS)]),
+  length: z.number().min(LIMITS.minCopperLength).max(LIMITS.maxCopperLength),
+});
+
 const linkSchema = z.strictObject({
   id: idSchema,
   endpoints: z.tuple([endpointSchema, endpointSchema]),
   fiber: fiberSchema.nullable(),
+  copper: copperSchema.nullable(),
 });
 
 export const FAULT_KINDS = ["cut", "bend", "dirty-connector", "bad-splice", "polish-mismatch"] as const;
@@ -546,6 +569,10 @@ export type StaticRoute = DeviceConfig["staticRoutes"][number];
 export type Position = NfgDocument["layout"]["devices"][string];
 export type Annotation = NfgDocument["layout"]["annotations"][number];
 export type Fiber = NonNullable<Link["fiber"]>;
+export type Copper = NonNullable<Link["copper"]>;
+export type CopperCategory = Copper["category"];
+export type CopperShielding = Copper["shielding"];
+export type CopperWiring = Copper["ends"][number];
 export type Fault = NfgDocument["faults"][number];
 export type FaultKind = Fault["kind"];
 export type FaultTarget = Fault["target"];

@@ -40,7 +40,7 @@ import {
 } from "@netforge/project";
 import type { CommandErrorCode, CommandOutcome, SimCommand } from "./commands.js";
 import { BROADCAST_MAC, isGroupMac, multicastMac, vrrpMac, type MacAddress } from "./mac.js";
-import { buildNetwork, isPortUp, peerOf, runtimeAddress, ssidPortId, type RuntimeDevice, type RuntimeDhcpPool, type RuntimeLink, type RuntimeNetwork, type RuntimePort, type RuntimeSsid, type RuntimeTunnel } from "./network.js";
+import { buildNetwork, carries, isPortUp, peerOf, runtimeAddress, ssidPortId, type RuntimeDevice, type RuntimeDhcpPool, type RuntimeLink, type RuntimeNetwork, type RuntimePort, type RuntimeSsid, type RuntimeTunnel } from "./network.js";
 import { DEFAULT_PARAMETERS, PING_DEFAULTS, type SimulationLimits, type SimulationParameters } from "./parameters.js";
 import {
   DHCP_CLIENT_PORT,
@@ -193,6 +193,7 @@ type EventValue =
   | { readonly type: "mgmt-out"; readonly deviceId: string; readonly frame: EthernetFrame; readonly exchange: string | null }
   | { readonly type: "cloud-tick"; readonly deviceId: string }
   | { readonly type: "poe-start" }
+  | { readonly type: "phy-start" }
   | { readonly type: "cloud-update"; readonly deviceId: string; readonly generation: number }
   | {
       readonly type: "wifi-assoc";
@@ -1090,6 +1091,8 @@ export class Simulation {
     }
     for (const [deviceId, state] of this.computePower()) this.power.set(deviceId, state);
     if (this.power.size > 0) this.schedule(0, { type: "poe-start" });
+    // Couche physique : seuls les câbles sans lien, limités ou hors spécification sont expliqués à 0 s.
+    if ([...this.network.links.values()].some((link) => link.phy.status !== "ok")) this.schedule(0, { type: "phy-start" });
     this.tree = computeSpanningTree(this.network, this.isUp);
     this.initStp();
     // Les postes en DHCP demandent une adresse dès le démarrage (sans l'attente aléatoire de 1 à 10 s).
@@ -1532,7 +1535,7 @@ export class Simulation {
       pings: [...this.sessions.values()].map((session) => pingView(session)),
       lookups: [...this.dnsQueries.values()].filter((query) => query.pingSessionId === null && query.connectionId === null).map((query) => lookupView(query)),
       connections: [...this.connections.values()].map((connection) => connectionView(connection)),
-      links: [...this.network.links.values()].map((link) => ({ linkId: link.id, up: link.up })),
+      links: [...this.network.links.values()].map(linkView),
     };
   }
 
@@ -1561,7 +1564,7 @@ export class Simulation {
     const links: LinkView[] = [];
     for (const id of this.dirtyLinks) {
       const link = this.network.links.get(id);
-      if (link) links.push({ linkId: link.id, up: link.up });
+      if (link) links.push(linkView(link));
     }
     this.dirtyDevices.clear();
     this.dirtyPings.clear();
@@ -1734,6 +1737,9 @@ export class Simulation {
         return;
       case "poe-start":
         this.onPoeStart();
+        return;
+      case "phy-start":
+        this.onPhyStart();
         return;
       case "cloud-update":
         this.onCloudUpdate(value.deviceId, value.generation);
@@ -2297,6 +2303,31 @@ export class Simulation {
     };
   }
 
+  /** État initial de la couche physique, expliqué à 0 s : câbles sans lien, à débit limité ou hors spécification. */
+  private onPhyStart(): void {
+    for (const link of this.network.links.values()) {
+      const { phy } = link;
+      if (phy.status === "ok") continue;
+      const [a, b] = link.ends;
+      const device = this.device(a.deviceId);
+      const params = {
+        linkId: link.id,
+        deviceName: device.name,
+        portId: a.portId,
+        otherDeviceName: this.device(b.deviceId).name,
+        otherPortId: b.portId,
+        speedMbps: phy.speedMbps,
+        maxSpeedMbps: phy.maxSpeedMbps,
+        reason: phy.reason,
+        crossover: phy.crossover,
+        category: link.copper?.category ?? null,
+        lengthM: link.copper?.length ?? null,
+      };
+      const code = phy.status === "no-link" ? "phy.no-link" : phy.status === "limited" ? "phy.limited" : "phy.out-of-spec";
+      this.emit(code, params, { device, port: device.portById.get(a.portId) });
+    }
+  }
+
   /** État initial, expliqué à 0 s : équipements alimentés ou restés éteints. */
   private onPoeStart(): void {
     for (const [deviceId, state] of this.power) {
@@ -2379,7 +2410,7 @@ export class Simulation {
     tables.pending.clear();
     tables.macTable.clear();
     this.dirtyDevices.add(device.id);
-    for (const link of this.linksOf(device)) if (link.up) this.linkStateChanged(link, false);
+    for (const link of this.linksOf(device)) if (carries(link)) this.linkStateChanged(link, false);
     if (device.poeBudgetW !== null) this.updatePower(exchange);
   }
 
@@ -2393,7 +2424,7 @@ export class Simulation {
     const managed = this.managed.get(device.id);
     if (managed) managed.status = "no-address";
     this.dirtyDevices.add(device.id);
-    for (const link of this.linksOf(device)) if (link.up) this.linkStateChanged(link, true);
+    for (const link of this.linksOf(device)) if (carries(link)) this.linkStateChanged(link, true);
     for (const port of device.ports) {
       const client = this.dhcpClients.get(dhcpClientKey(device.id, port.portId));
       if (client) this.startDiscover(client);
@@ -2462,7 +2493,7 @@ export class Simulation {
       if (port.role !== "physical" || port.parent !== null || before.has(port.portId) || !after.has(port.portId)) continue;
       this.emit("switch.port-disabled", {}, { device, port, exchange });
       const link = port.linkId === null ? undefined : this.network.links.get(port.linkId);
-      if (link?.up) this.linkStateChanged(link, false);
+      if (link && carries(link)) this.linkStateChanged(link, false);
     }
     this.dirtyDevices.add(device.id);
     this.updatePower(exchange);
@@ -3821,11 +3852,13 @@ export class Simulation {
     const link = this.network.links.get(linkId);
     if (!link) return;
     const changed = link.up !== up;
+    const carried = carries(link);
     link.up = up;
     this.emit(up ? "command.link-up" : "command.link-down", { linkId, changed });
     if (!changed) return;
     this.dirtyLinks.add(linkId);
-    this.linkStateChanged(link, up);
+    // Sans lien physique, couper ou rebrancher le câble ne change rien au réseau.
+    if (carries(link) !== carried) this.linkStateChanged(link, up);
     // PoE : un câble coupé prive de courant l'équipement qu'il alimentait (et libère son budget).
     this.updatePower(null);
   }
@@ -4018,7 +4051,8 @@ export class Simulation {
       return false;
     }
     const link = this.network.links.get(port.linkId);
-    if (!link?.up) {
+    // Câble coupé, ou sans lien physique établi (croisement, conditions du câble) : rien n'est émis.
+    if (!link || !carries(link)) {
       this.emit("eth.link-down", { linkId: port.linkId }, where);
       return false;
     }
@@ -4026,7 +4060,7 @@ export class Simulation {
     const peerPort = this.device(peer.deviceId).portById.get(peer.portId);
     if (!peerPort) return false;
     const bytes = frameBytes(frame);
-    const speed = Math.min(port.speedMbps, peerPort.speedMbps);
+    const speed = link.phy.speedMbps ?? Math.min(port.speedMbps, peerPort.speedMbps);
     const serialization = Math.ceil(((bytes + ETHERNET_WIRE_OVERHEAD_BYTES) * 8 * 1000) / speed);
     const departure = Math.max(this.clock + this.latency(device), port.txFreeAt);
     port.txFreeAt = departure + serialization;
@@ -8450,6 +8484,10 @@ function routeParams(route: Route, destination: number): TraceParams {
     nextHop: route.nextHop === null ? null : formatIpv4(route.nextHop),
     outPort: route.port?.portId ?? null,
   };
+}
+
+function linkView(link: RuntimeLink): LinkView {
+  return { linkId: link.id, up: link.up, phy: link.phy };
 }
 
 function pingView(session: PingSession): PingView {

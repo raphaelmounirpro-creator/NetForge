@@ -447,6 +447,30 @@ function migrateV32toV33(doc: Record<string, unknown>): Record<string, unknown> 
 }
 
 /**
+ * v33 → v34 : catalogue 9 (profils cuivre, sans changement pour les modèles existants) ; chaque
+ * câble cuivre reçoit le câble par défaut (catégorie 6, U/UTP, droit T568B, 2 m), entre ports à
+ * croisement automatique : le lien et son débit restent ceux d'avant. Une fibre n'a pas de cuivre.
+ */
+function migrateV33toV34(doc: Record<string, unknown>): Record<string, unknown> {
+  const topology = doc["topology"];
+  const links = isRecord(topology) ? topology["links"] : undefined;
+  return {
+    ...doc,
+    schemaVersion: 34,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 8 ? { ...doc["models"], catalog: 9 } : doc["models"],
+    topology:
+      isRecord(topology) && Array.isArray(links)
+        ? {
+            ...topology,
+            links: links.map((link: unknown) =>
+              isRecord(link) ? { ...link, copper: link["fiber"] === null ? { category: "6", shielding: "U/UTP", ends: ["T568B", "T568B"], length: 2 } : null } : link,
+            ),
+          }
+        : topology,
+  };
+}
+
+/**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
  */
@@ -483,6 +507,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   30: migrateV30toV31,
   31: migrateV31toV32,
   32: migrateV32toV33,
+  33: migrateV33toV34,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

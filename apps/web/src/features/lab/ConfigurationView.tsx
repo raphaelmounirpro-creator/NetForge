@@ -4,6 +4,7 @@ import { Button } from "../../components/ui/Button";
 import { fill, messages } from "../../i18n";
 import { deviceIssues } from "./properties/PropertiesPanel";
 import { formatLength } from "../optics/format";
+import { formatMeters } from "../../i18n/copper";
 import { useLabStore, type OpenProject } from "./store";
 
 const t = messages.configuration;
@@ -121,7 +122,16 @@ export function ConfigurationView({ projectId, project }: { projectId: string; p
                     <td className={`${cell} font-mono text-text`}>{endA}</td>
                     <td className={`${cell} font-mono text-text`}>{endB}</td>
                     <td className={`${cell} text-text`}>
-                      {link.fiber ? fill(t.fiber, { length: formatLength(link.fiber.length), type: link.fiber.type }) : t.copper}
+                      {link.fiber
+                        ? fill(t.fiber, { length: formatLength(link.fiber.length), type: link.fiber.type })
+                        : link.copper
+                          ? fill(t.copper, {
+                              category: link.copper.category,
+                              shielding: link.copper.shielding,
+                              length: formatMeters(link.copper.length),
+                              kind: link.copper.ends[0] === link.copper.ends[1] ? messages.copper.straight : messages.copper.crossover,
+                            })
+                          : ""}
                     </td>
                     <td className={`${cell} flex flex-wrap gap-2`}>
                       {/* Alternative clavier au canevas : la fiche du lien (fibre comprise) s'ouvre dans le panneau de droite. */}

@@ -12,6 +12,7 @@ import {
   domainsScenario,
   cloudScenario,
   wifiScenario,
+  copperScenario,
   bgpScenario,
   TRACE_CODES,
   createSimulation,
@@ -32,10 +33,12 @@ import {
   type SimCommand,
   type TraceEntry,
 } from "@netforge/engine";
-import { addStaticRoute, disconnect, setDefaultGateway, setDnsServer, setFirewallPolicy, setInterfaceIpv4, setListeningPort, setSwitchport, type NfgDocument } from "@netforge/project";
+import { addStaticRoute, disconnect, getModel, setDefaultGateway, setDnsServer, setFirewallPolicy, setInterfaceIpv4, setListeningPort, setSwitchport, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { firewallLogText, managedLines } from "./firewall";
 import { showPoe } from "./poe";
+import { copperPortsText, ledText } from "./copper";
+import { showInterfaces } from "./console";
 import { accessPointClientLines, formatTraffic } from "./wifi";
 import {
   buildNameIndex,
@@ -1379,6 +1382,102 @@ describe("PoE : textes", () => {
     expect(showPoe(sw1?.poe ?? null, names)).toEqual(["Budget 60 W · 60 W réservés", "ge2 · refusé · AP1", "ge4 · alimente · AP2 · 30 W", "ge5 · alimente · AP3 · 30 W"]);
     const ap1 = cut.snapshot.devices.find((device) => device.deviceId === "ap1");
     expect(showPoe(ap1?.poe ?? null, names)).toEqual(["Éteint : budget PoE de SW1 insuffisant (30 W demandés)"]);
+  });
+});
+
+describe("Câblage cuivre : textes", () => {
+  function copperRun(doc: NfgDocument, steps: readonly SimCommand[] = []) {
+    const created = createSimulation(doc);
+    if (!created.ok) throw new Error("document refusé");
+    const sim = created.simulation;
+    const trace: TraceEntry[] = [...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace];
+    for (const step of steps) {
+      if (!sim.enqueue(step).ok) throw new Error(`commande refusée : ${step.type}`);
+      trace.push(...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace);
+    }
+    return { trace, snapshot: sim.snapshot() };
+  }
+  /** Poste relié à un switch par le câble donné (catégorie 6, longueur, brochages). */
+  function cabled(pc: "PC" | "PC-100", sw: "S-24" | "S-8", length: number, ends: readonly ["T568A" | "T568B", "T568A" | "T568B"]) {
+    return new ScenarioBuilder("cable", "Câble")
+      .device("pc1", pc, 100, 100)
+      .device("sw1", sw, 300, 100)
+      .link("pc1", "eth0", "sw1", sw === "S-8" ? "fe1" : "ge1")
+      .copper({ length, ends: [...ends] })
+      .build();
+  }
+  const runs = {
+    workshop: copperRun(copperScenario(), [{ type: "ping", deviceId: "pc1", destination: "192.168.10.2", count: 1 }]),
+    long: copperRun(cabled("PC", "S-24", 150, ["T568B", "T568B"])),
+    strict: copperRun(cabled("PC-100", "S-8", 150, ["T568B", "T568B"])),
+    crossed: copperRun(cabled("PC-100", "S-8", 3, ["T568A", "T568B"])),
+  };
+  const text = (run: keyof typeof runs, code: string, level: "beginner" | "technical" = "beginner") => {
+    const { trace, snapshot } = runs[run];
+    const entry = trace.find((item) => item.code === code);
+    return entry ? formatTrace(entry, buildNameIndex(snapshot.devices), level) : "";
+  };
+
+  it("explique chaque état de la couche physique aux deux niveaux, sans paramètre manquant", () => {
+    const seen = new Set<string>();
+    for (const { trace, snapshot } of Object.values(runs)) {
+      const names = buildNameIndex(snapshot.devices);
+      for (const entry of trace) {
+        if (!entry.code.startsWith("phy.")) continue;
+        seen.add(entry.code);
+        for (const level of ["beginner", "technical"] as const) {
+          expect(formatTrace(entry, names, level), entry.code + " " + level).not.toMatch(/\{\w+\}|undefined|null|NaN/);
+        }
+      }
+    }
+    for (const code of TRACE_CODES.filter((item) => item.startsWith("phy."))) expect(seen, code).toContain(code);
+    expect([traceCategory("phy.no-link"), traceCategory("phy.limited")]).toEqual(["link", "link"]);
+  });
+
+  it("formule le croisement, le débit limité par la catégorie, le câble trop long", () => {
+    expect(text("workshop", "phy.no-link")).toBe(
+      "Aucun lien sur le câble SW1 fe8 ↔ SW2 fe8 : câble droit entre deux ports de même brochage, sans croisement automatique : il faut un câble croisé.",
+    );
+    expect(text("crossed", "phy.no-link")).toBe(
+      "Aucun lien sur le câble PC1 eth0 ↔ SW1 fe1 : câble croisé entre un port MDI et un port MDI-X, sans croisement automatique : il faut un câble droit.",
+    );
+    expect(text("workshop", "phy.limited")).toBe(
+      "Le câble X1 te1 ↔ X2 te1 établit le lien à 1 Gb/s au lieu de 10 Gb/s : en catégorie 6, 70 m, le câble ne remplit pas les conditions de 10 Gb/s.",
+    );
+    expect(text("workshop", "phy.limited", "technical")).toContain("10 Gb/s exige pour la catégorie 6 une longueur d'au plus 55 m ; câble de 70 m");
+    expect(text("long", "phy.out-of-spec")).toBe(
+      "Le câble PC1 eth0 ↔ SW1 ge1 est hors spécification (catégorie 6, 150 m) : le lien s'établit quand même au plus bas débit commun, 10 Mb/s.",
+    );
+    expect(text("strict", "phy.no-link")).toBe(
+      "Aucun lien sur le câble PC1 eth0 ↔ SW1 fe1 : en catégorie 6, 150 m, le câble ne remplit les conditions d'aucun débit commun et le profil d'un des ports refuse alors le lien.",
+    );
+  });
+
+  it("voyants, « show interfaces » et ports d'un modèle", () => {
+    const { snapshot } = runs.workshop;
+    const phy = Object.fromEntries(snapshot.links.map((link) => [link.linkId, link.phy]));
+    const up = Object.fromEntries(snapshot.links.map((link) => [link.linkId, link.up]));
+    const led = (linkId: string, cableUp: boolean) => {
+      const value = phy[linkId];
+      if (!value) throw new Error(`câble absent : ${linkId}`);
+      return ledText(value, cableUp);
+    };
+    expect([led("l1", true), led("l3", true), led("l6", true), led("l1", false)]).toEqual([
+      "lien établi à 100 Mb/s",
+      "aucun lien",
+      "lien limité à 1 Gb/s (ports jusqu'à 10 Gb/s)",
+      "câble coupé",
+    ]);
+    const sw1 = snapshot.devices.find((device) => device.deviceId === "sw1");
+    if (!sw1) throw new Error("SW1 absent");
+    const lines = showInterfaces(sw1, phy, up);
+    expect(lines[0]).toContain("Lien physique");
+    expect(lines.find((line) => line.startsWith("fe1"))).toContain("lien établi à 100 Mb/s");
+    expect(lines.find((line) => line.startsWith("fe8"))).toContain("aucun lien");
+    expect(copperPortsText(getModel("S-24X"))).toBe(
+      "24 port(s) RJ45 10 Mb/s / 100 Mb/s / 1 Gb/s, MDI-X, croisement automatique ; 4 port(s) RJ45 100 Mb/s / 1 Gb/s / 10 Gb/s, MDI-X, croisement automatique",
+    );
+    expect(copperPortsText(getModel("PC-100"))).toBe("1 port(s) RJ45 10 Mb/s / 100 Mb/s, MDI, sans croisement automatique");
   });
 });
 

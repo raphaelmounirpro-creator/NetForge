@@ -1,4 +1,5 @@
 import { findPort, firmwareOf, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
+import { shieldingAllowed } from "./copper.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
@@ -513,7 +514,8 @@ function intendedSwitchport(doc: NfgDocument, deviceId: string, portId: string):
 
 /**
  * Compatibilité des connectiques : un câble relie deux ports de même support
- * (cuivre ou fibre) ; un lien fibre porte ses propriétés, un câble cuivre n'en a pas.
+ * (cuivre ou fibre) ; un lien fibre porte ses propriétés de fibre, un câble cuivre
+ * celles de son câble (v34), chacun seulement les siennes.
  */
 function checkMedia(link: Link, devices: ReadonlyMap<string, Device>): Issue[] {
   const ends = link.endpoints.map((end) => {
@@ -541,6 +543,11 @@ function checkMedia(link: Link, devices: ReadonlyMap<string, Device>): Issue[] {
   }
   if (a.port.medium === "fiber" && link.fiber === null) return [error("link.fiber-missing", { linkId: link.id })];
   if (a.port.medium !== "fiber" && link.fiber !== null) return [error("link.fiber-unexpected", { linkId: link.id })];
+  if (a.port.medium === "rj45" && link.copper === null) return [error("link.copper-missing", { linkId: link.id })];
+  if (a.port.medium !== "rj45" && link.copper !== null) return [error("link.copper-unexpected", { linkId: link.id })];
+  if (link.copper && !shieldingAllowed(link.copper.category, link.copper.shielding)) {
+    return [error("link.copper-shielding", { category: link.copper.category, shielding: link.copper.shielding })];
+  }
   return [];
 }
 
