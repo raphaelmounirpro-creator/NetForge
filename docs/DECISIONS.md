@@ -666,3 +666,14 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - modules série (avec les liaisons série) ;
   - bilan de puissance optique des modules Ethernet (puissances d'émission, sensibilités) ;
   - modules d'autres formats.
+
+## D-088 — Phase 13 découpée en quatre tranches
+
+- **Découpage** (spécification §17) :
+  1. lignes téléphoniques et xDSL estimé ;
+  2. téléphonie analogique élémentaire ;
+  3. SIP simplifié ;
+  4. VLAN voix, QoS, congestion et score de qualité.
+- **Ordre** : la ligne téléphonique et le modem DSL servent aux deux tranches suivantes (voix et ADSL partagent la paire) ; le score de qualité exige des flux de voix (SIP) et une congestion mesurable.
+- **Méthode, comme à la phase 12** : la configuration décrit (ligne, numéros, extensions) ; le moteur établit le résultat (débit synchronisé, appel, qualité) et l'explique ; tout modèle chiffré est sourcé et daté, ou présenté comme un modèle NetForge avec ses hypothèses, jamais comme une mesure réelle.
+- **Exclus de la phase** : câble coaxial et DOCSIS (avec l'accès opérateur), G.fast et vectoring, codecs autres que G.711 et G.729, signalisation téléphonique réelle.

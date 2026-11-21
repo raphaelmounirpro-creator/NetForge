@@ -23,9 +23,57 @@ Détail des preuves : commits `6b49de3` à `aff43fc`. Limites restantes : Docker
 
 Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests unitaires seulement ; éditeur prévu pour ≥ 1 024 px.
 
-## Phase active : 12 — Cuivre et câblage physique
+## Phase active : 13 — Téléphonie et xDSL
 
-**État : en cours.** Phase 11 validée par le propriétaire le 2026-11-20 (« lance la 12 »). Tranche 1 (câbles cuivre et couche physique) terminée et vérifiée le 2026-11-20 ; découpage et choix : D-083. Tranche 2 (défauts de paires et testeur) terminée et vérifiée le 2026-11-21, valeurs du testeur selon un modèle pédagogique NetForge (choix du propriétaire, « 2 modèle pédagogique ») ; choix : D-084. Tranche 3 (panneaux, prises, étiquetage et brassage) terminée et vérifiée le 2026-11-21 ; choix : D-085. Tranche 4 (vue physique) terminée et vérifiée le 2026-11-21 ; choix : D-086. Tranche 5 (modules SFP et fibre Ethernet) terminée et vérifiée le 2026-11-21 ; choix : D-087. **Toutes les tranches de la phase 12 sont livrées ; phase en attente de validation du propriétaire.**
+**État : en cours.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088.
+
+### Périmètre retenu
+
+La ligne « phase 13 » de la feuille de route (TEL-01, TEL-02 ; spécification §16 F, avec les câbles téléphoniques, téléphones IP et modems DSL de §16 A) couvre un module entier : elle est découpée (spécification §17). Exigences structurantes de la spécification :
+- xDSL ADSL2+/VDSL2 **estimé, avec hypothèses affichées** ;
+- téléphonie analogique **élémentaire** ;
+- SIP **simplifié**, extensions, appels, VLAN voix, PoE, QoS, congestion ;
+- score de qualité **explicitement simulé**.
+
+- Dépend de : phase 7 (VLAN, DHCP), phase 11 (PoE), phase 12 (câble cuivre, défauts, profils).
+- Inclus, dans l'ordre :
+  1. **Lignes téléphoniques et xDSL estimé** :
+     - câble téléphonique (paire, diamètre des conducteurs, longueur réelle) ;
+     - DSLAM et modem DSL ;
+     - débit synchronisé ADSL2+ ou VDSL2 estimé par le moteur d'après la ligne, hypothèses affichées ;
+     - trafic Ethernet limité au débit synchronisé, dans chaque sens.
+  2. **Téléphonie analogique élémentaire** :
+     - poste analogique, filtre ADSL, central téléphonique simulé avec numéros ;
+     - décroché, tonalité, numérotation, sonnerie, conversation, raccroché ;
+     - occupé et numéro inconnu.
+  3. **SIP simplifié** :
+     - téléphone IP alimenté en PoE et IPBX ;
+     - extensions et comptes, enregistrement, établissement et fin d'appel ;
+     - messages SIP observables dans la trace.
+  4. **VLAN voix, QoS, congestion et score de qualité** :
+     - flux de voix (paquets RTP à cadence fixe) ;
+     - VLAN voix et marquage DSCP, file prioritaire ;
+     - générateur de trafic pour provoquer une congestion ;
+     - retard, gigue et pertes mesurés, score de qualité calculé selon un modèle explicitement simulé.
+- Exclus (restent dans la feuille de route) :
+  - câble coaxial et modem câble (DOCSIS), à planifier avec l'accès opérateur ;
+  - G.fast, vectoring, bonding ;
+  - codecs autres que G.711 et G.729, vidéo, messagerie vocale, fax ;
+  - signalisation téléphonique réelle (Q.931, SS7).
+- Données : nouvelles versions du format (migrations explicites) ; aucune donnée personnelle (numéros et extensions fictifs).
+
+### Scénarios d'acceptation
+
+| Tranche | Critère | État |
+|---|---|---|
+| Lignes et xDSL | Débit ADSL2+ ou VDSL2 estimé d'après la longueur et le diamètre de la ligne, décroissant avec la longueur, hypothèses et sources affichées ; ping à travers modem et DSLAM avec une sérialisation au débit synchronisé de chaque sens ; défaut de ligne (paire coupée) : pas de synchronisation, expliqué | à faire |
+| Téléphonie analogique | Appel entre deux postes analogiques par le central : tonalité, sonnerie, conversation, raccroché ; occupé et numéro inconnu expliqués ; voix et ADSL sur la même paire grâce au filtre | à faire |
+| SIP | Téléphones IP alimentés en PoE, enregistrés sur l'IPBX ; appel entre deux extensions, messages SIP dans la trace ; extension inconnue ou téléphone non enregistré expliqués | à faire |
+| VLAN voix et qualité | Voix dans son VLAN, marquage DSCP ; sous congestion, qualité dégradée sans priorité et préservée avec, score affiché comme simulé avec ses hypothèses | à faire |
+
+## Phase 12 — Cuivre et câblage physique : validée par le propriétaire (2026-11-21)
+
+**État : terminée et vérifiée le 2026-11-21, validée par le propriétaire le 2026-11-21 (« lance la 13 »).** Phase 11 validée par le propriétaire le 2026-11-20 (« lance la 12 »). Tranche 1 (câbles cuivre et couche physique) terminée et vérifiée le 2026-11-20 ; découpage et choix : D-083. Tranche 2 (défauts de paires et testeur) terminée et vérifiée le 2026-11-21, valeurs du testeur selon un modèle pédagogique NetForge (choix du propriétaire, « 2 modèle pédagogique ») ; choix : D-084. Tranche 3 (panneaux, prises, étiquetage et brassage) terminée et vérifiée le 2026-11-21 ; choix : D-085. Tranche 4 (vue physique) terminée et vérifiée le 2026-11-21 ; choix : D-086. Tranche 5 (modules SFP et fibre Ethernet) terminée et vérifiée le 2026-11-21 ; choix : D-087. Toutes les tranches sont livrées et tous les critères d'acceptation atteints ; non poussée sur GitHub (Git Credential Manager ne peut pas ouvrir sa fenêtre depuis la session : push à lancer par le propriétaire), non déployée.
 
 ### Périmètre retenu
 
