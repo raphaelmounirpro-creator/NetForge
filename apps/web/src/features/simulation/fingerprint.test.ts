@@ -1,4 +1,4 @@
-import { ftthScenario, lanScenario, moduleScenario, wifiScenario } from "@netforge/engine";
+import { dslScenario, ftthScenario, lanScenario, moduleScenario, wifiScenario } from "@netforge/engine";
 import { addDevice, addFault, connectPorts, setCloudSite, setFiber, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { networkFingerprint } from "./fingerprint";
@@ -29,6 +29,12 @@ describe("empreinte du réseau simulé", () => {
     const modules = moduleScenario();
     const changed = ok(setFiber(modules, { linkId: "l2", fiber: { length: 300, type: "OM4", cable: "short" } }));
     expect(networkFingerprint(changed)).not.toBe(networkFingerprint(modules));
+  });
+
+  it("change avec une ligne téléphonique coupée", () => {
+    const line = dslScenario();
+    const cut = ok(addFault(line, { id: "c1", kind: "line-cut", target: { kind: "link", linkId: "l2" }, extraLoss: null, positionM: 100 }));
+    expect(networkFingerprint(cut)).not.toBe(networkFingerprint(line));
   });
 
   it("change dès qu'un équipement IP est ajouté", () => {

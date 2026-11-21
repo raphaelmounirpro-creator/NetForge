@@ -677,3 +677,23 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Ordre** : la ligne téléphonique et le modem DSL servent aux deux tranches suivantes (voix et ADSL partagent la paire) ; le score de qualité exige des flux de voix (SIP) et une congestion mesurable.
 - **Méthode, comme à la phase 12** : la configuration décrit (ligne, numéros, extensions) ; le moteur établit le résultat (débit synchronisé, appel, qualité) et l'explique ; tout modèle chiffré est sourcé et daté, ou présenté comme un modèle NetForge avec ses hypothèses, jamais comme une mesure réelle.
 - **Exclus de la phase** : câble coaxial et DOCSIS (avec l'accès opérateur), G.fast et vectoring, codecs autres que G.711 et G.729, signalisation téléphonique réelle.
+
+## D-089 — Lignes téléphoniques et débit xDSL estimé, format v39
+
+- **Ligne décrite, synchronisation estimée** :
+  - le projet décrit la ligne (longueurs en 4/10 et 6/10 mm, les deux diamètres pour lesquels un affaiblissement linéique est sourcé) ;
+  - le moteur estime la synchronisation au démarrage d'après l'affaiblissement (D-022), selon la technologie du DSLAM ;
+  - l'interface affiche les débits **avec leurs hypothèses et leurs sources**, comme une estimation.
+- **Modèle** :
+  - ADSL2+ : le tableau publié affaiblissement → débit (Wikipédia « ADSL », base Ariase 2009), interpolé ; aucune synchronisation au-delà du dernier point, choix prudent ;
+  - VDSL2 17a : interpolation entre les repères publiés (500 m, 1 km, équivalence ADSL2+ à 2 km) ;
+  - débits montants : plafond sourcé pour l'ADSL (1 024 kbit/s), proportion NetForge pour le reste, déclarée comme telle ;
+  - sans bruit ni hasard : même ligne, même débit.
+- **Asymétrie dans le moteur** : une ligne synchronisée porte un débit par sens ; chaque trame est sérialisée au débit de son sens d'émission (descendant : du DSLAM vers le modem).
+- **DSLAM et modem en ponts de niveau 2** (VLAN 1) : le modem en pont suffit pour la voix et les données de la phase ; la box routeur (NAT, DHCP) relève de l'accès opérateur, à planifier.
+- **Ligne coupée** : défaut du formateur rangé avec les pannes du projet (masqué en exercice), pris en compte par l'empreinte de simulation.
+- **Versions** :
+  - format v39 (migration : aucune ligne) ;
+  - catalogue 14 (DSLAM-A24, DSLAM-V24, BOX-DSL) ;
+  - moteur 0.36.0 ;
+  - correcteur v15 et exercices v5 inchangés.

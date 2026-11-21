@@ -90,7 +90,7 @@ describe("liens optiques et compatibilité des connectiques", () => {
     expect(codes({ ...copper, topology: { ...copper.topology, links: copperLinks } })).toEqual(["link.fiber-unexpected"]);
 
     const mixed = projectWith(["pc1", "PC"], ["ont1", "ONT-1G"]);
-    const mixedLink = { id: "l1", endpoints: [{ deviceId: "pc1", portId: "eth0" }, { deviceId: "ont1", portId: "pon" }], fiber: null, copper: null, label: null };
+    const mixedLink = { id: "l1", endpoints: [{ deviceId: "pc1", portId: "eth0" }, { deviceId: "ont1", portId: "pon" }], fiber: null, copper: null, label: null, line: null };
     expect(codes({ ...mixed, topology: { ...mixed.topology, links: [mixedLink] } })).toEqual(["link.incompatible-media"]);
   });
 });

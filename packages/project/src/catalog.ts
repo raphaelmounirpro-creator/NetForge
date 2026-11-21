@@ -1,3 +1,4 @@
+import type { DslTechnology } from "./dsl.js";
 /**
  * Catalogue des modèles d'équipements génériques NetForge.
  *
@@ -20,8 +21,9 @@
  * le réseau.
  * Version 13 : emplacements de modules SFP/SFP+ ; switch S-24S (remplacement à chaud) et routeur R-300
  * (sans remplacement à chaud) ajoutés, aucun modèle existant modifié.
+ * Version 14 : accès xDSL ; DSLAM ADSL2+ et VDSL2, modem DSL (aucun modèle existant modifié).
  */
-export const CATALOG_VERSION = 13;
+export const CATALOG_VERSION = 14;
 
 export type DeviceKind =
   | "pc"
@@ -38,15 +40,18 @@ export type DeviceKind =
   | "pto"
   | "splice-box"
   | "patch-panel"
-  | "outlet";
+  | "outlet"
+  | "dslam"
+  | "modem";
 
 /**
  * Connectique physique : un câble ne relie que deux ports de même support ; une interface sans fil
  * (« wifi ») ne se câble jamais. « idc » (v11) : raccordement arrière d'un panneau ou d'une prise,
  * où le câble d'installation est serti (connecteur autodénudant) ; il ne reçoit jamais de cordon.
  * « sfp » (v13) : emplacement de module ; son support effectif est celui du module inséré.
+ * « rj11 » (v14) : prise de ligne téléphonique (paire de cuivre téléphonique, xDSL et voix).
  */
-export type PortMedium = "rj45" | "fiber" | "wifi" | "idc" | "sfp";
+export type PortMedium = "rj45" | "fiber" | "wifi" | "idc" | "sfp" | "rj11";
 
 /** Connecteur optique : format (SC, LC) et polissage (APC angle, UPC droit). */
 export type FiberConnector = "SC/APC" | "SC/UPC" | "LC/APC" | "LC/UPC";
@@ -143,6 +148,11 @@ export interface DeviceModelSpec {
    * chaud : un module s'insère ou se retire pendant le fonctionnement ; sinon, l'équipement doit être arrêté.
    */
   cages?: { readonly hotSwap: boolean };
+  /**
+   * Équipement xDSL (v14) : DSLAM (côté central, une technologie) ou modem (côté abonné, qui se
+   * synchronise sur la technologie du DSLAM, ADSL2+ ou VDSL2).
+   */
+  dsl?: { readonly role: "dslam" | "modem"; readonly technology: DslTechnology };
 }
 
 /** Versions fictives des micrologiciels NetForge (aucun micrologiciel réel). */
@@ -206,6 +216,23 @@ function copperPassive(kind: "patch-panel" | "outlet", namePrefix: string, count
   };
 }
 
+/** Prises de ligne téléphonique (RJ11) : le débit est celui de la synchronisation xDSL. */
+function lineJacks(prefix: string, from: number, to: number): PortSpec[] {
+  return Array.from({ length: to - from + 1 }, (_, index) => ({ id: `${prefix}${String(from + index)}`, medium: "rj11" as const, speedMbps: 0, connector: null }));
+}
+
+/** DSLAM : 24 lignes et un port gigabit vers le réseau de l'opérateur. */
+function dslam(technology: DslTechnology): DeviceModelSpec {
+  return {
+    kind: "dslam",
+    namePrefix: "DSLAM",
+    ipCapable: false,
+    ports: [...lineJacks("dsl", 1, 24), ...rj45Ports("ge", 1, 1, COPPER_PROFILES.gigabitSwitch)],
+    rackUnits: 1,
+    dsl: { role: "dslam", technology },
+  };
+}
+
 /** Emplacements de modules : sans débit propre, celui du module inséré s'applique. */
 function cagePorts(prefix: string, from: number, to: number): PortSpec[] {
   return Array.from({ length: to - from + 1 }, (_, index) => ({ id: `${prefix}${String(from + index)}`, medium: "sfp" as const, speedMbps: 0, connector: null }));
@@ -264,6 +291,16 @@ export const DEVICE_MODELS = {
     ports: [...rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), ...cagePorts("sfp", 1, 4)],
     rackUnits: 1,
     cages: { hotSwap: true },
+  },
+  "DSLAM-A24": dslam("adsl2+"),
+  "DSLAM-V24": dslam("vdsl2"),
+  "BOX-DSL": {
+    kind: "modem",
+    namePrefix: "BOX",
+    ipCapable: false,
+    // Modem en pont : la ligne et quatre ports LAN, sans routage ni adresse (choix NetForge).
+    ports: [...lineJacks("dsl", 0, 0), ...rj45Ports("lan", 1, 4, COPPER_PROFILES.gigabitSwitch)],
+    dsl: { role: "modem", technology: "vdsl2" },
   },
   "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE, rackUnits: 1 },
   "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
@@ -374,7 +411,7 @@ export function hasHostStack(modelId: DeviceModelId): boolean {
 
 /** Pont de niveau 2 (commutation, VLAN) : switch ou point d'accès. */
 export function isBridge(kind: DeviceKind): boolean {
-  return kind === "switch" || kind === "ap";
+  return kind === "switch" || kind === "ap" || kind === "dslam" || kind === "modem";
 }
 
 /** Équipement qui relaie des paquets IPv4 entre ses interfaces (routes statiques, ARP de routeur) : routeur ou pare-feu. */

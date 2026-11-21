@@ -2,7 +2,7 @@
 // scénarios versionnés du moteur. Usage : pnpm build:packages, puis
 // node apps/web/e2e/fixtures/generate.mjs (un test unitaire vérifie la synchronisation).
 import { writeFileSync } from "node:fs";
-import { appsScenario, bgpScenario, dhcpScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, remoteAccessScenario, haScenario, domainsScenario, cloudScenario, wifiScenario, multiSiteScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario, copperScenario, cableFaultScenario, patchingScenario, moduleScenario } from "@netforge/engine";
+import { appsScenario, bgpScenario, dhcpScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, remoteAccessScenario, haScenario, domainsScenario, cloudScenario, wifiScenario, multiSiteScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario, copperScenario, cableFaultScenario, patchingScenario, moduleScenario, dslScenario } from "@netforge/engine";
 import { serializeNfg } from "@netforge/project";
 
 const fixtures = {
@@ -40,6 +40,8 @@ const fixtures = {
   "patching.nfg.json": patchingScenario(),
   // Modules : SFP-SX aux deux bouts d'une fibre monomode G.652.D (aucun lien : fibre non admise).
   "modules.nfg.json": moduleScenario({ fiber: { type: "G.652.D" } }),
+  // Accès xDSL : DSLAM VDSL2, ligne de 1 km en 4/10 mm.
+  "dsl.nfg.json": dslScenario(),
   "cable-faults.nfg.json": cableFaultScenario([
     { id: "defaut-1", kind: "pair-open", linkId: "l1", pair: "brown", positionM: 12 },
     { id: "defaut-2", kind: "pair-open", linkId: "l2", pair: "blue", positionM: 30 },

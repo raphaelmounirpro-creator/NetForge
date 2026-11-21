@@ -20,6 +20,7 @@ import {
 } from "@netforge/engine";
 import { parsePrefixOrMask } from "@netforge/project";
 import { phyValues } from "./copper";
+import { dslTraceValues } from "./dsl";
 import { fill, messages } from "./index";
 
 /**
@@ -130,6 +131,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "poe":
     case "phy":
     case "module":
+    case "dsl":
       return "link";
     case "wifi":
       return "wifi";
@@ -446,7 +448,8 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   }
   if (entry.code.startsWith("wifi.") || entry.code.startsWith("command.wifi-")) Object.assign(values, wifiValues(params, entry.code));
   if (entry.code.startsWith("poe.")) Object.assign(values, poeValues(params, names));
-  if (entry.code.startsWith("phy.")) Object.assign(values, phyValues(params));
+  if (entry.code.startsWith("phy.") || entry.code === "dsl.sync") Object.assign(values, phyValues(params));
+  if (entry.code === "dsl.sync") Object.assign(values, dslTraceValues(params));
   if (entry.code.startsWith("module.") && typeof params["module"] === "string" && isModuleId(params["module"])) values["moduleText"] = messages.modules[params["module"]];
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";

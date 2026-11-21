@@ -1,4 +1,5 @@
 import type { PhyLink } from "@netforge/engine";
+import { meters } from "../../../i18n/dsl";
 import { connectDevices, DEVICE_MODELS, getModel, moveAnnotation, moveDevice, type DeviceModelId, type NfgDocument } from "@netforge/project";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { memo, useEffect, useId, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent } from "react";
@@ -353,6 +354,28 @@ export const TopologyCanvas = memo(function TopologyCanvas({ projectId, project,
                   <Text
                     key={`${link.id}-copper`}
                     text={text}
+                    x={(posA.x + posB.x) / 2 - 60}
+                    y={(posA.y + posB.y) / 2 + 4}
+                    width={120}
+                    align="center"
+                    fontSize={10}
+                    fill={colors["text-muted"]}
+                    listening={false}
+                  />
+                );
+              })}
+            {/* Ligne téléphonique : longueur totale saisie, jamais déduite du schéma. */}
+            {showPortLabels &&
+              doc.topology.links.map((link) => {
+                if (link.line === null) return null;
+                const [a, b] = link.endpoints;
+                const posA = positionOf(a.deviceId);
+                const posB = positionOf(b.deviceId);
+                if (!posA || !posB) return null;
+                return (
+                  <Text
+                    key={`${link.id}-line`}
+                    text={fill(messages.dsl.canvasLabel, { length: meters(link.line.length04 + link.line.length06) })}
                     x={(posA.x + posB.x) / 2 - 60}
                     y={(posA.y + posB.y) / 2 + 4}
                     width={120}

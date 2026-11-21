@@ -24,6 +24,7 @@ import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasH
 import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
 import { automaticCopperFor, shieldingAllowed } from "./copper.js";
 import { effectiveCopperProfile, effectiveMedium, isCage, MODULES, type ModuleId } from "./modules.js";
+import { DEFAULT_LINE, LINE_MAX_SECTION_M } from "./dsl.js";
 import { PHYSICAL_LIMITS, PLACE_NAME_PATTERN, type PlaceKind } from "./physical.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
@@ -50,6 +51,7 @@ import {
   type Fault,
   type CopperPair,
   type Placement,
+  type Line,
   type FaultKind,
   type FaultTarget,
   type Fiber,
@@ -319,6 +321,7 @@ export function connectPorts(
           fiber: fiberLink ? automaticFiber(deviceA, params.a.portId, deviceB, params.b.portId) : null,
           copper: copperLink ? automaticCopperFor(effectiveCopperProfile(deviceA, params.a.portId), effectiveCopperProfile(deviceB, params.b.portId)) : null,
           label: null,
+          line: mediumA === "rj11" && mediumB === "rj11" ? { ...DEFAULT_LINE } : null,
         },
       ],
     },
@@ -2005,4 +2008,17 @@ export function setModule(doc: NfgDocument, params: { deviceId: string; portId: 
   const { [params.portId]: _previous, ...others } = device.modules;
   const modules = params.module === null ? others : { ...others, [params.portId]: params.module };
   return commit(doc, { ...doc, topology: { ...doc.topology, devices: doc.topology.devices.map((item) => (item.id === device.id ? { ...item, modules } : item)) } });
+}
+
+// ---------------------------------------------------------------- Lignes téléphoniques (v39)
+
+/** Longueurs d'une ligne téléphonique (m) en 4/10 et 6/10 mm ; au moins un tronçon non nul. */
+export function setLine(doc: NfgDocument, params: { linkId: string; line: Line }): CommandResult {
+  const link = doc.topology.links.find((item) => item.id === params.linkId);
+  if (!link) return fail(error("link.not-found", { linkId: params.linkId }));
+  if (link.line === null) return fail(error("link.line-unexpected", { linkId: link.id }));
+  const { length04, length06 } = params.line;
+  const valid = (value: number) => Number.isFinite(value) && value >= 0 && value <= LINE_MAX_SECTION_M;
+  if (!valid(length04) || !valid(length06) || length04 + length06 <= 0) return fail(error("link.invalid-line", { max: LINE_MAX_SECTION_M }));
+  return commit(doc, { ...doc, topology: { ...doc.topology, links: doc.topology.links.map((item) => (item.id === link.id ? { ...item, line: { length04, length06 } } : item)) } });
 }

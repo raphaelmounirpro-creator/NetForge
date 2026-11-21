@@ -1,6 +1,7 @@
 import type { PhyLink, TraceParams } from "@netforge/engine";
 import { isModuleId, MODULES, SPEED_REQUIREMENTS, type CopperCategory, type DeviceModelSpec, type EthernetSpeed } from "@netforge/project";
 import { fill, messages } from "./index";
+import { dslLedShort, dslLedText } from "./dsl";
 
 /** Textes du câblage cuivre : débits, causes d'un lien absent ou limité, voyants, ports d'un modèle. */
 const c = messages.copper;
@@ -36,7 +37,10 @@ function reasonKey(params: TraceParams): keyof typeof c.reasons | null {
     reason === "no-module" ||
     reason === "module-mismatch" ||
     reason === "fiber-mode" ||
-    reason === "fiber-reach"
+    reason === "fiber-reach" ||
+    reason === "line-cut" ||
+    reason === "line-attenuation" ||
+    reason === "dsl-ends"
   )
     return reason;
   if (reason === "cable" || reason === "four-pairs" || reason === "next" || reason === "return-loss") return `${reason}-${variant}`;
@@ -90,6 +94,7 @@ export function phyValues(params: TraceParams): Record<string, string> {
     max: values["maxSpeedText"] ?? "",
     category: typeof category === "string" ? category : "",
     length: typeof length === "number" ? String(length).replace(".", ",") : "",
+    attenuationText: typeof params["attenuationDb"] === "number" ? params["attenuationDb"].toFixed(1).replace(".", ",") : "",
     ...moduleFields(params),
   };
   values["reasonText"] = fill(c.reasons[key], fields);
@@ -106,6 +111,8 @@ export function phyValues(params: TraceParams): Record<string, string> {
 /** Texte du voyant d'un câble : état du lien et débit établis par le moteur. */
 export function ledText(phy: PhyLink, up: boolean): string {
   if (!up) return c.led.cut;
+  const dsl = dslLedText(phy);
+  if (dsl !== null) return dsl;
   if (phy.status === "no-link" || phy.speedMbps === null) return c.led["no-link"];
   const speed = speedText(phy.speedMbps);
   if (phy.status === "limited") return fill(c.led.limited, { speed, max: phy.maxSpeedMbps === null ? "" : speedText(phy.maxSpeedMbps) });
@@ -114,6 +121,8 @@ export function ledText(phy: PhyLink, up: boolean): string {
 
 /** Libellé court du voyant sur le canevas : « 1G », « 100M », « ✕ ». */
 export function ledShort(phy: PhyLink, up: boolean): string {
+  const dsl = up ? dslLedShort(phy) : null;
+  if (dsl !== null) return dsl;
   return !up || phy.speedMbps === null ? c.noLinkMark : c.shortSpeeds[phy.speedMbps];
 }
 

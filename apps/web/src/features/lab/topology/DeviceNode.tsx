@@ -80,6 +80,29 @@ function Glyph({ kind, color }: { kind: DeviceKind; color: string }) {
       </>
     );
   }
+  if (kind === "dslam") {
+    // DSLAM : châssis et rangées de lignes.
+    return (
+      <>
+        <Rect x={-17} y={-13} width={34} height={26} cornerRadius={2} {...stroke} />
+        {[-6, 2].map((y) => (
+          <Line key={y} points={[-12, y, 12, y]} {...stroke} />
+        ))}
+        <Circle x={11} y={9} radius={1.8} fill={color} />
+      </>
+    );
+  }
+  if (kind === "modem") {
+    // Modem : boîtier bas et onde de la ligne.
+    return (
+      <>
+        <Rect x={-16} y={-4} width={32} height={14} cornerRadius={3} {...stroke} />
+        <Line points={[-10, -9, -5, -13, 0, -9, 5, -13, 10, -9]} {...stroke} />
+        <Circle x={-9} y={3} radius={1.6} fill={color} />
+        <Circle x={-3} y={3} radius={1.6} fill={color} />
+      </>
+    );
+  }
   if (kind === "patch-panel") {
     // Panneau de brassage : bandeau 1U et rangée de prises RJ45.
     return (

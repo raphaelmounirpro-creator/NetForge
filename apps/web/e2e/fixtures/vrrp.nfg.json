@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 38,
+  "schemaVersion": 39,
   "models": {
-    "catalog": 13
+    "catalog": 14
   },
   "metadata": {
     "id": "vrrp",
@@ -85,7 +85,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l2",
@@ -109,7 +110,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l3",
@@ -133,7 +135,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l4",
@@ -157,7 +160,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l5",
@@ -181,7 +185,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l6",
@@ -205,7 +210,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       }
     ]
   },

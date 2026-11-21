@@ -530,6 +530,18 @@ function migrateV37toV38(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v38 → v39 : aucune ligne téléphonique (lien sans ligne) ; catalogue 14 (DSLAM et modem DSL). */
+function migrateV38toV39(doc: Record<string, unknown>): Record<string, unknown> {
+  const topology = doc["topology"];
+  const links = isRecord(topology) ? topology["links"] : undefined;
+  return {
+    ...doc,
+    schemaVersion: 39,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 13 ? { ...doc["models"], catalog: 14 } : doc["models"],
+    topology: isRecord(topology) && Array.isArray(links) ? { ...topology, links: links.map((link: unknown) => (isRecord(link) ? { ...link, line: null } : link)) } : topology,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -572,6 +584,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   35: migrateV35toV36,
   36: migrateV36toV37,
   37: migrateV37toV38,
+  38: migrateV38toV39,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

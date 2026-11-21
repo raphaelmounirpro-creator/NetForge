@@ -128,7 +128,8 @@ function LinkFaults({ session, disabled }: { session: SimulationSession; disable
             const up = session.links[linkId] ?? true;
             // Câble intact mais sans lien physique, ou lien limité : l'état établi par le moteur est écrit.
             const phy = session.linkPhy[linkId];
-            const phyNote = up && phy && phy.status !== "ok" ? ` · ${ledText(phy, up)}` : "";
+            // Ligne xDSL synchronisée : ses débits estimés sont écrits aussi.
+            const phyNote = up && phy && (phy.status !== "ok" || phy.dsl) ? ` · ${ledText(phy, up)}` : "";
             return (
               <li key={linkId} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1.5">
                 <span className="min-w-0 text-xs">

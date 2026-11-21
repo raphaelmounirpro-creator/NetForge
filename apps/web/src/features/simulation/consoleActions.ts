@@ -6,6 +6,7 @@ import { formatCommandError } from "../../i18n/simulation";
 import { showWifi } from "../../i18n/wifi";
 import { showPoe } from "../../i18n/poe";
 import { cableTestLines } from "../../i18n/cabling";
+import { showDsl } from "../../i18n/dsl";
 import { useLabStore } from "../lab/store";
 import { consoleKey, EMPTY_CONSOLE, useConsoleStore } from "./consoleStore";
 import { networkFingerprint } from "./fingerprint";
@@ -91,6 +92,10 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
       return;
     case "show-bandwidth":
       consoles.append(key, "output", showBandwidth(doc, deviceId));
+      return;
+    case "show-dsl":
+      // Estimation d'après le document, comme dans les propriétés de la ligne.
+      consoles.append(key, "output", showDsl(doc, deviceId));
       return;
     case "cable-test":
       // Diagnostic du PHY : réflectométrie calculée par le moteur sur le câble du document.

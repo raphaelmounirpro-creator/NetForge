@@ -30,6 +30,7 @@ import {
   effectiveMedium,
 } from "@netforge/project";
 import { ModuleForm } from "./ModuleForm";
+import { LineForm } from "./LineForm";
 import { useMemo, useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { Notice } from "../../../components/ui/Notice";
@@ -130,6 +131,8 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
             ? fill(t.portsFiber, { count: model.ports.length })
             : isPassiveCopper(model.kind)
               ? fill(t.portsPassive, { jacks: model.ports.filter((port) => port.medium === "rj45").length, rear: model.ports.filter((port) => port.medium === "idc").length })
+              : model.dsl
+                ? [fill(t.portsLine, { count: model.ports.filter((port) => port.medium === "rj11").length }), copperPortsText(model)].filter(Boolean).join(" ; ")
               : model.ports.every((port) => port.medium === "wifi")
                 ? fill(t.portsWifi, { count: model.ports.length })
                 : copperPortsText(model)}
@@ -211,7 +214,7 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
     <div className="flex flex-col gap-3 p-4">
       <ConnectForm key={`${device.id}-${String(doc.topology.links.length)}`} projectId={projectId} doc={doc} deviceId={device.id} disabled={!editable} />
       <p className="text-xs text-text-muted">
-        {model.ipCapable ? t.maskHint : isOptical(model.kind) ? t.noIpOptical : isPassiveCopper(model.kind) ? t.noIpPassive : model.kind === "ap" ? t.noIpAp : t.noIp}
+        {model.ipCapable ? t.maskHint : isOptical(model.kind) ? t.noIpOptical : isPassiveCopper(model.kind) ? t.noIpPassive : model.dsl ? t.noIpDsl : model.kind === "ap" ? t.noIpAp : t.noIp}
       </p>
       {isManagedModel(device.model) && (
         <section aria-label={t.managementTitle} className="flex flex-col gap-2 rounded-sm border border-border p-3">
@@ -437,6 +440,7 @@ function LinkProperties({ projectId, project, linkId }: { projectId: string; pro
           disabled={project.access !== "editor"}
         />
       )}
+      {link.line && <LineForm key={`${link.id}:${String(link.line.length04)}:${String(link.line.length06)}`} projectId={projectId} doc={project.document} linkId={link.id} line={link.line} disabled={project.access !== "editor"} />}
       {link.fiber && (
         <FiberForm
           key={`${link.id}:${String(link.fiber.length)}:${link.fiber.type}:${link.fiber.cable}`}

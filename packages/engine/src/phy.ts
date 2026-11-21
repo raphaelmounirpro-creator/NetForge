@@ -1,6 +1,7 @@
-import { SPEED_REQUIREMENTS, commonSpeeds, type CopperProfile, type EthernetSpeed, type Fiber, type ModuleSpec } from "@netforge/project";
+import { SPEED_REQUIREMENTS, commonSpeeds, type CopperProfile, type DslTechnology, type EthernetSpeed, type Fault, type Fiber, type Line, type ModuleSpec } from "@netforge/project";
 import { qualityFailures, type QualityFailure } from "./cable-test.js";
 import { pairPaths, type CableModel } from "./wiring.js";
+import { lineSync, type DslSync } from "./dsl.js";
 
 /**
  * Couche physique d'un câble cuivre (v34, défauts de paires en v35), figée
@@ -41,7 +42,10 @@ export type PhyReason =
   | "no-module"
   | "module-mismatch"
   | "fiber-mode"
-  | "fiber-reach";
+  | "fiber-reach"
+  | "line-cut"
+  | "line-attenuation"
+  | "dsl-ends";
 
 export interface PhyLink {
   readonly status: PhyStatus;
@@ -54,6 +58,13 @@ export interface PhyLink {
   readonly crossover: boolean;
   /** Croisement assuré par un port à croisement automatique. */
   readonly autoMdix: boolean;
+  /**
+   * Débits propres à chaque sens (Mbit/s), pour une ligne xDSL synchronisée (v39) : émission depuis
+   * l'extrémité 0 et depuis l'extrémité 1 du lien ; absent pour un lien symétrique.
+   */
+  readonly rates?: { readonly fromEnd0: number; readonly fromEnd1: number };
+  /** Synchronisation xDSL estimée (technologie, affaiblissement, débits descendant et montant). */
+  readonly dsl?: DslSync;
 }
 
 /** Câble d'une chaîne qui ne relie pas deux ports actifs (v36) : aucun lien. */
@@ -132,4 +143,38 @@ export function resolveOpticalPhy(a: ModuleSpec | null, b: ModuleSpec | null, fi
   if (reach === undefined) return none("fiber-mode", a.speedMbps);
   if (fiber.length > reach) return none("fiber-reach", a.speedMbps);
   return { status: "ok", speedMbps: a.speedMbps, maxSpeedMbps: a.speedMbps, reason: null, crossover: false, autoMdix: false };
+}
+
+/**
+ * Ligne téléphonique entre un DSLAM et un modem (v39) : synchronisation estimée
+ * pour la technologie du DSLAM (VDSL2 seulement si le modem la prend aussi en
+ * charge). Le sens descendant va du DSLAM au modem. Ligne coupée ou trop
+ * affaiblie : aucune synchronisation, cause expliquée.
+ */
+export function resolveLinePhy(
+  ends: readonly [{ readonly role: "dslam" | "modem" | null; readonly technology: DslTechnology | null }, { readonly role: "dslam" | "modem" | null; readonly technology: DslTechnology | null }],
+  line: Line,
+  faults: readonly Fault[],
+): PhyLink {
+  const none = (reason: PhyReason): PhyLink => ({ status: "no-link", speedMbps: null, maxSpeedMbps: null, reason, crossover: false, autoMdix: false });
+  const [a, b] = ends;
+  const dslamEnd = a.role === "dslam" ? 0 : b.role === "dslam" ? 1 : null;
+  const dslam = dslamEnd === 0 ? a : b;
+  const modem = dslamEnd === 0 ? b : a;
+  if (dslamEnd === null || modem.role !== "modem") return none("dsl-ends");
+  const technology: DslTechnology = dslam.technology === "vdsl2" && modem.technology === "vdsl2" ? "vdsl2" : "adsl2+";
+  const state = lineSync(technology, line, faults);
+  if (state.status === "cut") return none("line-cut");
+  if (state.status === "too-long") return none("line-attenuation");
+  const { downMbps, upMbps } = state.sync;
+  return {
+    status: "ok",
+    speedMbps: null,
+    maxSpeedMbps: null,
+    reason: null,
+    crossover: false,
+    autoMdix: false,
+    rates: dslamEnd === 0 ? { fromEnd0: downMbps, fromEnd1: upMbps } : { fromEnd0: upMbps, fromEnd1: downMbps },
+    dsl: state.sync,
+  };
 }

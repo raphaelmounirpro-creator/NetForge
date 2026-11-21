@@ -14,6 +14,8 @@ import {
   setLinkLabel,
   setPortLabel,
   setModule,
+  setLine,
+  type Line,
   type ModuleId,
   setInterfaceIpv4,
   setListeningPort,
@@ -857,6 +859,15 @@ export class ScenarioBuilder {
     return this;
   }
 
+  /** Longueurs de la ligne téléphonique du dernier lien créé (v39). */
+  line(line: Partial<Line>): this {
+    const linkId = `l${String(this.linkCount)}`;
+    const current = this.doc.topology.links.find((link) => link.id === linkId)?.line;
+    if (!current) throw new Error(`ligne téléphonique absente : ${linkId}`);
+    this.doc = ok(setLine(this.doc, { linkId, line: { ...current, ...line } }));
+    return this;
+  }
+
   /** Module inséré dans un emplacement SFP (v38). */
   module(deviceId: string, portId: string, module: ModuleId): this {
     this.doc = ok(setModule(this.doc, { deviceId, portId, module }));
@@ -1101,8 +1112,8 @@ export class ScenarioBuilder {
     return this;
   }
 
-  fault(id: string, kind: FaultKind, target: FaultTarget, extraLoss: number | null = null): this {
-    this.doc = ok(addFault(this.doc, { id, kind, target, extraLoss }));
+  fault(id: string, kind: FaultKind, target: FaultTarget, extraLoss: number | null = null, positionM: number | null = null): this {
+    this.doc = ok(addFault(this.doc, { id, kind, target, extraLoss, positionM }));
     return this;
   }
 
@@ -1149,6 +1160,27 @@ export function cableFaultScenario(faults: readonly CableFaultSpec[] = []): NfgD
     .ip("pc1", "eth0", "192.168.30.1/24")
     .ip("pc2", "eth0", "192.168.30.2/24");
   for (const fault of faults) builder.copperFault(fault);
+  return builder.build();
+}
+
+/**
+ * Accès xDSL (phase 13, tranche 1) :
+ * SRV (PC, 10.0.0.1/24) — l1 — ge1 DSLAM1 dsl1 — l2 (ligne téléphonique) — dsl0 BOX1 (modem en pont) lan1 — l3 — PC1 (10.0.0.2/24).
+ * Par défaut : DSLAM VDSL2 et ligne de 1 km en 4/10 mm. Défauts de ligne demandés appliqués à l2.
+ */
+export function dslScenario(options: { dslam?: "DSLAM-A24" | "DSLAM-V24"; line?: Partial<Line>; cutAtM?: number } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("dsl", "Accès xDSL")
+    .device("srv", "PC", 100, 200)
+    .device("dslam1", options.dslam ?? "DSLAM-V24", 300, 200)
+    .device("box1", "BOX-DSL", 600, 200)
+    .device("pc1", "PC", 800, 200)
+    .link("srv", "eth0", "dslam1", "ge1")
+    .link("dslam1", "dsl1", "box1", "dsl0")
+    .line(options.line ?? {})
+    .link("box1", "lan1", "pc1", "eth0")
+    .ip("srv", "eth0", "10.0.0.1/24")
+    .ip("pc1", "eth0", "10.0.0.2/24");
+  if (options.cutAtM !== undefined) builder.fault("coupure-1", "line-cut", { kind: "link", linkId: "l2" }, null, options.cutAtM);
   return builder.build();
 }
 

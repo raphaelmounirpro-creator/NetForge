@@ -151,6 +151,8 @@ export type CliRequest =
   | { readonly kind: "show-cloud" }
   | { readonly kind: "show-wifi" }
   | { readonly kind: "show-poe" }
+  /** Lignes xDSL d'un DSLAM ou d'un modem (v39). */
+  | { readonly kind: "show-dsl" }
   /** Diagnostic du câble par le PHY du port (réflectométrie, v35). */
   | { readonly kind: "cable-test"; readonly portId: string }
   | { readonly kind: "wifi-connect"; readonly ssid: string; readonly passphrase: string | null; readonly identity: string | null; readonly password: string | null }
@@ -2031,6 +2033,16 @@ const COMMANDS: readonly CommandSpec[] = [
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-poe" } }),
+  },
+  {
+    id: "show-dsl",
+    words: ["show", "dsl"],
+    syntax: "",
+    modes: ALL_MODES,
+    devices: ["dslam", "modem"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-dsl" } }),
   },
   {
     id: "cable-test",

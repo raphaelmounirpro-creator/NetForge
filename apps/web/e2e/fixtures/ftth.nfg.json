@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 38,
+  "schemaVersion": 39,
   "models": {
-    "catalog": 13
+    "catalog": 14
   },
   "metadata": {
     "id": "scenario-ftth",
@@ -165,7 +165,8 @@
           "cable": "short"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l2",
@@ -185,7 +186,8 @@
           "cable": "distribution"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l3",
@@ -205,7 +207,8 @@
           "cable": "distribution"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l4",
@@ -225,7 +228,8 @@
           "cable": "distribution"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l5",
@@ -245,7 +249,8 @@
           "cable": "distribution"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l6",
@@ -265,7 +270,8 @@
           "cable": "distribution"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l7",
@@ -285,7 +291,8 @@
           "cable": "short"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l8",
@@ -305,7 +312,8 @@
           "cable": "short"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l9",
@@ -325,7 +333,8 @@
           "cable": "short"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l10",
@@ -345,7 +354,8 @@
           "cable": "short"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l11",
@@ -365,7 +375,8 @@
           "cable": "short"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l12",
@@ -385,7 +396,8 @@
           "cable": "short"
         },
         "copper": null,
-        "label": null
+        "label": null,
+        "line": null
       }
     ]
   },

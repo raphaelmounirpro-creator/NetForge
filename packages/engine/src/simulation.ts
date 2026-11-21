@@ -1,7 +1,7 @@
 import { powerPairsIntact } from "./wiring.js";
 import { INCOMPLETE_PHY } from "./phy.js";
 import { phyOfLink } from "./network.js";
-import { MODULES, findPort, getModel, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
+import { MODULES, findPort, getModel, lineAttenuationDb, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
 
 /** Portée d'un module sur un type de fibre (m), ou undefined s'il ne l'admet pas. */
 const moduleReach = (module: ModuleId, type: FiberType): number | undefined => {
@@ -1104,7 +1104,7 @@ export class Simulation {
     for (const [deviceId, state] of this.computePower()) this.power.set(deviceId, state);
     if (this.power.size > 0) this.schedule(0, { type: "poe-start" });
     // Couche physique : seuls les câbles sans lien, limités ou hors spécification sont expliqués à 0 s.
-    if ([...this.network.links.values()].some((link) => link.phy.status !== "ok") || this.network.incomplete.length > 0) this.schedule(0, { type: "phy-start" });
+    if ([...this.network.links.values()].some((link) => link.phy.status !== "ok" || link.phy.dsl !== undefined) || this.network.incomplete.length > 0) this.schedule(0, { type: "phy-start" });
     this.tree = computeSpanningTree(this.network, this.isUp);
     this.initStp();
     // Les postes en DHCP demandent une adresse dès le démarrage (sans l'attente aléatoire de 1 à 10 s).
@@ -2326,7 +2326,21 @@ export class Simulation {
 
   /** État initial de la couche physique, expliqué à 0 s : câbles sans lien, à débit limité ou hors spécification. */
   private onPhyStart(): void {
-    for (const link of this.network.links.values()) if (link.phy.status !== "ok") this.emitPhy(link);
+    for (const link of this.network.links.values()) {
+      if (link.phy.status !== "ok") this.emitPhy(link);
+      else if (link.phy.dsl) {
+        // Ligne xDSL synchronisée : technologie, affaiblissement et débits estimés, du côté du DSLAM.
+        const { dsl } = link.phy;
+        const dslamEnd = getModel(this.device(link.ends[0].deviceId).model as DeviceModelId).dsl?.role === "dslam" ? 0 : 1;
+        const [own, other] = dslamEnd === 0 ? link.ends : [link.ends[1], link.ends[0]];
+        const device = this.device(own.deviceId);
+        this.emit(
+          "dsl.sync",
+          { linkId: link.id, deviceName: device.name, portId: own.portId, otherDeviceName: this.device(other.deviceId).name, otherPortId: other.portId, technology: dsl.technology, attenuationDb: dsl.attenuationDb, downMbps: dsl.downMbps, upMbps: dsl.upMbps },
+          { device, port: device.portById.get(own.portId) },
+        );
+      }
+    }
     // Chaîne interrompue sur un panneau ou une prise (v36) : le port actif n'a aucun lien.
     for (const chain of this.network.incomplete) {
       const device = this.device(chain.start.deviceId);
@@ -2365,7 +2379,9 @@ export class Simulation {
       reason: phy.reason,
       crossover: phy.crossover,
       category: link.copper?.category ?? null,
-      lengthM: link.copper?.length ?? link.fiber?.length ?? null,
+      lengthM: link.copper?.length ?? link.fiber?.length ?? (link.line ? link.line.line.length04 + link.line.line.length06 : null),
+      attenuationDb: link.line ? lineAttenuationDb(link.line.line) : null,
+      positionM: link.line?.faults[0]?.positionM ?? null,
       fiberType: link.fiber?.type ?? null,
       module: moduleA,
       otherModule: moduleB,
@@ -4163,7 +4179,10 @@ export class Simulation {
     const peerPort = this.device(peer.deviceId).portById.get(peer.portId);
     if (!peerPort) return false;
     const bytes = frameBytes(frame);
-    const speed = link.phy.speedMbps ?? Math.min(port.speedMbps, peerPort.speedMbps);
+    // Ligne xDSL (v39) : débit synchronisé du sens d'émission.
+    const rates = link.phy.rates;
+    const fromEnd0 = link.ends[0].deviceId === device.id && link.ends[0].portId === port.portId;
+    const speed = rates ? (fromEnd0 ? rates.fromEnd0 : rates.fromEnd1) : (link.phy.speedMbps ?? Math.min(port.speedMbps, peerPort.speedMbps));
     const serialization = Math.ceil(((bytes + ETHERNET_WIRE_OVERHEAD_BYTES) * 8 * 1000) / speed);
     const departure = Math.max(this.clock + this.latency(device), port.txFreeAt);
     port.txFreeAt = departure + serialization;

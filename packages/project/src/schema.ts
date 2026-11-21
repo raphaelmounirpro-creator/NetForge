@@ -16,6 +16,7 @@ import { VLAN_MAX, VLAN_MIN } from "./vlan.js";
 import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp.js";
 import { PHYSICAL_LIMITS, PLACE_KINDS, PLACE_NAME_PATTERN } from "./physical.js";
 import { MODULE_IDS } from "./modules.js";
+import { LINE_MAX_SECTION_M } from "./dsl.js";
 
 /**
  * Format d'échange .nfg.json, version 16 (v2 : routes statiques ; v3 : annotations ;
@@ -31,7 +32,7 @@ import { MODULE_IDS } from "./modules.js";
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 38;
+export const CURRENT_SCHEMA_VERSION = 39;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -442,6 +443,14 @@ const linkSchema = z.strictObject({
   copper: copperSchema.nullable(),
   /** Étiquette du câble (v36), ou null : repérage de l'installation, sans effet sur le réseau. */
   label: labelSchema.nullable(),
+  /**
+   * Ligne téléphonique (v39), entre deux prises RJ11 : longueurs de ses tronçons en 4/10 mm et en
+   * 6/10 mm (m) ; null pour un autre lien.
+   */
+  line: z
+    .strictObject({ length04: z.number().min(0).max(LINE_MAX_SECTION_M), length06: z.number().min(0).max(LINE_MAX_SECTION_M) })
+    .refine((line) => line.length04 + line.length06 > 0, "ligne de longueur nulle")
+    .nullable(),
 });
 
 /** Pannes optiques (fibre, connecteur, épissure). */
@@ -452,7 +461,9 @@ export const OPTICAL_FAULT_KINDS = ["cut", "bend", "dirty-connector", "bad-splic
  * - paire inversée, paires croisées, paire dédoublée : au connecteur d'une extrémité.
  */
 export const COPPER_FAULT_KINDS = ["pair-open", "pair-short", "pair-reversed", "pairs-crossed", "split-pair", "crushed"] as const;
-export const FAULT_KINDS = [...OPTICAL_FAULT_KINDS, ...COPPER_FAULT_KINDS] as const;
+/** Défaut d'une ligne téléphonique (v39) : paire coupée à une distance du central. */
+export const LINE_FAULT_KINDS = ["line-cut"] as const;
+export const FAULT_KINDS = [...OPTICAL_FAULT_KINDS, ...COPPER_FAULT_KINDS, ...LINE_FAULT_KINDS] as const;
 /** Paires d'un câble à paires torsadées, par couleur (TIA-568 : paire 1 bleue, 2 orange, 3 verte, 4 marron). */
 export const COPPER_PAIRS = ["blue", "orange", "green", "brown"] as const;
 
@@ -619,6 +630,7 @@ export type Position = NfgDocument["layout"]["devices"][string];
 export type Annotation = NfgDocument["layout"]["annotations"][number];
 export type Fiber = NonNullable<Link["fiber"]>;
 export type FiberType = Fiber["type"];
+export type Line = NonNullable<Link["line"]>;
 export type Copper = NonNullable<Link["copper"]>;
 export type CopperCategory = Copper["category"];
 export type CopperShielding = Copper["shielding"];

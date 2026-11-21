@@ -31,6 +31,13 @@ const IP_ENTRIES: readonly Entry[] = [
   { model: "LAPTOP-1", label: t.laptop, hint: t.laptopHint, icon: Laptop },
 ];
 
+/** Accès xDSL : DSLAM côté central, modem côté abonné. */
+const DSL_ENTRIES: readonly Entry[] = [
+  { model: "DSLAM-A24", label: t.dslamAdsl, hint: t.dslamAdslHint, icon: Server },
+  { model: "DSLAM-V24", label: t.dslamVdsl, hint: t.dslamVdslHint, icon: Server },
+  { model: "BOX-DSL", label: t.boxDsl, hint: t.boxDslHint, icon: Router },
+];
+
 /** Câblage cuivre passif : traversé par le lien Ethernet, jamais simulé lui-même. */
 const CABLING_ENTRIES: readonly Entry[] = [
   { model: "PP-24", label: t.patchPanel, hint: t.patchPanelHint, icon: PanelTop },
@@ -139,6 +146,14 @@ export function Palette({ projectId, project }: { projectId: string; project: Op
         <h3 className="mt-4 text-xs font-semibold text-text">{t.groupCabling}</h3>
         <ul className="mt-2 flex flex-col gap-2">
           {CABLING_ENTRIES.map((entry) => (
+            <li key={entry.model}>
+              <EntryButton projectId={projectId} entry={entry} editable={editable} />
+            </li>
+          ))}
+        </ul>
+        <h3 className="mt-4 text-xs font-semibold text-text">{t.groupDsl}</h3>
+        <ul className="mt-2 flex flex-col gap-2">
+          {DSL_ENTRIES.map((entry) => (
             <li key={entry.model}>
               <EntryButton projectId={projectId} entry={entry} editable={editable} />
             </li>

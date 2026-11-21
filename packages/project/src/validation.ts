@@ -1,6 +1,7 @@
 import { findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForwarding, isManagedModel, isOptical, type DeviceModelId } from "./catalog.js";
 import { copperChain, copperFaultKey, faultParametersValid, isCopperFault, shieldingAllowed } from "./copper.js";
 import { checkPhysical } from "./physical.js";
+import { lineLength } from "./dsl.js";
 import { effectiveMedium, isCage, isMultimode } from "./modules.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
@@ -550,6 +551,8 @@ function checkMedia(link: Link, devices: ReadonlyMap<string, Device>): Issue[] {
   }
   if (a.port.medium === "fiber" && link.fiber === null) return [error("link.fiber-missing", { linkId: link.id })];
   if (a.port.medium !== "fiber" && link.fiber !== null) return [error("link.fiber-unexpected", { linkId: link.id })];
+  if (a.port.medium === "rj11" && link.line === null) return [error("link.line-missing", { linkId: link.id })];
+  if (a.port.medium !== "rj11" && link.line !== null) return [error("link.line-unexpected", { linkId: link.id })];
   if (isCopperMedium(a.port.medium) && link.copper === null) return [error("link.copper-missing", { linkId: link.id })];
   if (!isCopperMedium(a.port.medium) && link.copper !== null) return [error("link.copper-unexpected", { linkId: link.id })];
   if (link.fiber && isMultimode(link.fiber.type) && isOptical(getModel(a.device.model).kind) && isOptical(getModel(b.device.model).kind)) {
@@ -594,7 +597,12 @@ function checkFaults(doc: NfgDocument): Issue[] {
     if (target.kind === "link") {
       const link = doc.topology.links.find((item) => item.id === target.linkId);
       if (!link) issues.push(error("fault.unknown-target", base));
-      else if (copper) {
+      else if (fault.kind === "line-cut") {
+        // Ligne coupée (v39) : sur une ligne téléphonique, position obligatoire et comprise dans sa longueur.
+        if (link.line === null) issues.push(error("fault.invalid-target", base));
+        else if (fault.positionM === null) issues.push(error("fault.invalid-parameters", base));
+        else if (fault.positionM > lineLength(link.line)) issues.push(error("fault.position-out-of-range", { ...base, position: fault.positionM, length: lineLength(link.line) }));
+      } else if (copper) {
         // Défaut cuivre : sur un câble cuivre, position comprise dans sa longueur.
         if (link.copper === null) issues.push(error("fault.invalid-target", base));
         else if (parameters && fault.positionM !== null && fault.positionM > link.copper.length) {
@@ -606,7 +614,7 @@ function checkFaults(doc: NfgDocument): Issue[] {
       }
       continue;
     }
-    if (copper) {
+    if (copper || fault.kind === "line-cut") {
       issues.push(error("fault.invalid-target", base));
       continue;
     }

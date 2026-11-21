@@ -25,7 +25,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 13 — Téléphonie et xDSL
 
-**État : en cours.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088.
+**État : en cours.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088. Tranche 1 (lignes téléphoniques et xDSL estimé) terminée et vérifiée le 2026-11-21 ; choix : D-089.
 
 ### Périmètre retenu
 
@@ -66,10 +66,25 @@ La ligne « phase 13 » de la feuille de route (TEL-01, TEL-02 ; spécification 
 
 | Tranche | Critère | État |
 |---|---|---|
-| Lignes et xDSL | Débit ADSL2+ ou VDSL2 estimé d'après la longueur et le diamètre de la ligne, décroissant avec la longueur, hypothèses et sources affichées ; ping à travers modem et DSLAM avec une sérialisation au débit synchronisé de chaque sens ; défaut de ligne (paire coupée) : pas de synchronisation, expliqué | à faire |
+| Lignes et xDSL | Débit ADSL2+ ou VDSL2 estimé d'après la longueur et le diamètre de la ligne, décroissant avec la longueur, hypothèses et sources affichées ; ping à travers modem et DSLAM avec une sérialisation au débit synchronisé de chaque sens ; défaut de ligne (paire coupée) : pas de synchronisation, expliqué | atteint : `engine/xdsl.test.ts` (tableau source, interpolation, repères VDSL2, débit décroissant, sérialisation mesurée dans chaque sens, ligne mixte, ligne coupée, trop longue, deux modems), `project/dsl.test.ts`, `i18n/dsl.test.ts`, `fingerprint.test.ts`, `xdsl.spec.ts` ; [fiche](protocols/xdsl.md) |
 | Téléphonie analogique | Appel entre deux postes analogiques par le central : tonalité, sonnerie, conversation, raccroché ; occupé et numéro inconnu expliqués ; voix et ADSL sur la même paire grâce au filtre | à faire |
 | SIP | Téléphones IP alimentés en PoE, enregistrés sur l'IPBX ; appel entre deux extensions, messages SIP dans la trace ; extension inconnue ou téléphone non enregistré expliqués | à faire |
 | VLAN voix et qualité | Voix dans son VLAN, marquage DSCP ; sous congestion, qualité dégradée sans priorité et préservée avec, score affiché comme simulé avec ses hypothèses | à faire |
+
+### Vérifications de la tranche lignes téléphoniques et xDSL (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : phase 12 validée, plan de la phase 13 commité (`ae4bb64`), non poussé.
+- Sources consultées le 2026-11-21 (texte source téléchargé) : pages Wikipédia « ADSL » et « VDSL2 » (français), « G.992.5 » (anglais) ; détail dans [protocols/xdsl.md](protocols/xdsl.md).
+- Deux défauts trouvés par le parcours navigateur et corrigés :
+  - la liste des câbles n'écrivait pas les débits d'une ligne synchronisée (seulement les anomalies) ;
+  - rétablir une ligne coupée ne rendait pas la simulation périmée (empreinte sans la ligne coupée, test ajouté).
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **938 tests (projet 325, moteur 390, client 168, API 53, contrats 2)** ;
+  - paquet principal 1 922,31 kB (537,87 kB gzip).
+- Parcours navigateur : `E2E_PORT=5180 PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e --workers=2` : **83 parcours sur 83** réussis en série complète, dont les 2 de `xdsl.spec.ts`.
+- Inspection visuelle réelle (Edge, 1 440 px) : synchronisation au journal, état physique de la ligne au panneau d'exécution, longueur de la ligne sur le schéma ; voyant raccourci après inspection (« 6/0,3M » au lieu de « 6,0/0,3M », qui débordait sur les symboles).
+- Format **v39**, catalogue **14**, moteur **0.36.0**, correcteur **v15**, exercices **v5**.
 
 ## Phase 12 — Cuivre et câblage physique : validée par le propriétaire (2026-11-21)
 

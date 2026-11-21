@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 38,
+  "schemaVersion": 39,
   "models": {
-    "catalog": 13
+    "catalog": 14
   },
   "metadata": {
     "id": "ha",
@@ -101,7 +101,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l2",
@@ -125,7 +126,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l3",
@@ -149,7 +151,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l4",
@@ -173,7 +176,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l5",
@@ -197,7 +201,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l6",
@@ -221,7 +226,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l7",
@@ -245,7 +251,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l8",
@@ -269,7 +276,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       },
       {
         "id": "l9",
@@ -293,7 +301,8 @@
           ],
           "length": 2
         },
-        "label": null
+        "label": null,
+        "line": null
       }
     ]
   },

@@ -16,8 +16,11 @@ import {
   type FirewallZone,
   type ServiceSet,
   copperChain,
+  isBridge,
   MODULES,
+  type Fault,
   type Fiber,
+  type Line,
   type ModuleId,
   isOptical,
   isPassiveCopper,
@@ -46,7 +49,7 @@ import {
   type WebCategory,
 } from "@netforge/project";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
-import { resolveOpticalPhy, resolvePhy, unprofiledPhy, type PhyLink } from "./phy.js";
+import { resolveLinePhy, resolveOpticalPhy, resolvePhy, unprofiledPhy, type PhyLink } from "./phy.js";
 import { chainCableModel, type CableModel } from "./wiring.js";
 import type { SimTime } from "./time.js";
 
@@ -133,6 +136,8 @@ export interface RuntimeLink {
   phy: PhyLink;
   /** Fibre d'un lien Ethernet optique entre deux modules (v38) ; null pour un câble cuivre. */
   readonly fiber: Fiber | null;
+  /** Ligne téléphonique (v39) et ses défauts ; null pour un autre lien. */
+  readonly line: { readonly line: Line; readonly faults: readonly Fault[] } | null;
   /** Câble cuivre décrit dans le projet (null sans profil cuivre) ; pour une chaîne, catégorie la moins performante et longueur totale. */
   readonly copper: Copper | null;
   /** Câble cuivre au niveau des conducteurs, avec ses défauts (v35) ; null pour une fibre. */
@@ -335,7 +340,12 @@ const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id 
  * optiques, câble cuivre entre deux profils (port RJ45, ou module cuivre d'un emplacement).
  */
 export function phyOfLink(
-  link: { readonly ends: readonly [PortRef, PortRef]; readonly cable: CableModel | null; readonly fiber: Fiber | null },
+  link: {
+    readonly ends: readonly [PortRef, PortRef];
+    readonly cable: CableModel | null;
+    readonly fiber: Fiber | null;
+    readonly line: { readonly line: Line; readonly faults: readonly Fault[] } | null;
+  },
   modelOf: (deviceId: string) => DeviceModelId | undefined,
   modules: ReadonlyMap<string, ModuleId>,
 ): PhyLink {
@@ -348,6 +358,14 @@ export function phyOfLink(
   const [a, b] = ends;
   if (!a || !b) return unprofiledPhy(0);
   if (link.fiber) return resolveOpticalPhy(a.module, b.module, link.fiber);
+  if (link.line) {
+    const dslOf = (end: PortRef) => {
+      const model = modelOf(end.deviceId);
+      const dsl = model ? getModel(model).dsl : undefined;
+      return { role: dsl?.role ?? null, technology: dsl?.technology ?? null };
+    };
+    return resolveLinePhy([dslOf(link.ends[0]), dslOf(link.ends[1])], link.line.line, link.line.faults);
+  }
   const profile = (end: typeof a) => (end.cage ? (end.module?.kind === "copper" ? end.module.copper : null) : (end.spec?.copper ?? null));
   if ((a.cage && !profile(a)) || (b.cage && !profile(b))) return { status: "no-link", speedMbps: null, maxSpeedMbps: null, reason: "no-module", crossover: false, autoMdix: false };
   const [profileA, profileB] = [profile(a), profile(b)];
@@ -392,12 +410,13 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       continue;
     }
     const cable = chain ? chainCableModel(doc, chain) : null;
-    const phy = phyOfLink({ ends: [a, b], cable, fiber: link.fiber }, (deviceId) => modelOf.get(deviceId), modules);
+    const line = link.line ? { line: link.line, faults: doc.faults.filter((fault) => fault.kind === "line-cut" && fault.target.kind === "link" && fault.target.linkId === link.id) } : null;
+    const phy = phyOfLink({ ends: [a, b], cable, fiber: link.fiber, line }, (deviceId) => modelOf.get(deviceId), modules);
     if (phy.speedMbps !== null) {
       negotiated.set(`${a.deviceId}/${a.portId}`, phy.speedMbps);
       negotiated.set(`${b.deviceId}/${b.portId}`, phy.speedMbps);
     }
-    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true, phy, copper: cable ? cable.copper : link.copper, cable, fiber: link.fiber, segments, down: new Set() });
+    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true, phy, copper: cable ? cable.copper : link.copper, cable, fiber: link.fiber, line, segments, down: new Set() });
     for (const id of segments) linkOfSegment.set(id, link.id);
     linkOfPort.set(`${a.deviceId}/${a.portId}`, link.id);
     linkOfPort.set(`${b.deviceId}/${b.portId}`, link.id);
@@ -429,7 +448,8 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
         linkId: spec.medium === "wifi" ? null : (linkOfPort.get(key) ?? null),
         vlan: null,
         parent: null,
-        switchport: model.kind === "ap" ? AP_UPLINK : model.kind === "switch" ? switchportOf(config?.switchports, spec.id) : null,
+        // DSLAM et modem (v39) : ponts de niveau 2, ports en accès dans le VLAN 1.
+        switchport: model.kind === "ap" ? AP_UPLINK : model.kind === "switch" ? switchportOf(config?.switchports, spec.id) : isBridge(model.kind) ? switchportOf(undefined, spec.id) : null,
         txFreeAt: 0,
         internal: false,
         role: spec.medium === "wifi" ? "wireless" : "physical",
