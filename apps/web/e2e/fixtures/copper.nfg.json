@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 40,
+  "schemaVersion": 41,
   "models": {
-    "catalog": 15
+    "catalog": 16
   },
   "metadata": {
     "id": "copper",
@@ -258,7 +258,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw1": {
       "interfaces": {},
@@ -281,7 +283,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw2": {
       "interfaces": {},
@@ -304,7 +308,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc2": {
       "interfaces": {
@@ -332,7 +338,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc3": {
       "interfaces": {
@@ -360,7 +368,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "x1": {
       "interfaces": {},
@@ -383,7 +393,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "x2": {
       "interfaces": {},
@@ -406,7 +418,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc4": {
       "interfaces": {
@@ -434,7 +448,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     }
   },
   "faults": [],

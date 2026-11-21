@@ -35,6 +35,7 @@ import {
   setLineNumber,
 } from "@netforge/project";
 import { formatPhoneNumber } from "../../../i18n/telephony";
+import { PbxExtensionsSection, SipAccountForm } from "./SipForms";
 import { ModuleForm } from "./ModuleForm";
 import { LineForm } from "./LineForm";
 import { useMemo, useState } from "react";
@@ -385,7 +386,7 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
       {model.kind === "router" && <SubinterfacesSection projectId={projectId} doc={doc} device={device} disabled={!editable} />}
       {model.kind === "router" && config && <DhcpPools projectId={projectId} deviceId={device.id} config={config} disabled={!editable} />}
       {model.kind === "router" && <DnsServiceSection projectId={projectId} deviceId={device.id} records={config?.dnsRecords ?? null} disabled={!editable} />}
-      {(model.kind === "pc" || model.kind === "cloud") && !Object.values(config?.interfaces ?? {}).some((value) => value.dhcp) && (
+      {(model.kind === "pc" || model.kind === "cloud" || model.kind === "ip-phone" || model.kind === "ipbx") && !Object.values(config?.interfaces ?? {}).some((value) => value.dhcp) && (
         <SingleFieldForm
           key={config?.defaultGateway ?? "-"}
           label={t.gateway}
@@ -397,6 +398,10 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
       )}
       {model.kind === "pc" && <DnsServerForm projectId={projectId} deviceId={device.id} current={config?.dnsServer ?? null} disabled={!editable} />}
       {model.kind === "pc" && <ListeningSection projectId={projectId} deviceId={device.id} ports={config?.listeningPorts ?? []} disabled={!editable} />}
+      {model.kind === "ip-phone" && (
+        <SipAccountForm key={JSON.stringify(config?.sip ?? null)} projectId={projectId} deviceId={device.id} current={config?.sip ?? null} disabled={!editable} />
+      )}
+      {model.kind === "ipbx" && <PbxExtensionsSection projectId={projectId} deviceId={device.id} extensions={config?.pbxExtensions ?? []} disabled={!editable} />}
     </div>
   );
 }

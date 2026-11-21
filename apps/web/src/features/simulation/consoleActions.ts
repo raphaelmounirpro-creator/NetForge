@@ -7,7 +7,7 @@ import { showWifi } from "../../i18n/wifi";
 import { showPoe } from "../../i18n/poe";
 import { cableTestLines } from "../../i18n/cabling";
 import { showDsl } from "../../i18n/dsl";
-import { formatPhoneNumber, showLines, showPhone } from "../../i18n/telephony";
+import { formatPhoneNumber, showLines, showPhone, showSip } from "../../i18n/telephony";
 import { useLabStore } from "../lab/store";
 import { consoleKey, EMPTY_CONSOLE, useConsoleStore } from "./consoleStore";
 import { networkFingerprint } from "./fingerprint";
@@ -190,6 +190,9 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
       return;
     case "show-lines":
       runtime((names) => (view?.exchange ? showLines(view.exchange, names) : []));
+      return;
+    case "show-sip":
+      runtime(() => (view ? showSip(view) : []));
       return;
     case "phone": {
       // Poste analogique (v40) : l'action est appliquée par le moteur, son résultat s'écrit au journal.

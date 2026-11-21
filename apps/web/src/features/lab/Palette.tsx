@@ -1,5 +1,5 @@
 import { getModel, type DeviceModelId } from "@netforge/project";
-import { Box, BrickWall, Building2, Cable, Cloud, CloudCog, EthernetPort, Funnel, GitFork, Laptop, Monitor, Network, PanelTop, Phone, Plug, RadioTower, Router, Server, SquareStack, StickyNote, Wifi, type LucideIcon } from "lucide-react";
+import { Box, BrickWall, Building2, Cable, Cloud, CloudCog, EthernetPort, Funnel, GitFork, Laptop, Monitor, Network, PanelTop, Phone, PhoneCall, Plug, RadioTower, Router, Server, SquareStack, StickyNote, Wifi, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { fill, messages } from "../../i18n";
 import { addDeviceAtViewCenter, addNoteAtViewCenter } from "./actions";
@@ -39,10 +39,12 @@ const DSL_ENTRIES: readonly Entry[] = [
   { model: "FILTRE-ADSL", label: t.dslFilter, hint: t.dslFilterHint, icon: Funnel },
 ];
 
-/** Téléphonie analogique : poste chez l'abonné, central simulé. */
+/** Téléphonie : poste analogique et central simulé ; téléphone IP et IPBX (SIP). */
 const PHONE_ENTRIES: readonly Entry[] = [
   { model: "TEL-A", label: t.analogPhone, hint: t.analogPhoneHint, icon: Phone },
   { model: "CENTRAL-24", label: t.exchange, hint: t.exchangeHint, icon: Building2 },
+  { model: "TEL-IP", label: t.ipPhone, hint: t.ipPhoneHint, icon: PhoneCall },
+  { model: "IPBX-1", label: t.ipbx, hint: t.ipbxHint, icon: Server },
 ];
 
 /** Câblage cuivre passif : traversé par le lien Ethernet, jamais simulé lui-même. */

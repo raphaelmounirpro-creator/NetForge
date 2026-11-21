@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 40,
+  "schemaVersion": 41,
   "models": {
-    "catalog": 15
+    "catalog": 16
   },
   "metadata": {
     "id": "telephonie",
@@ -282,7 +282,9 @@
         "line1": "0199000001",
         "line3": "0199000003",
         "line2": "0199000002"
-      }
+      },
+      "sip": null,
+      "pbxExtensions": []
     },
     "dslam1": {
       "interfaces": {},
@@ -302,7 +304,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "srv": {
       "interfaces": {
@@ -330,7 +334,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "flt1": {
       "interfaces": {},
@@ -350,7 +356,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "flt2": {
       "interfaces": {},
@@ -370,7 +378,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "tel1": {
       "interfaces": {},
@@ -390,7 +400,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "box1": {
       "interfaces": {},
@@ -410,7 +422,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc1": {
       "interfaces": {
@@ -438,7 +452,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "tel2": {
       "interfaces": {},
@@ -458,7 +474,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     }
   },
   "faults": [],

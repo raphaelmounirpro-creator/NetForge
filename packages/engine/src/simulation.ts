@@ -1,6 +1,8 @@
 import { powerPairsIntact } from "./wiring.js";
 import { INCOMPLETE_PHY } from "./phy.js";
 import { DTMF_FREQUENCIES, dialedDigits } from "./telephony.js";
+import { SIP_REGISTER_EXPIRES, SIP_T1, SIP_T2, SIP_TRANSACTION_TIMEOUT, sipBytes, sipLabel, type SipMessage, type SipStatus } from "./sip.js";
+import { SIP_PORT } from "@netforge/project";
 import { phyOfLink } from "./network.js";
 import { MODULES, findPort, getModel, lineAttenuationDb, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
 
@@ -164,6 +166,9 @@ import type {
   ControllerEventKind,
   ExchangeLineState,
   ExchangeView,
+  PbxExtensionView,
+  SipFailureView,
+  SipRegistrationView,
   PhoneServiceView,
   PhoneTone,
   PhoneView,
@@ -199,6 +204,8 @@ type EventValue =
     }
   | { readonly type: "dhcp-server-expiry"; readonly deviceId: string; readonly address: string; readonly generation: number }
   | { readonly type: "dns-retry"; readonly queryId: string; readonly attempt: number }
+  | { readonly type: "sip-start"; readonly deviceId: string }
+  | { readonly type: "sip-retry"; readonly key: string; readonly attempt: number }
   | { readonly type: "app-retry"; readonly connectionId: string; readonly attempt: number }
   | { readonly type: "app-expiry"; readonly side: "client" | "server"; readonly key: string }
   | { readonly type: "app-wait"; readonly connectionId: string }
@@ -288,7 +295,8 @@ type PacketOrigin =
   | { readonly kind: "local" }
   | { readonly kind: "forwarded" }
   | { readonly kind: "dns"; readonly queryId: string }
-  | { readonly kind: "app"; readonly connectionId: string };
+  | { readonly kind: "app"; readonly connectionId: string }
+  | { readonly kind: "sip"; readonly key: string };
 
 interface QueuedPacket {
   readonly packet: Ipv4Packet;
@@ -1025,6 +1033,63 @@ interface CallState {
   status: "ringing" | "connected";
 }
 
+/** Téléphone IP (v41) : enregistrement auprès de son IPBX et dialogue d'appel. */
+interface SipPhone {
+  registration: SipRegistrationView;
+  failure: SipFailureView | null;
+  dialog: SipDialog | null;
+}
+
+/** Dialogue d'un téléphone IP avec l'IPBX : appel sortant (caller) ou entrant (callee). */
+interface SipDialog {
+  readonly callId: string;
+  readonly role: "caller" | "callee";
+  /** Extension du correspondant. */
+  readonly peer: string;
+  state: "calling" | "ringing" | "confirmed";
+  /** Requête INVITE du dialogue : émise (appelant) ou reçue (appelé, pour y répondre). */
+  readonly invite: SipMessage;
+  readonly localTag: string;
+  remoteTag: string | null;
+  /** Appel annulé par l'appelant (CANCEL envoyé) : on attend 487 pour l'acquitter. */
+  cancelled: boolean;
+}
+
+/** IPBX (v41) : contacts enregistrés par extension et appels relayés. */
+interface PbxState {
+  readonly bindings: Map<string, string>;
+  readonly calls: Map<string, PbxCall>;
+}
+
+/** Appel relayé par l'IPBX (agent dos à dos) : un dialogue avec l'appelant, un autre avec l'appelé. */
+interface PbxCall {
+  readonly id: string;
+  readonly caller: string;
+  readonly callee: string;
+  readonly callerAddress: string;
+  readonly calleeAddress: string;
+  readonly callerInvite: SipMessage;
+  readonly calleeInvite: SipMessage;
+  /** Étiquette de l'IPBX dans le dialogue avec l'appelant. */
+  readonly pbxTag: string;
+  calleeTag: string | null;
+  state: "ringing" | "connected" | "cancelled";
+}
+
+/** Transaction SIP cliente (REGISTER, INVITE) en attente de réponse : retransmissions puis abandon (RFC 3261 §17.1). */
+interface SipTransaction {
+  readonly key: string;
+  readonly deviceId: string;
+  readonly destination: string;
+  readonly message: SipMessage;
+  readonly started: SimTime;
+  attempts: number;
+  timer: number;
+}
+
+/** Partie utilisateur d'une URI SIP (« 202 » dans « sip:202@10.0.10.1 »). */
+const sipUser = (uri: string) => uri.slice(4, uri.includes("@") ? uri.indexOf("@") : undefined);
+
 export class Simulation {
   readonly seed: number;
   readonly parameters: SimulationParameters;
@@ -1045,6 +1110,14 @@ export class Simulation {
   /** Appels en cours (sonnerie ou conversation), par identifiant « call-n ». */
   private readonly calls = new Map<string, CallState>();
   private nextCallNumber = 1;
+  /** Téléphones IP (v41) : enregistrement et dialogue avec l'IPBX. */
+  private readonly sipPhones = new Map<string, SipPhone>();
+  /** IPBX (v41) : enregistrements et appels relayés. */
+  private readonly pbxStates = new Map<string, PbxState>();
+  /** Transactions SIP clientes en attente de réponse, par « équipement|branche ». */
+  private readonly sipTransactions = new Map<string, SipTransaction>();
+  /** Compteur des identifiants SIP (branches, étiquettes, Call-ID) : déterministe. */
+  private nextSipId = 1;
   private nextSeq = 1;
   private nextSessionNumber = 1;
   /** Événements programmés hors temporisations d'expiration, non encore traités ni annulés. */
@@ -1136,6 +1209,8 @@ export class Simulation {
     }
     for (const [deviceId, state] of this.computePower()) this.power.set(deviceId, state);
     if (this.power.size > 0) this.schedule(0, { type: "poe-start" });
+    // Téléphones IP (v41) : enregistrement auprès de l'IPBX dès le démarrage.
+    for (const device of this.network.devices.values()) if (device.sip !== null) this.schedule(0, { type: "sip-start", deviceId: device.id });
     // Couche physique : seuls les câbles sans lien, limités ou hors spécification sont expliqués à 0 s.
     if ([...this.network.links.values()].some((link) => link.phy.status !== "ok" || link.phy.dsl !== undefined) || this.network.incomplete.length > 0) this.schedule(0, { type: "phy-start" });
     this.tree = computeSpanningTree(this.network, this.isUp);
@@ -1759,6 +1834,12 @@ export class Simulation {
         return;
       case "dhcp-server-expiry":
         this.onServerLeaseExpiry(value.deviceId, value.address, value.generation);
+        return;
+      case "sip-start":
+        this.sipStart(this.device(value.deviceId));
+        return;
+      case "sip-retry":
+        this.onSipRetry(value.key, value.attempt);
         return;
       case "dns-retry":
         this.onDnsRetry(value.queryId, value.attempt);
@@ -2487,6 +2568,7 @@ export class Simulation {
    */
   private powerDown(device: RuntimeDevice, state: PowerState, exchange: string | null): void {
     this.emit("poe.power-lost", this.poeParams(device, state), { device, exchange });
+    if (device.kind === "ip-phone") this.sipPowerLost(device);
     this.shutDown(device, exchange);
   }
 
@@ -2546,6 +2628,8 @@ export class Simulation {
   private powerUp(device: RuntimeDevice, state: PowerState, exchange: string | null): void {
     this.emit("poe.powered", this.poeParams(device, state), { device, exchange });
     this.startUp(device, exchange);
+    // Téléphone IP (v41) : nouvel enregistrement au retour du courant.
+    if (device.sip !== null && this.clock > 0) this.schedule(this.clock, { type: "sip-start", deviceId: device.id });
   }
 
   /** Démarrage : liens rétablis, client DHCP de l'interface de gestion, ou rendez-vous immédiat avec une adresse fixe. */
@@ -3992,7 +4076,7 @@ export class Simulation {
 
   /** Validation d'une action sur un poste : crochet dans l'état attendu, tonalité reçue avant de composer. */
   private enqueuePhone(device: RuntimeDevice, command: Extract<SimCommand, { type: "phone" }>): CommandOutcome {
-    if (device.kind !== "analog-phone") return reject("command.not-a-phone", { deviceId: device.id, deviceName: device.name });
+    if (device.kind !== "analog-phone" && device.kind !== "ip-phone") return reject("command.not-a-phone", { deviceId: device.id, deviceName: device.name });
     const state = this.phones.get(device.id);
     const hook = state?.hook ?? "on";
     if (command.action === "off-hook" && hook === "off") return reject("command.phone-off-hook", { deviceName: device.name });
@@ -4049,6 +4133,10 @@ export class Simulation {
 
   /** Décroché : réponse à un appel qui sonne, sinon tonalité d'invitation à numéroter (ou silence, expliqué). */
   private offHook(device: RuntimeDevice): void {
+    if (device.kind === "ip-phone") {
+      this.sipOffHook(device);
+      return;
+    }
     const state = this.phone(device.id);
     state.hook = "off";
     this.touchPhone(device.id);
@@ -4081,6 +4169,10 @@ export class Simulation {
    * attribué, ligne occupée, ou sonnerie du poste appelé (retour d'appel pour l'appelant).
    */
   private dial(device: RuntimeDevice, number: string): void {
+    if (device.kind === "ip-phone") {
+      this.sipDial(device, number);
+      return;
+    }
     const state = this.phone(device.id);
     state.dialed = number;
     this.touchPhone(device.id);
@@ -4123,6 +4215,10 @@ export class Simulation {
 
   /** Raccroché : fin de la conversation, abandon d'un appel qui sonne, ou ligne simplement libérée. */
   private onHook(device: RuntimeDevice): void {
+    if (device.kind === "ip-phone") {
+      this.sipOnHook(device);
+      return;
+    }
     const state = this.phone(device.id);
     state.hook = "on";
     state.tone = "none";
@@ -4153,7 +4249,7 @@ export class Simulation {
   /** Câble coupé pendant la simulation : chaque poste qui perd sa ligne perd aussi son appel ou sa tonalité. */
   private phoneLinesChanged(): void {
     for (const [phoneId, state] of [...this.phones].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      if (this.phoneService(phoneId) === null) continue;
+      if (!this.network.telephony.phones.has(phoneId) || this.phoneService(phoneId) === null) continue;
       const device = this.device(phoneId);
       const call = state.call === null ? undefined : this.calls.get(state.call);
       if (call && state.ringing) {
@@ -4177,6 +4273,7 @@ export class Simulation {
   }
 
   private phoneView(device: RuntimeDevice): PhoneView | null {
+    if (device.kind === "ip-phone") return this.sipPhoneView(device);
     if (device.kind !== "analog-phone") return null;
     const runtime = this.network.telephony.phones.get(device.id);
     const line = runtime?.line ?? null;
@@ -4193,6 +4290,7 @@ export class Simulation {
       service: this.phoneService(device.id),
       peer: call ? (call.caller === device.id ? { deviceId: call.callee, number: call.number } : { deviceId: call.caller, number: call.callerNumber }) : null,
       dialed: state?.dialed ?? null,
+      sip: null,
     };
   }
 
@@ -4206,6 +4304,554 @@ export class Simulation {
         const offHook = phoneId !== null && this.phoneService(phoneId) === null && this.phones.get(phoneId)?.hook === "off";
         const state: ExchangeLineState = call ? (call.status === "connected" ? "call" : call.callerLine === line.key ? "calling" : "ringing") : offHook ? "off-hook" : "idle";
         return { portId: line.portId, number: line.number, phoneId, state, peerNumber: call ? (call.callerLine === line.key ? call.number : call.callerNumber) : null };
+      }),
+    };
+  }
+
+  // ---------------------------------------------------------------- SIP simplifié (v41)
+
+  private sipPhone(deviceId: string): SipPhone {
+    let phone = this.sipPhones.get(deviceId);
+    if (!phone) {
+      phone = { registration: "none", failure: null, dialog: null };
+      this.sipPhones.set(deviceId, phone);
+    }
+    return phone;
+  }
+
+  private pbxState(deviceId: string): PbxState {
+    let state = this.pbxStates.get(deviceId);
+    if (!state) {
+      state = { bindings: new Map(), calls: new Map() };
+      this.pbxStates.set(deviceId, state);
+    }
+    return state;
+  }
+
+  /** Identifiant SIP unique et déterministe (branche, étiquette, Call-ID). */
+  private sipId(): number {
+    const id = this.nextSipId;
+    this.nextSipId += 1;
+    return id;
+  }
+
+  private ownAddress(device: RuntimeDevice): string | null {
+    return device.ports.find((port) => port.ipv4 !== null)?.ipv4?.address ?? null;
+  }
+
+  /** IPBX qui porte l'adresse donnée (pour signaler ses vues modifiées). */
+  private touchPbx(address: string | null): void {
+    for (const device of this.network.devices.values()) if (device.kind === "ipbx" && device.ports.some((port) => port.ipv4?.address === address)) this.dirtyDevices.add(device.id);
+  }
+
+  /** Émission d'un message SIP sur UDP 5060 ; une requête REGISTER ou INVITE ouvre une transaction (retransmissions). */
+  private sendSip(device: RuntimeDevice, destination: string, message: SipMessage, exchange: string | null, attempt = 1): void {
+    this.emit("sip.sent", { label: sipLabel(message), method: message.method, status: message.status, destination, callId: message.callId, bytes: sipBytes(message), attempt }, { device, exchange, pdu: message });
+    const key = `${device.id}|${message.via.branch}`;
+    const opens = attempt === 1 && (message.method === "REGISTER" || message.method === "INVITE");
+    if (opens) {
+      this.sipTransactions.set(key, { key, deviceId: device.id, destination, message, started: this.clock, attempts: 1, timer: this.schedule(this.clock + SIP_T1, { type: "sip-retry", key, attempt: 1 }) });
+    }
+    const datagram: UdpDatagram = { kind: "udp", sourcePort: SIP_PORT, destinationPort: SIP_PORT, payload: message };
+    this.sendLocal(device, { source: null, destination, ttl: this.initialTtl(device), payload: datagram }, opens || attempt > 1 ? { kind: "sip", key } : { kind: "local" }, exchange);
+  }
+
+  /** Retransmission : T1, doublé à chaque fois (plafonné à T2 hors INVITE), abandon à 64 × T1 (RFC 3261 §17.1.1.2 et §17.1.2.2). */
+  private onSipRetry(key: string, attempt: number): void {
+    const transaction = this.sipTransactions.get(key);
+    if (transaction?.attempts !== attempt) return;
+    const device = this.device(transaction.deviceId);
+    if (this.clock - transaction.started >= SIP_TRANSACTION_TIMEOUT) {
+      this.sipTransactions.delete(key);
+      this.sipTransactionTimeout(device, transaction.message, "timeout");
+      return;
+    }
+    transaction.attempts += 1;
+    this.sendSip(device, transaction.destination, transaction.message, null, transaction.attempts);
+    const base = SIP_T1 * 2 ** (transaction.attempts - 1);
+    const interval = transaction.message.method === "INVITE" ? base : Math.min(base, SIP_T2);
+    transaction.timer = this.schedule(Math.min(this.clock + interval, transaction.started + SIP_TRANSACTION_TIMEOUT), { type: "sip-retry", key, attempt: transaction.attempts });
+  }
+
+  /** Réponse reçue : la transaction cliente de même branche s'arrête (plus de retransmission). */
+  private sipTransactionDone(deviceId: string, branch: string): void {
+    const transaction = this.sipTransactions.get(`${deviceId}|${branch}`);
+    if (!transaction) return;
+    this.cancel(transaction.timer);
+    this.sipTransactions.delete(transaction.key);
+  }
+
+  private sipTransactionFailed(key: string, failure: "no-address" | "no-route"): void {
+    const transaction = this.sipTransactions.get(key);
+    if (!transaction) return;
+    this.cancel(transaction.timer);
+    this.sipTransactions.delete(key);
+    this.sipTransactionTimeout(this.device(transaction.deviceId), transaction.message, failure);
+  }
+
+  /** Transaction sans réponse : enregistrement échoué, appel impossible, ou appelé injoignable (408 à l'appelant). */
+  private sipTransactionTimeout(device: RuntimeDevice, message: SipMessage, reason: "timeout" | "no-address" | "no-route"): void {
+    if (device.kind === "ip-phone") {
+      const phone = this.sipPhone(device.id);
+      if (message.method === "REGISTER" && phone.registration === "registering") {
+        phone.registration = "failed";
+        phone.failure = reason;
+        this.dirtyDevices.add(device.id);
+        this.emit("sip.register-failed", { extension: device.sip?.extension ?? null, server: device.sip?.server ?? null, reason, status: null }, { device });
+        return;
+      }
+      if (message.method === "INVITE" && phone.dialog?.callId === message.callId) {
+        const state = this.phone(device.id);
+        phone.dialog = null;
+        if (state.hook === "off") state.tone = "unobtainable";
+        this.dirtyDevices.add(device.id);
+        this.emit("sip.call-failed", { extension: sipUser(message.to.uri), status: 408, reason }, { device });
+      }
+      return;
+    }
+    if (device.kind !== "ipbx" || message.method !== "INVITE") return;
+    const pbx = this.pbxState(device.id);
+    const call = [...pbx.calls.values()].find((item) => item.calleeInvite.callId === message.callId);
+    if (!call) return;
+    pbx.calls.delete(call.id);
+    this.dirtyDevices.add(device.id);
+    this.emit("sip.timeout", { extension: call.callee, caller: call.caller, address: call.calleeAddress, reason }, { device });
+    this.sipReply(device, call.callerInvite, 408, call.pbxTag, null);
+  }
+
+  /** Réponse à une requête reçue : en-têtes recopiés (Via, From, To, Call-ID, CSeq), étiquette To ajoutée. */
+  private sipReply(device: RuntimeDevice, request: SipMessage, status: SipStatus, toTag: string | null, sdpAddress: string | null): void {
+    const own = this.ownAddress(device) ?? "";
+    const register = request.method === "REGISTER" && status === 200;
+    const message: SipMessage = {
+      kind: "sip",
+      method: null,
+      requestUri: null,
+      status,
+      via: request.via,
+      from: request.from,
+      to: { uri: request.to.uri, tag: toTag },
+      callId: request.callId,
+      cseq: request.cseq,
+      contact: register ? request.contact : status === 200 && request.method === "INVITE" ? `sip:${sipUser(request.to.uri)}@${own}` : null,
+      expires: register ? request.expires : null,
+      sdpAddress,
+    };
+    this.sendSip(device, request.via.address, message, null);
+  }
+
+  /** Requête d'un dialogue en cours (ACK, BYE, CANCEL), avec une nouvelle branche sauf pour CANCEL et l'ACK d'un refus. */
+  private sipRequest(
+    device: RuntimeDevice,
+    destination: string,
+    method: "ACK" | "BYE" | "CANCEL",
+    base: { readonly requestUri: string; readonly from: SipMessage["from"]; readonly to: SipMessage["to"]; readonly callId: string; readonly sequence: number; readonly branch?: string },
+  ): void {
+    const own = this.ownAddress(device) ?? "";
+    this.sendSip(device, destination, {
+      kind: "sip",
+      method,
+      requestUri: base.requestUri,
+      status: null,
+      via: { address: own, branch: base.branch ?? `z9hG4bK${String(this.sipId())}` },
+      from: base.from,
+      to: base.to,
+      callId: base.callId,
+      cseq: { sequence: base.sequence, method },
+      contact: null,
+      expires: null,
+      sdpAddress: null,
+    }, null);
+  }
+
+  /** Démarrage (ou retour du courant PoE) : REGISTER vers l'IPBX, si le téléphone est alimenté et adressé. */
+  private sipStart(device: RuntimeDevice): void {
+    const account = device.sip;
+    if (!account) return;
+    const phone = this.sipPhone(device.id);
+    this.dirtyDevices.add(device.id);
+    if (!this.powered(device.id)) {
+      phone.registration = "failed";
+      phone.failure = "no-power";
+      return;
+    }
+    const own = this.ownAddress(device);
+    if (own === null) {
+      phone.registration = "failed";
+      phone.failure = "no-address";
+      this.emit("sip.register-failed", { extension: account.extension, server: account.server, reason: "no-address", status: null }, { device });
+      return;
+    }
+    phone.registration = "registering";
+    phone.failure = null;
+    const uri = `sip:${account.extension}@${account.server}`;
+    this.sendSip(device, account.server, {
+      kind: "sip",
+      method: "REGISTER",
+      requestUri: `sip:${account.server}`,
+      status: null,
+      via: { address: own, branch: `z9hG4bK${String(this.sipId())}` },
+      from: { uri, tag: `t${String(this.sipId())}` },
+      to: { uri, tag: null },
+      callId: `${String(this.sipId())}@${own}`,
+      cseq: { sequence: 1, method: "REGISTER" },
+      contact: `sip:${account.extension}@${own}`,
+      expires: SIP_REGISTER_EXPIRES,
+      sdpAddress: null,
+    }, null);
+  }
+
+  /** Courant perdu : le téléphone oublie son enregistrement et son appel (l'IPBX garde le contact). */
+  private sipPowerLost(device: RuntimeDevice): void {
+    this.sipPhones.set(device.id, { registration: "failed", failure: "no-power", dialog: null });
+    this.phones.set(device.id, { hook: "on", tone: "none", ringing: false, call: null, dialed: null });
+    for (const [key, transaction] of this.sipTransactions) {
+      if (transaction.deviceId !== device.id) continue;
+      this.cancel(transaction.timer);
+      this.sipTransactions.delete(key);
+    }
+    this.dirtyDevices.add(device.id);
+  }
+
+  /** Message SIP reçu sur le port 5060 ; faux si l'équipement n'a pas de service SIP. */
+  private onSip(device: RuntimeDevice, message: SipMessage, exchange: string | null): boolean {
+    if (device.kind === "ipbx") {
+      this.onSipPbx(device, message, exchange);
+      return true;
+    }
+    if (device.kind !== "ip-phone" || device.sip === null) return false;
+    this.onSipPhone(device, message);
+    return true;
+  }
+
+  private onSipPhone(device: RuntimeDevice, message: SipMessage): void {
+    const phone = this.sipPhone(device.id);
+    const state = this.phone(device.id);
+    this.dirtyDevices.add(device.id);
+    const dialog = phone.dialog?.callId === message.callId ? phone.dialog : null;
+    if (message.status !== null) {
+      this.sipTransactionDone(device.id, message.via.branch);
+      if (message.cseq.method === "REGISTER") {
+        if (phone.registration !== "registering") return;
+        const account = { extension: device.sip?.extension ?? null, server: device.sip?.server ?? null };
+        if (message.status === 200) {
+          phone.registration = "registered";
+          this.emit("sip.registered", { ...account, expires: message.expires }, { device });
+        } else {
+          phone.registration = "failed";
+          phone.failure = "not-found";
+          this.emit("sip.register-failed", { ...account, reason: "not-found", status: message.status }, { device });
+        }
+        return;
+      }
+      if (message.cseq.method !== "INVITE" || dialog?.role !== "caller" || message.status === 100) return;
+      const invite = dialog.invite;
+      if (message.status === 180) {
+        if (dialog.cancelled) return;
+        dialog.state = "ringing";
+        dialog.remoteTag = message.to.tag;
+        state.tone = "ringback";
+        this.emit("sip.ringback", { extension: dialog.peer }, { device });
+        return;
+      }
+      if (message.status === 200) {
+        dialog.remoteTag = message.to.tag;
+        this.sipRequest(device, invite.via.address === this.ownAddress(device) ? (device.sip?.server ?? "") : invite.via.address, "ACK", {
+          requestUri: invite.requestUri ?? "",
+          from: invite.from,
+          to: { uri: invite.to.uri, tag: message.to.tag },
+          callId: invite.callId,
+          sequence: invite.cseq.sequence,
+        });
+        dialog.state = "confirmed";
+        state.tone = "conversation";
+        this.emit("sip.connected", { extension: dialog.peer, own: device.sip?.extension ?? null }, { device });
+        return;
+      }
+      // Réponse finale de refus : acquittée dans la même transaction (même branche, RFC 3261 §17.1.1.3).
+      this.sipRequest(device, device.sip?.server ?? "", "ACK", { requestUri: invite.requestUri ?? "", from: invite.from, to: { uri: invite.to.uri, tag: message.to.tag }, callId: invite.callId, sequence: invite.cseq.sequence, branch: invite.via.branch });
+      phone.dialog = null;
+      if (message.status === 487) return;
+      if (state.hook === "off") state.tone = message.status === 486 ? "busy" : "unobtainable";
+      this.emit("sip.call-failed", { extension: dialog.peer, status: message.status, reason: null }, { device });
+      return;
+    }
+    switch (message.method) {
+      case "INVITE": {
+        // Occupé : décroché, déjà en appel, ou pas enregistré.
+        if (phone.dialog !== null || state.hook === "off" || phone.registration !== "registered") {
+          this.sipReply(device, message, 486, `t${String(this.sipId())}`, null);
+          this.emit("sip.busy", { extension: device.sip?.extension ?? null, side: "phone", caller: sipUser(message.from.uri) }, { device });
+          return;
+        }
+        const localTag = `t${String(this.sipId())}`;
+        phone.dialog = { callId: message.callId, role: "callee", peer: sipUser(message.from.uri), state: "ringing", invite: message, localTag, remoteTag: message.from.tag, cancelled: false };
+        state.ringing = true;
+        this.sipReply(device, message, 180, localTag, null);
+        this.emit("sip.incoming", { extension: sipUser(message.from.uri), own: device.sip?.extension ?? null }, { device });
+        return;
+      }
+      case "ACK":
+        if (dialog?.role === "callee") dialog.state = "confirmed";
+        return;
+      case "BYE": {
+        this.sipReply(device, message, 200, message.to.tag, null);
+        if (!dialog) return;
+        phone.dialog = null;
+        if (state.hook === "off") state.tone = "busy";
+        this.emit("sip.ended", { extension: dialog.peer }, { device });
+        return;
+      }
+      case "CANCEL": {
+        this.sipReply(device, message, 200, message.to.tag, null);
+        if (dialog?.role !== "callee" || dialog.state === "confirmed") return;
+        this.sipReply(device, dialog.invite, 487, dialog.localTag, null);
+        phone.dialog = null;
+        state.ringing = false;
+        this.emit("sip.cancelled", { extension: dialog.peer }, { device });
+        return;
+      }
+      case "REGISTER":
+      case null:
+        return;
+    }
+  }
+
+  private onSipPbx(device: RuntimeDevice, message: SipMessage, exchange: string | null): void {
+    const pbx = this.pbxState(device.id);
+    const extensions = device.pbxExtensions ?? new Set<string>();
+    const own = this.ownAddress(device) ?? "";
+    this.dirtyDevices.add(device.id);
+    if (message.status !== null) {
+      // Réponses de l'appelé (dialogue côté appelé) : relayées à l'appelant.
+      this.sipTransactionDone(device.id, message.via.branch);
+      if (message.cseq.method !== "INVITE") return;
+      const call = [...pbx.calls.values()].find((item) => item.calleeInvite.callId === message.callId);
+      if (!call || message.status === 100) return;
+      if (message.status === 180) {
+        if (call.state === "ringing") this.sipReply(device, call.callerInvite, 180, call.pbxTag, null);
+        return;
+      }
+      if (message.status === 200) {
+        call.calleeTag = message.to.tag;
+        call.state = "connected";
+        this.sipReply(device, call.callerInvite, 200, call.pbxTag, message.sdpAddress);
+        return;
+      }
+      const invite = call.calleeInvite;
+      this.sipRequest(device, call.calleeAddress, "ACK", { requestUri: invite.requestUri ?? "", from: invite.from, to: { uri: invite.to.uri, tag: message.to.tag }, callId: invite.callId, sequence: invite.cseq.sequence, branch: invite.via.branch });
+      pbx.calls.delete(call.id);
+      // Après CANCEL, l'appelant a déjà reçu 487 de l'IPBX.
+      if (call.state !== "cancelled") this.sipReply(device, call.callerInvite, message.status, call.pbxTag, null);
+      return;
+    }
+    switch (message.method) {
+      case "REGISTER": {
+        const extension = sipUser(message.to.uri);
+        if (!extensions.has(extension)) {
+          this.sipReply(device, message, 404, `t${String(this.sipId())}`, null);
+          this.emit("sip.register-refused", { extension, address: message.via.address }, { device, exchange });
+          return;
+        }
+        pbx.bindings.set(extension, message.via.address);
+        this.sipReply(device, message, 200, `t${String(this.sipId())}`, null);
+        this.emit("sip.binding", { extension, address: message.via.address, expires: message.expires }, { device, exchange });
+        return;
+      }
+      case "INVITE": {
+        const pbxTag = `t${String(this.sipId())}`;
+        this.sipReply(device, message, 100, null, null);
+        const caller = sipUser(message.from.uri);
+        const callee = sipUser(message.requestUri ?? "");
+        if (!extensions.has(callee)) {
+          this.emit("sip.unknown-extension", { extension: callee, caller }, { device, exchange });
+          this.sipReply(device, message, 404, pbxTag, null);
+          return;
+        }
+        const contact = pbx.bindings.get(callee);
+        if (contact === undefined) {
+          this.emit("sip.unavailable", { extension: callee, caller }, { device, exchange });
+          this.sipReply(device, message, 480, pbxTag, null);
+          return;
+        }
+        if ([...pbx.calls.values()].some((item) => [item.caller, item.callee].includes(callee) || [item.caller, item.callee].includes(caller))) {
+          this.emit("sip.busy", { extension: callee, side: "pbx", caller }, { device, exchange });
+          this.sipReply(device, message, 486, pbxTag, null);
+          return;
+        }
+        const calleeInvite: SipMessage = {
+          kind: "sip",
+          method: "INVITE",
+          requestUri: `sip:${callee}@${contact}`,
+          status: null,
+          via: { address: own, branch: `z9hG4bK${String(this.sipId())}` },
+          from: { uri: message.from.uri, tag: `t${String(this.sipId())}` },
+          to: { uri: `sip:${callee}@${own}`, tag: null },
+          callId: `${String(this.sipId())}@${own}`,
+          cseq: { sequence: 1, method: "INVITE" },
+          contact: `sip:${caller}@${own}`,
+          expires: null,
+          sdpAddress: message.sdpAddress,
+        };
+        const id = `sip-${String(this.sipId())}`;
+        pbx.calls.set(id, { id, caller, callee, callerAddress: message.via.address, calleeAddress: contact, callerInvite: message, calleeInvite, pbxTag, calleeTag: null, state: "ringing" });
+        this.emit("sip.routed", { extension: callee, caller, address: contact }, { device, exchange });
+        this.sendSip(device, contact, calleeInvite, exchange);
+        return;
+      }
+      case "ACK": {
+        const call = [...pbx.calls.values()].find((item) => item.callerInvite.callId === message.callId);
+        if (call?.state !== "connected") return;
+        const invite = call.calleeInvite;
+        this.sipRequest(device, call.calleeAddress, "ACK", { requestUri: invite.requestUri ?? "", from: invite.from, to: { uri: invite.to.uri, tag: call.calleeTag }, callId: invite.callId, sequence: invite.cseq.sequence });
+        return;
+      }
+      case "BYE": {
+        this.sipReply(device, message, 200, message.to.tag, null);
+        const call = [...pbx.calls.values()].find((item) => item.callerInvite.callId === message.callId || item.calleeInvite.callId === message.callId);
+        if (!call) return;
+        pbx.calls.delete(call.id);
+        if (call.callerInvite.callId === message.callId) {
+          const invite = call.calleeInvite;
+          this.sipRequest(device, call.calleeAddress, "BYE", { requestUri: invite.requestUri ?? "", from: invite.from, to: { uri: invite.to.uri, tag: call.calleeTag }, callId: invite.callId, sequence: invite.cseq.sequence + 1 });
+        } else {
+          const invite = call.callerInvite;
+          this.sipRequest(device, call.callerAddress, "BYE", { requestUri: invite.contact ?? invite.from.uri, from: { uri: invite.to.uri, tag: call.pbxTag }, to: invite.from, callId: invite.callId, sequence: 1 });
+        }
+        return;
+      }
+      case "CANCEL": {
+        this.sipReply(device, message, 200, message.to.tag, null);
+        const call = [...pbx.calls.values()].find((item) => item.callerInvite.callId === message.callId);
+        if (call?.state !== "ringing") return;
+        call.state = "cancelled";
+        this.sipReply(device, call.callerInvite, 487, call.pbxTag, null);
+        const invite = call.calleeInvite;
+        this.sipRequest(device, call.calleeAddress, "CANCEL", { requestUri: invite.requestUri ?? "", from: invite.from, to: invite.to, callId: invite.callId, sequence: invite.cseq.sequence, branch: invite.via.branch });
+        return;
+      }
+      case null:
+        return;
+    }
+  }
+
+  /** Décroché d'un téléphone IP : réponse à un appel entrant (200 OK), sinon tonalité locale s'il est enregistré. */
+  private sipOffHook(device: RuntimeDevice): void {
+    const state = this.phone(device.id);
+    const phone = this.sipPhone(device.id);
+    state.hook = "off";
+    this.dirtyDevices.add(device.id);
+    const dialog = phone.dialog;
+    if (dialog?.role === "callee" && state.ringing) {
+      state.ringing = false;
+      state.tone = "conversation";
+      this.sipReply(device, dialog.invite, 200, dialog.localTag, this.ownAddress(device));
+      return;
+    }
+    if (phone.registration !== "registered") {
+      state.tone = "none";
+      this.emit("phone.no-dial-tone", { reason: "not-registered", failure: phone.failure, extension: device.sip?.extension ?? null, server: device.sip?.server ?? null, exchangeName: null, linePortId: null, number: null, positionM: null, fromName: null }, { device });
+      return;
+    }
+    state.tone = "dial";
+    this.emit("sip.dial-tone", { extension: device.sip?.extension ?? null, server: device.sip?.server ?? null }, { device });
+  }
+
+  /** Numérotation d'une extension : INVITE vers l'IPBX, avec l'offre SDP du téléphone. */
+  private sipDial(device: RuntimeDevice, number: string): void {
+    const state = this.phone(device.id);
+    const phone = this.sipPhone(device.id);
+    const account = device.sip;
+    const own = this.ownAddress(device);
+    state.dialed = number;
+    this.dirtyDevices.add(device.id);
+    if (!account || own === null) return;
+    state.tone = "none";
+    const localTag = `t${String(this.sipId())}`;
+    const invite: SipMessage = {
+      kind: "sip",
+      method: "INVITE",
+      requestUri: `sip:${number}@${account.server}`,
+      status: null,
+      via: { address: own, branch: `z9hG4bK${String(this.sipId())}` },
+      from: { uri: `sip:${account.extension}@${account.server}`, tag: localTag },
+      to: { uri: `sip:${number}@${account.server}`, tag: null },
+      callId: `${String(this.sipId())}@${own}`,
+      cseq: { sequence: 1, method: "INVITE" },
+      contact: `sip:${account.extension}@${own}`,
+      expires: null,
+      sdpAddress: own,
+    };
+    phone.dialog = { callId: invite.callId, role: "caller", peer: number, state: "calling", invite, localTag, remoteTag: null, cancelled: false };
+    this.emit("sip.dialed", { extension: number, server: account.server }, { device });
+    this.sendSip(device, account.server, invite, null);
+  }
+
+  /** Raccroché d'un téléphone IP : BYE pendant la conversation, CANCEL pendant l'appel sortant. */
+  private sipOnHook(device: RuntimeDevice): void {
+    const state = this.phone(device.id);
+    const phone = this.sipPhone(device.id);
+    state.hook = "on";
+    state.tone = "none";
+    this.dirtyDevices.add(device.id);
+    const dialog = phone.dialog;
+    const server = device.sip?.server ?? "";
+    if (!dialog || dialog.cancelled) {
+      this.emit("phone.on-hook", {}, { device });
+      return;
+    }
+    const invite = dialog.invite;
+    if (dialog.state === "confirmed") {
+      phone.dialog = null;
+      const outgoing = dialog.role === "caller";
+      this.sipRequest(device, server, "BYE", {
+        requestUri: outgoing ? (invite.requestUri ?? "") : (invite.contact ?? invite.from.uri),
+        from: outgoing ? invite.from : { uri: invite.to.uri, tag: dialog.localTag },
+        to: outgoing ? { uri: invite.to.uri, tag: dialog.remoteTag } : invite.from,
+        callId: invite.callId,
+        sequence: outgoing ? invite.cseq.sequence + 1 : 1,
+      });
+      return;
+    }
+    // Appel sortant pas encore répondu : CANCEL de la même branche (RFC 3261 §9.1) ; l'IPBX répondra 487 à l'INVITE.
+    dialog.cancelled = true;
+    this.sipRequest(device, server, "CANCEL", { requestUri: invite.requestUri ?? "", from: invite.from, to: invite.to, callId: invite.callId, sequence: invite.cseq.sequence, branch: invite.via.branch });
+  }
+
+  private sipPhoneView(device: RuntimeDevice): PhoneView {
+    const state = this.phones.get(device.id);
+    const phone = this.sipPhones.get(device.id);
+    const dialog = phone?.dialog && !phone.dialog.cancelled ? phone.dialog : null;
+    const registration = phone?.registration ?? "none";
+    return {
+      hook: state?.hook ?? "on",
+      tone: state?.tone ?? "none",
+      ringing: state?.ringing ?? false,
+      exchangeId: null,
+      linePortId: null,
+      number: device.sip?.extension ?? null,
+      service: registration === "registered" ? null : "not-registered",
+      cut: null,
+      peer: dialog ? { deviceId: null, number: dialog.peer } : null,
+      dialed: state?.dialed ?? null,
+      sip: device.sip ? { server: device.sip.server, extension: device.sip.extension, registration, failure: phone?.failure ?? null } : null,
+    };
+  }
+
+  private pbxView(device: RuntimeDevice): { readonly extensions: readonly PbxExtensionView[] } | null {
+    if (device.kind !== "ipbx") return null;
+    const state = this.pbxStates.get(device.id);
+    const calls = [...(state?.calls.values() ?? [])].filter((call) => call.state !== "cancelled");
+    return {
+      extensions: [...(device.pbxExtensions ?? [])].map((extension) => {
+        const call = calls.find((item) => item.caller === extension || item.callee === extension);
+        const calling = call?.caller === extension;
+        return {
+          extension,
+          contact: state?.bindings.get(extension) ?? null,
+          state: call ? (call.state === "connected" ? "call" : calling ? "calling" : "ringing") : "idle",
+          peer: call ? (calling ? call.callee : call.caller) : null,
+        };
       }),
     };
   }
@@ -5430,7 +6076,7 @@ export class Simulation {
     if (!routes.some((route) => route.kind === "connected" && route.active)) {
       return device.ports.some((port) => port.ipv4) ? "interfaces-down" : "no-address";
     }
-    if (device.kind === "pc") return device.gateway ? "gateway-unreachable" : "no-gateway";
+    if (device.kind === "pc" || device.kind === "ip-phone" || device.kind === "ipbx") return device.gateway ? "gateway-unreachable" : "no-gateway";
     return "no-match";
   }
 
@@ -5488,6 +6134,9 @@ export class Simulation {
       if (failure === "no-address" || failure === "no-route") this.dnsSendFailed(origin.queryId, failure);
     } else if (origin.kind === "app") {
       this.appFailed(origin.connectionId, failure);
+    } else if (origin.kind === "sip") {
+      // Requête SIP impossible à émettre (ni adresse, ni route) : la transaction échoue tout de suite.
+      if (failure === "no-address" || failure === "no-route") this.sipTransactionFailed(origin.key, failure);
     } else if (origin.kind === "forwarded" && failure === "host-unreachable" && packet) {
       this.sendIcmpError(device, packet, "destination-unreachable", 1, exchange);
     }
@@ -5649,6 +6298,8 @@ export class Simulation {
       }
     } else if (message.kind === "app") {
       if (this.onAppDatagram(device, packet, datagram, message, exchange)) return;
+    } else if (message.kind === "sip") {
+      if (datagram.destinationPort === SIP_PORT && this.onSip(device, message, exchange)) return;
     } else if (message.kind === "cloud") {
       if (datagram.destinationPort === CLOUD_PORT && this.onCloudMessage(device, port, packet, datagram, message, exchange)) return;
     } else if (message.kind === "ha") {
@@ -8715,6 +9366,7 @@ export class Simulation {
     return {
       phone: this.phoneView(device),
       exchange: this.exchangeView(device),
+      pbx: this.pbxView(device),
       modules: Object.fromEntries([...this.network.modules].filter(([key]) => key.startsWith(`${device.id}/`)).map(([key, module]) => [key.slice(device.id.length + 1), module])),
       sockets: this.socketsOf(device),
       firewall: this.firewallView(device),

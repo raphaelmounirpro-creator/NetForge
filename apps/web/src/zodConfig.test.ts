@@ -30,4 +30,5 @@ it("aucune fonction construite depuis une chaîne au chargement et à la validat
     globalThis.Function = original;
   }
   expect(calls).toEqual([]);
-});
+  // Import à froid du moteur et du format : plus de 5 s en série complète sur le poste de référence (2026-11-21).
+}, 15_000);

@@ -16,6 +16,8 @@ import {
   setModule,
   setLine,
   setLineNumber,
+  setPbxExtension,
+  setSipAccount,
   type Line,
   type ModuleId,
   setInterfaceIpv4,
@@ -875,6 +877,18 @@ export class ScenarioBuilder {
     return this;
   }
 
+  /** Compte SIP d'un téléphone IP (v41). */
+  sipAccount(deviceId: string, server: string, extension: string): this {
+    this.doc = ok(setSipAccount(this.doc, { deviceId, account: { server, extension } }));
+    return this;
+  }
+
+  /** Extension d'un IPBX (v41). */
+  pbxExtension(deviceId: string, extension: string): this {
+    this.doc = ok(setPbxExtension(this.doc, { deviceId, extension, present: true }));
+    return this;
+  }
+
   /** Module inséré dans un emplacement SFP (v38). */
   module(deviceId: string, portId: string, module: ModuleId): this {
     this.doc = ok(setModule(this.doc, { deviceId, portId, module }));
@@ -1226,6 +1240,33 @@ export function phoneScenario(options: { cutAtM?: number; unnumbered?: boolean; 
   if (options.unnumbered !== true) builder.lineNumber("central1", "line2", "0199000002");
   if (options.cutAtM !== undefined) builder.fault("coupure-1", "line-cut", { kind: "link", linkId: "l8" }, null, options.cutAtM);
   return builder.build();
+}
+
+/**
+ * SIP simplifié (phase 13, tranche 3) : téléphones IP alimentés en PoE par SW1 (SC-24P), IPBX dans le même réseau.
+ * IPBX1 (10.0.10.1/24, extensions 201, 202, 203) — l1 — ge1 SW1 ; TELIP1 (10.0.10.21, extension 201) — l2 — ge2 ;
+ * TELIP2 (10.0.10.22, extension 202) — l3 — ge3. L'extension 203 n'a aucun téléphone.
+ * Options : IPBX débranché (aucun lien) ; TELIP2 sur une extension non déclarée (209) ; switch sans PoE (S-24).
+ */
+export function sipScenario(options: { ipbxUnplugged?: boolean; unknownExtension?: boolean; noPoe?: boolean } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("sip", "Téléphonie sur IP")
+    .device("sw1", options.noPoe === true ? "S-24" : "SC-24P", 460, 260)
+    .device("ipbx1", "IPBX-1", 160, 260)
+    .device("telip1", "TEL-IP", 300, 470)
+    .device("telip2", "TEL-IP", 640, 470);
+  if (options.ipbxUnplugged !== true) builder.link("sw1", "ge1", "ipbx1", "eth0");
+  return builder
+    .link("sw1", "ge2", "telip1", "eth0")
+    .link("sw1", "ge3", "telip2", "eth0")
+    .ip("ipbx1", "eth0", "10.0.10.1/24")
+    .ip("telip1", "eth0", "10.0.10.21/24")
+    .ip("telip2", "eth0", "10.0.10.22/24")
+    .pbxExtension("ipbx1", "201")
+    .pbxExtension("ipbx1", "202")
+    .pbxExtension("ipbx1", "203")
+    .sipAccount("telip1", "10.0.10.1", "201")
+    .sipAccount("telip2", "10.0.10.1", options.unknownExtension === true ? "209" : "202")
+    .build();
 }
 
 /**

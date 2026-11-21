@@ -106,7 +106,7 @@ Les actions du poste sont décrocher, composer (une fois la tonalité reçue) et
 
 ## Affichage et console
 
-- **Vue Simulation, panneau « Téléphone analogique »** :
+- **Vue Simulation, panneau « Téléphone »** (postes analogiques et téléphones IP) :
   - choix du poste ;
   - état (crochet, tonalité ou sonnerie, ligne, motif d'absence de service, correspondant) ;
   - boutons Décrocher et Raccrocher, numéro à composer.

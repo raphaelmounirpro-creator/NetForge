@@ -8,6 +8,7 @@ Le moteur simule Ethernet, ARP, IPv4 et ICMP (phase 2), VLAN, STP, DHCP et DNS (
 | [Ethernet et commutation](ethernet-commutation.md) | Pédagogique simplifié |
 | [Câblage cuivre : câbles, profils de ports, couche physique, défauts, testeur et brassage](cuivre.md) | Pédagogique simplifié — lien et débit établis au démarrage d'après le câble ou le canal (panneaux et prises traversés), ses défauts et les profils, sans négociation simulée ni hasard ; mesures du testeur issues d'un modèle NetForge affiché, pas une certification |
 | [Accès xDSL : lignes téléphoniques, ADSL2+ et VDSL2 estimés](xdsl.md) | Estimation pédagogique, hypothèses affichées — débit synchronisé d'après l'affaiblissement de la ligne (tableau publié et repères VDSL2), sans bruit ni hasard |
+| [SIP simplifié : téléphones IP et IPBX](sip.md) | Simplifié — REGISTER, INVITE, ACK, BYE, CANCEL sur UDP 5060 à travers le réseau simulé, IPBX en agent dos à dos, retransmissions de la RFC 3261 ; sans authentification ni flux RTP (tranche 4) |
 | [Téléphonie analogique élémentaire](telephonie-analogique.md) | Élémentaire — postes, filtres ADSL et central simulé, numéros des tranches réservées à la fiction ; tonalités françaises et DTMF sourcés, sans signalisation réelle ni temporisation |
 | [VLAN 802.1Q et routage inter-VLAN](vlan.md) | Pédagogique simplifié |
 | [Spanning Tree (IEEE 802.1D)](stp.md) | Pédagogique simplifié — arbre calculé, sans BPDU simulés |

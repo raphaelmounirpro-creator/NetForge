@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 40,
+  "schemaVersion": 41,
   "models": {
-    "catalog": 15
+    "catalog": 16
   },
   "metadata": {
     "id": "scenario-ftth",
@@ -479,7 +479,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "odf1": {
       "interfaces": {},
@@ -499,7 +501,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "cpl1": {
       "interfaces": {},
@@ -519,7 +523,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "cpl2": {
       "interfaces": {},
@@ -539,7 +545,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pbo1": {
       "interfaces": {},
@@ -559,7 +567,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pto1": {
       "interfaces": {},
@@ -579,7 +589,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pto2": {
       "interfaces": {},
@@ -599,7 +611,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pto3": {
       "interfaces": {},
@@ -619,7 +633,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "ont1": {
       "interfaces": {},
@@ -639,7 +655,9 @@
       "serialNumber": "NFGE00000001",
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "ont2": {
       "interfaces": {},
@@ -659,7 +677,9 @@
       "serialNumber": "NFGE00000002",
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "ont3": {
       "interfaces": {},
@@ -679,7 +699,9 @@
       "serialNumber": "NFGE00000003",
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     }
   },
   "faults": [],

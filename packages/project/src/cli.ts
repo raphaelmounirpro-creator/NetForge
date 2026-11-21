@@ -6,6 +6,8 @@ import { findPort, getModel, isManagedModel, type DeviceKind } from "./catalog.j
 import { MANAGEMENT_INTERFACE } from "./cloud.js";
 import {
   setLineNumber,
+  setPbxExtension,
+  setSipAccount,
   addStaticRoute,
   parseIpv4Input,
   parseRouteInput,
@@ -157,6 +159,8 @@ export type CliRequest =
   /** Poste analogique (v40) : état de la ligne et de l'appel ; central : ses lignes et leurs appels. */
   | { readonly kind: "show-phone" }
   | { readonly kind: "show-lines" }
+  /** Téléphone IP : enregistrement et appel ; IPBX : extensions, enregistrements et appels (v41). */
+  | { readonly kind: "show-sip" }
   /** Poste analogique (v40) : décrocher, raccrocher, composer un numéro (demandes d'exécution). */
   | { readonly kind: "phone"; readonly action: "off-hook" | "on-hook" }
   | { readonly kind: "phone"; readonly action: "dial"; readonly number: string }
@@ -239,7 +243,7 @@ const FORWARDING_DEVICES: readonly DeviceKind[] = ["router", "firewall"];
 const PON_DEVICES: readonly DeviceKind[] = ["olt", "ont"];
 const CONFIGURABLE_DEVICES: readonly DeviceKind[] = [...NETWORK_DEVICES, ...PON_DEVICES, "cloud"];
 /** Équipements dotés d'un mode configuration : les précédents et le central téléphonique (numéros des lignes, v40). */
-const CONFIG_MODE_DEVICES: readonly DeviceKind[] = [...CONFIGURABLE_DEVICES, "exchange"];
+const CONFIG_MODE_DEVICES: readonly DeviceKind[] = [...CONFIGURABLE_DEVICES, "exchange", "ip-phone", "ipbx"];
 
 const ok = (mode: CliMode, extra: { edit?: (doc: NfgDocument) => CommandResult; request?: CliRequest } = {}): CliResult => ({
   ok: true,
@@ -438,7 +442,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["ipconfig"],
     syntax: "",
     modes: ["operation"],
-    devices: ["pc", "cloud"],
+    devices: ["pc", "cloud", "ip-phone", "ipbx"],
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "ipconfig" } }),
@@ -448,7 +452,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["ipconfig", "set"],
     syntax: "<adresse> <masque> [passerelle]",
     modes: ["operation"],
-    devices: ["pc", "cloud"],
+    devices: ["pc", "cloud", "ip-phone", "ipbx"],
     required: ["adresse"],
     maxArgs: 3,
     run: ({ device, mode, args }) => {
@@ -472,7 +476,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["ipconfig", "clear"],
     syntax: "",
     modes: ["operation"],
-    devices: ["pc", "cloud"],
+    devices: ["pc", "cloud", "ip-phone", "ipbx"],
     required: [],
     maxArgs: 0,
     run: ({ device, mode }) =>
@@ -2059,7 +2063,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["show", "phone"],
     syntax: "",
     modes: ["operation"],
-    devices: ["analog-phone"],
+    devices: ["analog-phone", "ip-phone"],
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-phone" } }),
@@ -2080,7 +2084,7 @@ const COMMANDS: readonly CommandSpec[] = [
       words: [action],
       syntax: "",
       modes: ["operation"],
-      devices: ["analog-phone"],
+      devices: ["analog-phone", "ip-phone"],
       required: [],
       maxArgs: 0,
       run: ({ mode }) => ok(mode, { request: { kind: "phone", action } }),
@@ -2091,12 +2095,59 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["dial"],
     syntax: "<numéro>",
     modes: ["operation"],
-    devices: ["analog-phone"],
+    devices: ["analog-phone", "ip-phone"],
     required: ["numéro"],
     // Numéro écrit d'un bloc ou par groupes (« 01 99 00 00 02 ») ; analysé par le moteur.
     maxArgs: 5,
     run: ({ mode, args }) => ok(mode, { request: { kind: "phone", action: "dial", number: args.join("") } }),
   },
+  {
+    id: "show-sip",
+    words: ["show", "sip"],
+    syntax: "",
+    modes: ALL_MODES,
+    devices: ["ip-phone", "ipbx"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-sip" } }),
+  },
+  {
+    id: "sip-server",
+    words: ["sip", "server"],
+    syntax: "<adresse> extension <extension>",
+    modes: ["config"],
+    devices: ["ip-phone"],
+    required: ["adresse", "extension"],
+    maxArgs: 3,
+    run: ({ device, mode, args }) => {
+      const [server = "", keyword = "", extension] = args;
+      if (keyword.toLowerCase() !== "extension") return fail(mode, "cli.unexpected-argument", { word: keyword });
+      if (extension === undefined) return fail(mode, "cli.missing-argument", { argument: "extension" });
+      return ok(mode, { edit: (doc) => setSipAccount(doc, { deviceId: device.id, account: { server, extension } }) });
+    },
+  },
+  {
+    id: "sip-clear",
+    words: ["sip", "clear"],
+    syntax: "",
+    modes: ["config"],
+    devices: ["ip-phone"],
+    required: [],
+    maxArgs: 0,
+    run: ({ device, mode }) => ok(mode, { edit: (doc) => setSipAccount(doc, { deviceId: device.id, account: null }) }),
+  },
+  ...(["add", "delete"] as const).map(
+    (action): CommandSpec => ({
+      id: `extension-${action}`,
+      words: ["extension", action],
+      syntax: "<extension>",
+      modes: ["config"],
+      devices: ["ipbx"],
+      required: ["extension"],
+      maxArgs: 1,
+      run: ({ device, mode, args }) => ok(mode, { edit: (doc) => setPbxExtension(doc, { deviceId: device.id, extension: args[0] ?? "", present: action === "add" }) }),
+    }),
+  ),
   {
     id: "number-set",
     words: ["number", "set"],
@@ -2547,6 +2598,17 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
   if (!device) return [];
   const config = doc.configurations[device.id];
   const model = getModel(device.model);
+  if (model.kind === "ip-phone" || model.kind === "ipbx") {
+    // Téléphonie sur IP (v41) : adresse (mode opération), puis compte SIP ou extensions.
+    const ipv4 = config?.interfaces[pcPort(device)]?.ipv4;
+    const lines: string[] = [];
+    if (ipv4) lines.push(["ipconfig set", ipv4.address, prefixToMask(ipv4.prefixLength), config.defaultGateway ?? ""].join(" ").trim());
+    lines.push("configure", `hostname ${device.name}`);
+    if (config?.sip) lines.push(`sip server ${config.sip.server} extension ${config.sip.extension}`);
+    for (const extension of config?.pbxExtensions ?? []) lines.push(`extension add ${extension}`);
+    lines.push("end");
+    return lines;
+  }
   if (model.kind === "exchange") {
     // Central téléphonique (v40) : numéros des lignes, dans l'ordre des ports.
     const numbered = model.ports.flatMap((port) => {

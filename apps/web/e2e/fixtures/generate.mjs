@@ -2,7 +2,7 @@
 // scénarios versionnés du moteur. Usage : pnpm build:packages, puis
 // node apps/web/e2e/fixtures/generate.mjs (un test unitaire vérifie la synchronisation).
 import { writeFileSync } from "node:fs";
-import { appsScenario, bgpScenario, dhcpScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, remoteAccessScenario, haScenario, domainsScenario, cloudScenario, wifiScenario, multiSiteScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario, copperScenario, cableFaultScenario, patchingScenario, moduleScenario, dslScenario, phoneScenario } from "@netforge/engine";
+import { appsScenario, bgpScenario, dhcpScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, remoteAccessScenario, haScenario, domainsScenario, cloudScenario, wifiScenario, multiSiteScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario, copperScenario, cableFaultScenario, patchingScenario, moduleScenario, dslScenario, phoneScenario, sipScenario } from "@netforge/engine";
 import { serializeNfg } from "@netforge/project";
 
 const fixtures = {
@@ -44,6 +44,8 @@ const fixtures = {
   "dsl.nfg.json": dslScenario(),
   // Téléphonie analogique : voix et VDSL2 sur la même paire grâce aux filtres, deux postes numérotés, une ligne sans poste.
   "telephonie.nfg.json": phoneScenario(),
+  // SIP : SW1 (PoE), IPBX1 (201, 202, 203), TELIP1 (201) et TELIP2 (202).
+  "sip.nfg.json": sipScenario(),
   "cable-faults.nfg.json": cableFaultScenario([
     { id: "defaut-1", kind: "pair-open", linkId: "l1", pair: "brown", positionM: 12 },
     { id: "defaut-2", kind: "pair-open", linkId: "l2", pair: "blue", positionM: 30 },

@@ -124,6 +124,31 @@ function Glyph({ kind, color }: { kind: DeviceKind; color: string }) {
       </>
     );
   }
+  if (kind === "ip-phone") {
+    // Téléphone IP : combiné et écran.
+    return (
+      <>
+        <Line points={[-15, -8, -12, -13, 12, -13, 15, -8]} tension={0.3} {...stroke} />
+        <Rect x={-12} y={-6} width={24} height={18} cornerRadius={3} {...stroke} />
+        <Rect x={-8} y={-3} width={16} height={6} cornerRadius={1} {...stroke} />
+        {[-6, 0, 6].map((x) => (
+          <Circle key={x} x={x} y={8} radius={1.4} fill={color} />
+        ))}
+      </>
+    );
+  }
+  if (kind === "ipbx") {
+    // IPBX : serveur en baie, voyant, petit combiné en façade.
+    return (
+      <>
+        <Rect x={-17} y={-12} width={34} height={24} cornerRadius={2} {...stroke} />
+        <Line points={[-12, -3, 2, -3]} {...stroke} />
+        <Line points={[-12, 4, 2, 4]} {...stroke} />
+        <Line points={[7, -5, 9, -7, 13, -7, 15, -5]} tension={0.3} {...stroke} />
+        <Rect x={8} y={-3} width={6} height={8} cornerRadius={1} {...stroke} />
+      </>
+    );
+  }
   if (kind === "exchange") {
     // Central : bâtiment, rangées de lignes.
     return (

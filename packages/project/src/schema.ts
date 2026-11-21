@@ -17,7 +17,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
 import { PHYSICAL_LIMITS, PLACE_KINDS, PLACE_NAME_PATTERN } from "./physical.js";
 import { MODULE_IDS } from "./modules.js";
 import { LINE_MAX_SECTION_M } from "./dsl.js";
-import { PHONE_NUMBER_PATTERN } from "./telephony.js";
+import { compareExtensions, PHONE_NUMBER_PATTERN, SIP_EXTENSION_PATTERN, SIP_MAX_EXTENSIONS } from "./telephony.js";
 
 /**
  * Format d'échange .nfg.json, version 16 (v2 : routes statiques ; v3 : annotations ;
@@ -33,7 +33,7 @@ import { PHONE_NUMBER_PATTERN } from "./telephony.js";
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 40;
+export const CURRENT_SCHEMA_VERSION = 41;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -374,6 +374,13 @@ const deviceConfigSchema = z.strictObject({
    * séparateur, d'une tranche réservée à la fiction (validation) ; vide ailleurs.
    */
   lineNumbers: z.record(portIdSchema, z.string().regex(PHONE_NUMBER_PATTERN, "numéro à dix chiffres")),
+  /** Compte SIP d'un téléphone IP (v41) : adresse de l'IPBX et extension ; null ailleurs. */
+  sip: z.strictObject({ server: ipv4AddressSchema, extension: z.string().regex(SIP_EXTENSION_PATTERN, "extension") }).nullable(),
+  /** Extensions d'un IPBX (v41), en ordre croissant, sans doublon ; vide ailleurs. */
+  pbxExtensions: z
+    .array(z.string().regex(SIP_EXTENSION_PATTERN, "extension"))
+    .max(SIP_MAX_EXTENSIONS)
+    .refine((list) => list.every((item, index) => index === 0 || compareExtensions(list[index - 1] ?? item, item) < 0), "ordre croissant sans doublon"),
 });
 
 const locationPart = z.string().trim().min(1).max(LIMITS.maxLocationLength).nullable();

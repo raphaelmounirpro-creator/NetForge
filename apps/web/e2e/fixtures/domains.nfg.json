@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 40,
+  "schemaVersion": 41,
   "models": {
-    "catalog": 15
+    "catalog": 16
   },
   "metadata": {
     "id": "domains",
@@ -209,7 +209,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pcb": {
       "interfaces": {
@@ -237,7 +239,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "fw1": {
       "interfaces": {
@@ -389,7 +393,9 @@
           }
         ]
       },
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "r1": {
       "interfaces": {
@@ -431,7 +437,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "ext": {
       "interfaces": {
@@ -464,7 +472,9 @@
         }
       ],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     }
   },
   "faults": [],

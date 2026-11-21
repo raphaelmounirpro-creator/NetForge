@@ -24,8 +24,9 @@ import type { DslTechnology } from "./dsl.js";
  * Version 14 : accès xDSL ; DSLAM ADSL2+ et VDSL2, modem DSL (aucun modèle existant modifié).
  * Version 15 : téléphonie analogique ; poste analogique, filtre ADSL et central téléphonique (aucun
  * modèle existant modifié).
+ * Version 16 : téléphonie sur IP ; téléphone IP alimenté en PoE et IPBX (aucun modèle existant modifié).
  */
-export const CATALOG_VERSION = 15;
+export const CATALOG_VERSION = 16;
 
 export type DeviceKind =
   | "pc"
@@ -47,7 +48,9 @@ export type DeviceKind =
   | "modem"
   | "analog-phone"
   | "dsl-filter"
-  | "exchange";
+  | "exchange"
+  | "ip-phone"
+  | "ipbx";
 
 /**
  * Connectique physique : un câble ne relie que deux ports de même support ; une interface sans fil
@@ -324,6 +327,9 @@ export const DEVICE_MODELS = {
   },
   // Central téléphonique simulé : 24 lignes d'abonnés, numéros configurés ligne par ligne.
   "CENTRAL-24": { kind: "exchange", namePrefix: "CENTRAL", ipCapable: false, ports: lineJacks("line", 1, 24), rackUnits: 2 },
+  // Téléphonie sur IP (v16) : téléphone alimenté en PoE (classe 2), IPBX (registrar et agent dos à dos SIP).
+  "TEL-IP": { kind: "ip-phone", namePrefix: "TELIP", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), poeClass: 2 },
+  "IPBX-1": { kind: "ipbx", namePrefix: "IPBX", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
   "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE, rackUnits: 1 },
   "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
   "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
@@ -425,10 +431,10 @@ export function isManagedModel(modelId: DeviceModelId): boolean {
   return getModel(modelId).managed === true;
 }
 
-/** Modèle doté d'une pile IP d'hôte (passerelle par défaut, client DHCP) : PC, contrôleur, équipement géré. */
+/** Modèle doté d'une pile IP d'hôte (passerelle par défaut) : PC, contrôleur, équipement géré, téléphone IP, IPBX. */
 export function hasHostStack(modelId: DeviceModelId): boolean {
   const kind = getModel(modelId).kind;
-  return kind === "pc" || kind === "cloud" || isManagedModel(modelId);
+  return kind === "pc" || kind === "cloud" || kind === "ip-phone" || kind === "ipbx" || isManagedModel(modelId);
 }
 
 /** Filtre ADSL (v15) : équipement passif de la ligne téléphonique, traversé, jamais simulé. */

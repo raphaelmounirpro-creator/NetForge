@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 40,
+  "schemaVersion": 41,
   "models": {
-    "catalog": 15
+    "catalog": 16
   },
   "metadata": {
     "id": "scenario-perf-100",
@@ -3314,7 +3314,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw1": {
       "interfaces": {},
@@ -3337,7 +3339,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc1": {
       "interfaces": {
@@ -3365,7 +3369,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc2": {
       "interfaces": {
@@ -3393,7 +3399,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc3": {
       "interfaces": {
@@ -3421,7 +3429,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc4": {
       "interfaces": {
@@ -3449,7 +3459,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc5": {
       "interfaces": {
@@ -3477,7 +3489,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc6": {
       "interfaces": {
@@ -3505,7 +3519,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc7": {
       "interfaces": {
@@ -3533,7 +3549,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc8": {
       "interfaces": {
@@ -3561,7 +3579,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc9": {
       "interfaces": {
@@ -3589,7 +3609,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc10": {
       "interfaces": {
@@ -3617,7 +3639,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw2": {
       "interfaces": {},
@@ -3640,7 +3664,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc11": {
       "interfaces": {
@@ -3668,7 +3694,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc12": {
       "interfaces": {
@@ -3696,7 +3724,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc13": {
       "interfaces": {
@@ -3724,7 +3754,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc14": {
       "interfaces": {
@@ -3752,7 +3784,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc15": {
       "interfaces": {
@@ -3780,7 +3814,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc16": {
       "interfaces": {
@@ -3808,7 +3844,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc17": {
       "interfaces": {
@@ -3836,7 +3874,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc18": {
       "interfaces": {
@@ -3864,7 +3904,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc19": {
       "interfaces": {
@@ -3892,7 +3934,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc20": {
       "interfaces": {
@@ -3920,7 +3964,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw3": {
       "interfaces": {},
@@ -3943,7 +3989,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc21": {
       "interfaces": {
@@ -3971,7 +4019,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc22": {
       "interfaces": {
@@ -3999,7 +4049,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc23": {
       "interfaces": {
@@ -4027,7 +4079,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc24": {
       "interfaces": {
@@ -4055,7 +4109,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc25": {
       "interfaces": {
@@ -4083,7 +4139,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc26": {
       "interfaces": {
@@ -4111,7 +4169,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc27": {
       "interfaces": {
@@ -4139,7 +4199,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc28": {
       "interfaces": {
@@ -4167,7 +4229,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc29": {
       "interfaces": {
@@ -4195,7 +4259,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc30": {
       "interfaces": {
@@ -4223,7 +4289,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw4": {
       "interfaces": {},
@@ -4246,7 +4314,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc31": {
       "interfaces": {
@@ -4274,7 +4344,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc32": {
       "interfaces": {
@@ -4302,7 +4374,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc33": {
       "interfaces": {
@@ -4330,7 +4404,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc34": {
       "interfaces": {
@@ -4358,7 +4434,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc35": {
       "interfaces": {
@@ -4386,7 +4464,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc36": {
       "interfaces": {
@@ -4414,7 +4494,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc37": {
       "interfaces": {
@@ -4442,7 +4524,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc38": {
       "interfaces": {
@@ -4470,7 +4554,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc39": {
       "interfaces": {
@@ -4498,7 +4584,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc40": {
       "interfaces": {
@@ -4526,7 +4614,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw5": {
       "interfaces": {},
@@ -4549,7 +4639,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc41": {
       "interfaces": {
@@ -4577,7 +4669,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc42": {
       "interfaces": {
@@ -4605,7 +4699,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc43": {
       "interfaces": {
@@ -4633,7 +4729,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc44": {
       "interfaces": {
@@ -4661,7 +4759,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc45": {
       "interfaces": {
@@ -4689,7 +4789,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc46": {
       "interfaces": {
@@ -4717,7 +4819,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc47": {
       "interfaces": {
@@ -4745,7 +4849,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc48": {
       "interfaces": {
@@ -4773,7 +4879,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc49": {
       "interfaces": {
@@ -4801,7 +4909,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc50": {
       "interfaces": {
@@ -4829,7 +4939,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw6": {
       "interfaces": {},
@@ -4852,7 +4964,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc51": {
       "interfaces": {
@@ -4880,7 +4994,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc52": {
       "interfaces": {
@@ -4908,7 +5024,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc53": {
       "interfaces": {
@@ -4936,7 +5054,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc54": {
       "interfaces": {
@@ -4964,7 +5084,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc55": {
       "interfaces": {
@@ -4992,7 +5114,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc56": {
       "interfaces": {
@@ -5020,7 +5144,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc57": {
       "interfaces": {
@@ -5048,7 +5174,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc58": {
       "interfaces": {
@@ -5076,7 +5204,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc59": {
       "interfaces": {
@@ -5104,7 +5234,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc60": {
       "interfaces": {
@@ -5132,7 +5264,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw7": {
       "interfaces": {},
@@ -5155,7 +5289,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc61": {
       "interfaces": {
@@ -5183,7 +5319,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc62": {
       "interfaces": {
@@ -5211,7 +5349,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc63": {
       "interfaces": {
@@ -5239,7 +5379,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc64": {
       "interfaces": {
@@ -5267,7 +5409,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc65": {
       "interfaces": {
@@ -5295,7 +5439,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc66": {
       "interfaces": {
@@ -5323,7 +5469,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc67": {
       "interfaces": {
@@ -5351,7 +5499,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc68": {
       "interfaces": {
@@ -5379,7 +5529,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc69": {
       "interfaces": {
@@ -5407,7 +5559,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc70": {
       "interfaces": {
@@ -5435,7 +5589,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw8": {
       "interfaces": {},
@@ -5458,7 +5614,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc71": {
       "interfaces": {
@@ -5486,7 +5644,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc72": {
       "interfaces": {
@@ -5514,7 +5674,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc73": {
       "interfaces": {
@@ -5542,7 +5704,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc74": {
       "interfaces": {
@@ -5570,7 +5734,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc75": {
       "interfaces": {
@@ -5598,7 +5764,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc76": {
       "interfaces": {
@@ -5626,7 +5794,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc77": {
       "interfaces": {
@@ -5654,7 +5824,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc78": {
       "interfaces": {
@@ -5682,7 +5854,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc79": {
       "interfaces": {
@@ -5710,7 +5884,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc80": {
       "interfaces": {
@@ -5738,7 +5914,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw9": {
       "interfaces": {},
@@ -5761,7 +5939,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc81": {
       "interfaces": {
@@ -5789,7 +5969,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc82": {
       "interfaces": {
@@ -5817,7 +5999,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc83": {
       "interfaces": {
@@ -5845,7 +6029,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc84": {
       "interfaces": {
@@ -5873,7 +6059,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc85": {
       "interfaces": {
@@ -5901,7 +6089,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc86": {
       "interfaces": {
@@ -5929,7 +6119,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc87": {
       "interfaces": {
@@ -5957,7 +6149,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc88": {
       "interfaces": {
@@ -5985,7 +6179,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc89": {
       "interfaces": {
@@ -6013,7 +6209,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc90": {
       "interfaces": {
@@ -6041,7 +6239,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     }
   },
   "faults": [],

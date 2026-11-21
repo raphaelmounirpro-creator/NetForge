@@ -9,7 +9,7 @@ import { propertiesPanel } from "./helpers";
 const fixture = new URL("./fixtures/telephonie.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
-const phonePanel = (page: Page) => actions(page).getByRole("region", { name: "Téléphone analogique" });
+const phonePanel = (page: Page) => actions(page).getByRole("region", { name: "Téléphone", exact: true });
 const dock = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });
 const tab = (page: Page, name: string) => page.getByRole("tablist", { name: "Résultats de la simulation" }).getByRole("tab", { name, exact: true });
 const views = (page: Page) => page.getByRole("tablist", { name: "Vues du projet" });

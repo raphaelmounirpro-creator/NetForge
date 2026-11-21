@@ -103,9 +103,12 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `site <nom>` / `site <nom> delete` | configuration (CLOUD-1) | Site du Cloud Manager |
 | `site <nom> template <modèle> \| none` / `site <nom> map <x> <y> \| none` | configuration (CLOUD-1) | Lie le site à un modèle de configuration (ses SSID remplacent ceux du site), place le site sur la carte schématique (0 à 100) |
 | `show dsl` | toutes (DSLAM, modem DSL) | Chaque ligne xDSL de l'équipement : longueur, affaiblissement et débits descendant et montant estimés d'après le document ([fiche](protocols/xdsl.md)) |
-| `show phone` | exécution (poste analogique) | Crochet, tonalité ou sonnerie, ligne du central et son numéro, motif d'absence de service, correspondant ([fiche](protocols/telephonie-analogique.md)) |
-| `off-hook`, `on-hook` | exécution (poste analogique) | Décroche ou raccroche le combiné ; le résultat (tonalité, conversation, fin d'appel) s'écrit au journal |
-| `dial <numéro>` | exécution (poste analogique) | Compose un numéro après la tonalité, d'un bloc ou par groupes (« dial 01 99 00 00 02 ») |
+| `show phone` | exécution (poste analogique, téléphone IP) | Crochet, tonalité ou sonnerie, ligne du central et son numéro, motif d'absence de service, correspondant ([fiche](protocols/telephonie-analogique.md)) |
+| `off-hook`, `on-hook` | exécution (poste analogique, téléphone IP) | Décroche ou raccroche le combiné ; le résultat (tonalité, conversation, fin d'appel) s'écrit au journal |
+| `dial <numéro>` | exécution (poste analogique, téléphone IP) | Compose un numéro (ou une extension, « dial 202 ») après la tonalité, d'un bloc ou par groupes (« dial 01 99 00 00 02 ») |
+| `show sip` | toutes (téléphone IP, IPBX) | Téléphone : extension, IPBX, état de l'enregistrement, crochet et appel ; IPBX : chaque extension, son contact enregistré et son appel ([fiche](protocols/sip.md)) |
+| `sip server <adresse> extension <n>`, `sip clear` | configuration (téléphone IP) | Compte SIP du téléphone, ou son retrait : même commande que le formulaire |
+| `extension add <n>`, `extension delete <n>` | configuration (IPBX) | Extension déclarée sur l'IPBX, ou son retrait : même commande que le formulaire |
 | `show lines` | toutes (central téléphonique) | Chaque ligne du central : numéro, poste raccordé, état (libre, décrochée, appelle, sonne, en conversation) et correspondant |
 | `number set <port> <numéro>`, `number clear <port>` | configuration (central téléphonique) | Numéro d'une ligne, d'une tranche réservée à la fiction, ou son retrait : même commande que le formulaire |
 | `cable-test <port>` | exécution et configuration (routeur, switch, pare-feu, contrôleur) | Diagnostic du câble cuivre par le PHY du port : réflectométrie de chaque paire (conforme et longueur, ouverte, court-circuit dans la paire ou avec une autre paire, distance au défaut, anomalie d'impédance), sans schéma de câblage ni mesures de transmission ([fiche](protocols/cuivre.md)) |
@@ -136,7 +139,7 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | Commande | Effet |
 |---|---|
 | `ipconfig` | Adresse MAC, adresse IPv4, masque et passerelle |
-| `ipconfig set <adresse> <masque> [passerelle]` | Configure l'interface (et la passerelle) ; aussi sur le contrôleur CLOUD-1 |
+| `ipconfig set <adresse> <masque> [passerelle]` | Configure l'interface (et la passerelle) ; aussi sur le contrôleur CLOUD-1, le téléphone IP et l'IPBX |
 | `ipconfig clear` | Retire l'adresse et la passerelle |
 | `ipconfig dhcp` | Active l'adressage automatique (adresse obtenue pendant la simulation) |
 | `ipconfig renew` / `ipconfig release` | Demande ou renouvelle / libère le bail DHCP |

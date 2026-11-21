@@ -553,6 +553,17 @@ function migrateV39toV40(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v40 → v41 : aucun compte SIP ni extension ; catalogue 16 (téléphone IP, IPBX). */
+function migrateV40toV41(doc: Record<string, unknown>): Record<string, unknown> {
+  const configs = doc["configurations"];
+  return {
+    ...doc,
+    schemaVersion: 41,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 15 ? { ...doc["models"], catalog: 16 } : doc["models"],
+    configurations: isRecord(configs) ? Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, isRecord(config) ? { ...config, sip: null, pbxExtensions: [] } : config])) : configs,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -597,6 +608,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   37: migrateV37toV38,
   38: migrateV38toV39,
   39: migrateV39toV40,
+  40: migrateV40toV41,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

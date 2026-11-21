@@ -152,6 +152,13 @@ export const ISSUE_CODES = [
   "phone.invalid-number",
   "phone.number-not-fictional",
   "phone.duplicate-number",
+  // Téléphonie sur IP (v41)
+  "sip.not-supported",
+  "sip.invalid-server",
+  "sip.invalid-extension",
+  "sip.duplicate-extension",
+  "pbx.not-supported",
+  "pbx.too-many-extensions",
   "module.not-a-cage",
   "link.multimode-ftth",
   "physical.invalid-parent",

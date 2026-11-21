@@ -1,0 +1,287 @@
+{
+  "format": "netforge-project",
+  "schemaVersion": 41,
+  "models": {
+    "catalog": 16
+  },
+  "metadata": {
+    "id": "sip",
+    "name": "Téléphonie sur IP",
+    "description": "",
+    "createdAt": "2026-11-11T08:00:00.000Z",
+    "updatedAt": "2026-11-11T08:00:00.000Z"
+  },
+  "topology": {
+    "devices": [
+      {
+        "id": "sw1",
+        "model": "SC-24P",
+        "name": "SW1",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      },
+      {
+        "id": "ipbx1",
+        "model": "IPBX-1",
+        "name": "IPBX1",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      },
+      {
+        "id": "telip1",
+        "model": "TEL-IP",
+        "name": "TELIP1",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      },
+      {
+        "id": "telip2",
+        "model": "TEL-IP",
+        "name": "TELIP2",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "endpoints": [
+          {
+            "deviceId": "sw1",
+            "portId": "ge1"
+          },
+          {
+            "deviceId": "ipbx1",
+            "portId": "eth0"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null,
+        "line": null
+      },
+      {
+        "id": "l2",
+        "endpoints": [
+          {
+            "deviceId": "sw1",
+            "portId": "ge2"
+          },
+          {
+            "deviceId": "telip1",
+            "portId": "eth0"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null,
+        "line": null
+      },
+      {
+        "id": "l3",
+        "endpoints": [
+          {
+            "deviceId": "sw1",
+            "portId": "ge3"
+          },
+          {
+            "deviceId": "telip2",
+            "portId": "eth0"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null,
+        "line": null
+      }
+    ]
+  },
+  "configurations": {
+    "sw1": {
+      "interfaces": {
+        "mgmt": {
+          "ipv4": null,
+          "dhcp": true
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": {
+        "enabled": false,
+        "priority": 32768
+      },
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": "NFS-0000-0001",
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
+    },
+    "ipbx1": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "10.0.10.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": [
+        "201",
+        "202",
+        "203"
+      ]
+    },
+    "telip1": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "10.0.10.21",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": {
+        "server": "10.0.10.1",
+        "extension": "201"
+      },
+      "pbxExtensions": []
+    },
+    "telip2": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "10.0.10.22",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": {
+        "server": "10.0.10.1",
+        "extension": "202"
+      },
+      "pbxExtensions": []
+    }
+  },
+  "faults": [],
+  "physical": {
+    "places": [],
+    "racks": [],
+    "placements": {}
+  },
+  "cloud": null,
+  "layout": {
+    "devices": {
+      "sw1": {
+        "x": 460,
+        "y": 260
+      },
+      "ipbx1": {
+        "x": 160,
+        "y": 260
+      },
+      "telip1": {
+        "x": 300,
+        "y": 470
+      },
+      "telip2": {
+        "x": 640,
+        "y": 470
+      }
+    },
+    "annotations": []
+  }
+}

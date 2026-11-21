@@ -639,6 +639,8 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
   const names = new Set<string>();
   /** Ligne qui porte chaque numéro déjà vu (v40). */
   const numberOwners = new Map<string, { deviceName: string; portId: string }>();
+  /** Téléphone qui porte chaque compte « serveur/extension » déjà vu (v41). */
+  const sipOwners = new Map<string, string>();
 
   for (const device of doc.topology.devices) {
     if (devices.has(device.id)) {
@@ -745,6 +747,18 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
           else issues.push(error("phone.duplicate-number", { number, deviceName: owner.deviceName, portId: owner.portId }));
         }
       }
+      // Téléphonie sur IP (v41) : compte SIP sur un téléphone IP, extensions sur un IPBX ; une extension par poste et par serveur.
+      if (config.sip !== null) {
+        if (model.kind !== "ip-phone") issues.push(error("sip.not-supported", { deviceId: device.id, deviceName: device.name }));
+        else if (!isDnsAddress(config.sip.server)) issues.push(error("sip.invalid-server", { value: config.sip.server }));
+        else {
+          const key = `${config.sip.server}/${config.sip.extension}`;
+          const owner = sipOwners.get(key);
+          if (owner === undefined) sipOwners.set(key, device.name);
+          else issues.push(error("sip.duplicate-extension", { extension: config.sip.extension, server: config.sip.server, deviceName: owner, otherDeviceName: device.name }));
+        }
+      }
+      if (config.pbxExtensions.length > 0 && model.kind !== "ipbx") issues.push(error("pbx.not-supported", { deviceId: device.id, deviceName: device.name }));
       // Applications de test (v17) : seuls les PC écoutent des ports (ordre et bornes vérifiés par le schéma).
       if (config.listeningPorts.length > 0 && model.kind !== "pc") issues.push(error("app.not-a-pc", { deviceId: device.id, deviceName: device.name }));
       if (config.dnsRecords !== null) {

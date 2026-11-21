@@ -221,6 +221,10 @@ export interface RuntimeDevice {
   readonly poeDemandW: number | null;
   /** Équipement géré (v30) : micrologiciel d'usine, au démarrage de chaque simulation ; null ailleurs. */
   readonly firmware: string | null;
+  /** Téléphone IP (v41) : compte SIP (adresse de l'IPBX, extension) ; null ailleurs. */
+  readonly sip: { readonly server: string; readonly extension: string } | null;
+  /** IPBX (v41) : extensions déclarées ; null ailleurs. */
+  readonly pbxExtensions: ReadonlySet<string> | null;
 }
 
 /** Politique compilée : ensembles d'adresses et de services résolus une fois pour toutes. */
@@ -582,6 +586,8 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       poeBudgetW: model.poeBudgetW ?? null,
       poeDemandW: poeDemandW(device.model),
       firmware: firmwareOf(device.model)?.factory ?? null,
+      sip: model.kind === "ip-phone" ? (config?.sip ?? null) : null,
+      pbxExtensions: model.kind === "ipbx" ? new Set(config?.pbxExtensions ?? []) : null,
     });
   }
   // Modèle de chaque numéro de série : seul un point d'accès reçoit les SSID de son site.

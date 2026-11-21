@@ -1,5 +1,6 @@
 import type { FirewallZone, SsidSecurity, Switchport, WebCategory } from "@netforge/project";
 import type { MacAddress } from "./mac.js";
+import { sipBytes, type SipMessage } from "./sip.js";
 import type { FirewallSessionState, TrafficView } from "./views.js";
 
 /**
@@ -171,7 +172,7 @@ export interface UdpDatagram {
   readonly kind: "udp";
   readonly sourcePort: number;
   readonly destinationPort: number;
-  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage | IkeMessage | HaHeartbeat | CloudMessage;
+  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage | IkeMessage | HaHeartbeat | CloudMessage | SipMessage;
 }
 
 /**
@@ -650,7 +651,7 @@ export interface EthernetFrame {
   readonly payload: ArpPacket | Ipv4Packet;
 }
 
-export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket | HaHeartbeat | CloudMessage;
+export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket | HaHeartbeat | CloudMessage | SipMessage;
 
 export const ZERO_MAC: MacAddress = "00:00:00:00:00:00";
 
@@ -706,7 +707,7 @@ export function ripBytes(message: RipMessage): number {
 
 export function udpBytes(datagram: UdpDatagram): number {
   const payload = datagram.payload;
-  return UDP_HEADER_BYTES + (payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) + 4 * ((payload.disabledPorts?.length ?? 0) + (payload.poeOff?.length ?? 0) + (payload.portsUp?.length ?? 0)) + 48 * (payload.ssids?.length ?? 0) + 32 * (payload.clients?.length ?? 0) + (payload.auth ? 48 : 0) : dhcpBytes(payload));
+  return UDP_HEADER_BYTES + (payload.kind === "sip" ? sipBytes(payload) : payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) + 4 * ((payload.disabledPorts?.length ?? 0) + (payload.poeOff?.length ?? 0) + (payload.portsUp?.length ?? 0)) + 48 * (payload.ssids?.length ?? 0) + 32 * (payload.clients?.length ?? 0) + (payload.auth ? 48 : 0) : dhcpBytes(payload));
 }
 
 export function icmpBytes(message: IcmpMessage): number {

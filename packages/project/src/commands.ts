@@ -25,7 +25,7 @@ import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, isCloudRole, type CloudR
 import { automaticCopperFor, shieldingAllowed } from "./copper.js";
 import { effectiveCopperProfile, effectiveMedium, isCage, MODULES, type ModuleId } from "./modules.js";
 import { LINE_MAX_SECTION_M } from "./dsl.js";
-import { defaultLineFor, isFictionalNumber, lineOfNumber, normalizePhoneNumber } from "./telephony.js";
+import { compareExtensions, defaultLineFor, isFictionalNumber, lineOfNumber, normalizePhoneNumber, SIP_EXTENSION_PATTERN, SIP_MAX_EXTENSIONS } from "./telephony.js";
 import { PHYSICAL_LIMITS, PLACE_NAME_PATTERN, type PlaceKind } from "./physical.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
@@ -91,7 +91,7 @@ function commit(before: NfgDocument, after: NfgDocument): CommandResult {
 }
 
 function emptyConfig(): DeviceConfig {
-  return { interfaces: {}, defaultGateway: null, staticRoutes: [], switchports: {}, stp: null, dhcpPools: {}, dnsServer: null, dnsRecords: null, ripInterfaces: {}, ospfInterfaces: {}, vrrpGroups: {}, bgp: null, ponAuthorizations: {}, ponServices: {}, serialNumber: null, listeningPorts: [], firewall: null, lineNumbers: {} };
+  return { interfaces: {}, defaultGateway: null, staticRoutes: [], switchports: {}, stp: null, dhcpPools: {}, dnsServer: null, dnsRecords: null, ripInterfaces: {}, ospfInterfaces: {}, vrrpGroups: {}, bgp: null, ponAuthorizations: {}, ponServices: {}, serialNumber: null, listeningPorts: [], firewall: null, lineNumbers: {}, sip: null, pbxExtensions: [] };
 }
 
 function findDevice(doc: NfgDocument, deviceId: string): Device | undefined {
@@ -2047,4 +2047,36 @@ export function setLineNumber(doc: NfgDocument, params: { deviceId: string; port
     return fail(error("phone.duplicate-number", { number, deviceName: ownerName, portId: owner.portId }));
   }
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, lineNumbers: { ...others, [params.portId]: number } } } });
+}
+
+/**
+ * Compte SIP d'un téléphone IP (v41) : adresse de l'IPBX et extension, ou null pour le retirer. Le
+ * téléphone s'enregistre au démarrage de la simulation.
+ */
+export function setSipAccount(doc: NfgDocument, params: { deviceId: string; account: { server: string; extension: string } | null }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (getModel(device.model).kind !== "ip-phone") return fail(error("sip.not-supported", { deviceId: device.id, deviceName: device.name }));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  if (params.account === null) return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, sip: null } } });
+  const server = params.account.server.trim();
+  const extension = params.account.extension.trim();
+  // Adresse d'hôte attribuable (ni réseau réservé, ni diffusion, ni multicast), comme un serveur DNS.
+  if (!isDnsAddress(server)) return fail(error("sip.invalid-server", { value: server }));
+  if (!SIP_EXTENSION_PATTERN.test(extension)) return fail(error("sip.invalid-extension", { value: extension }));
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, sip: { server, extension } } } });
+}
+
+/** Ajoute ou retire une extension d'un IPBX (v41) ; la liste reste triée, sans doublon. */
+export function setPbxExtension(doc: NfgDocument, params: { deviceId: string; extension: string; present: boolean }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (getModel(device.model).kind !== "ipbx") return fail(error("pbx.not-supported", { deviceId: device.id, deviceName: device.name }));
+  const extension = params.extension.trim();
+  if (!SIP_EXTENSION_PATTERN.test(extension)) return fail(error("sip.invalid-extension", { value: extension }));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  const others = config.pbxExtensions.filter((item) => item !== extension);
+  if (params.present && others.length >= SIP_MAX_EXTENSIONS) return fail(error("pbx.too-many-extensions", { max: SIP_MAX_EXTENSIONS }));
+  const pbxExtensions = params.present ? [...others, extension].sort(compareExtensions) : others;
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, pbxExtensions } } });
 }

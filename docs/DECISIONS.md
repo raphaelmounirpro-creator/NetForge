@@ -727,3 +727,29 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - catalogue 15 (TEL-A, FILTRE-ADSL, CENTRAL-24) ;
   - moteur 0.37.0 ;
   - correcteur v15 et exercices v5 inchangés.
+
+## D-091 — SIP simplifié : téléphones IP et IPBX, format v41
+
+- **Messages SIP réels dans le réseau simulé** :
+  - chaque message est un datagramme UDP 5060, qui traverse ARP, commutation, VLAN et routage comme tout paquet ;
+  - un défaut de réseau se voit donc sur la signalisation (enregistrement sans réponse) ;
+  - texte rendu (ligne de départ, en-têtes, SDP), taille comptée sur ce texte : aucun octet inventé.
+- **IPBX = registrar et agent dos à dos (B2BUA)** (Wikipédia « Session Initiation Protocol ») :
+  - deux dialogues par appel, chacun avec son Call-ID ;
+  - l'IPBX décide des refus : 404 extension inconnue, 480 sans contact, 486 occupé, 408 appelé muet ;
+  - un téléphone appelé décroché répond lui-même 486.
+- **Temporisations de la RFC 3261** pour REGISTER et INVITE : retransmissions T1 doublées (plafond T2 hors INVITE), abandon à 64 × T1. Les autres requêtes ne sont pas retransmises.
+- **Téléphone IP alimenté en PoE** (classe 2), comme le point d'accès (D-077) : sans courant, aucun enregistrement ; au retour du courant, nouvel enregistrement.
+- **Même interface pour les deux téléphonies** :
+  - action « phone » du moteur (décrocher, composer, raccrocher), panneau « Téléphone », commandes `off-hook`, `dial`, `on-hook` ;
+  - un téléphone IP non enregistré n'offre pas de tonalité, motif expliqué.
+- **Simplifications déclarées** (fiche) :
+  - ni authentification par condensé, ni renouvellement de l'enregistrement ;
+  - SDP réduit à G.711 μ-law, port 49170 des exemples de la RFC 3264 ;
+  - pas de passerelle vers l'analogique ;
+  - flux RTP en tranche 4.
+- **Versions** :
+  - format v41 (migration : aucun compte, aucune extension) ;
+  - catalogue 16 (TEL-IP, IPBX-1) ;
+  - moteur 0.38.0 ;
+  - correcteur v15 et exercices v5 inchangés.

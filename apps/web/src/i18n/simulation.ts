@@ -1,4 +1,5 @@
 import { isModuleId, type NfgDocument } from "@netforge/project";
+import { SIP_RTP_PORT, sipBytes, sipLabel } from "@netforge/engine";
 import {
   BROADCAST_MAC,
   frameBytes,
@@ -21,7 +22,7 @@ import {
 import { parsePrefixOrMask } from "@netforge/project";
 import { phyValues } from "./copper";
 import { dslTraceValues } from "./dsl";
-import { telephonyValues } from "./telephony";
+import { sipValues, telephonyValues } from "./telephony";
 import { fill, messages } from "./index";
 
 /**
@@ -153,6 +154,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
       return "wifi";
     case "phone":
     case "call":
+    case "sip":
       return "phone";
     case "ip":
       return "ip";
@@ -317,6 +319,10 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
       return params["action"] === "reset" ? "wifi.policy-blocked.reset" : entry.code;
     case "call.busy":
       return params["own"] === true ? "call.busy.own" : entry.code;
+    case "sip.sent":
+      return typeof params["attempt"] === "number" && params["attempt"] > 1 ? "sip.sent.retry" : entry.code;
+    case "sip.busy":
+      return params["side"] === "phone" ? "sip.busy.phone" : entry.code;
     case "call.line-lost":
       return params["connected"] === true ? entry.code : params["side"] === "callee" ? "call.line-lost.callee" : "call.line-lost.caller";
     case "command.link-down":
@@ -478,6 +484,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code.startsWith("phy.") || entry.code === "dsl.sync") Object.assign(values, phyValues(params));
   if (entry.code === "dsl.sync") Object.assign(values, dslTraceValues(params));
   if (entry.code.startsWith("phone.") || entry.code.startsWith("call.")) Object.assign(values, telephonyValues(entry.code, params, names));
+  if (entry.code.startsWith("sip.")) Object.assign(values, sipValues(params));
   if (entry.code.startsWith("module.") && typeof params["module"] === "string" && isModuleId(params["module"])) values["moduleText"] = messages.modules[params["module"]];
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
@@ -605,7 +612,7 @@ export function formatExchange(exchange: string): string {
 }
 
 export interface PduLayer {
-  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp" | "ha" | "cloud";
+  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp" | "ha" | "cloud" | "sip";
   readonly title: string;
   readonly osi: string;
   readonly fields: ReadonlyArray<readonly [label: string, value: string]>;
@@ -739,6 +746,21 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           ...(pdu.portsUp === undefined ? [] : [[f.cloudPortsUp, pdu.portsUp.length === 0 ? v.ikeNone : pdu.portsUp.join(", ")] as const]),
           ...(pdu.disabledPorts === undefined ? [] : [[f.cloudDisabled, pdu.disabledPorts.length === 0 ? v.ikeNone : pdu.disabledPorts.join(", ")] as const]),
           ...(pdu.poeOff === undefined ? [] : [[f.cloudPoeOff, pdu.poeOff.length === 0 ? v.ikeNone : pdu.poeOff.join(", ")] as const]),
+        ]),
+      ];
+    case "sip":
+      return [
+        layer("sip", [
+          [f.sipStart, pdu.method === null ? `SIP/2.0 ${sipLabel(pdu)}` : `${pdu.method} ${pdu.requestUri ?? ""} SIP/2.0`],
+          [f.sipVia, `SIP/2.0/UDP ${pdu.via.address}:5060;branch=${pdu.via.branch}`],
+          [f.sipFrom, `<${pdu.from.uri}>;tag=${pdu.from.tag}`],
+          [f.sipTo, `<${pdu.to.uri}>${pdu.to.tag === null ? "" : `;tag=${pdu.to.tag}`}`],
+          [f.sipCallId, pdu.callId],
+          [f.sipCseq, `${String(pdu.cseq.sequence)} ${pdu.cseq.method}`],
+          ...(pdu.contact === null ? [] : [[f.sipContact, `<${pdu.contact}>`] as const]),
+          ...(pdu.expires === null ? [] : [[f.sipExpires, fill(v.sipExpires, { seconds: pdu.expires })] as const]),
+          [f.sipSdp, pdu.sdpAddress === null ? v.ikeNone : fill(v.sipSdp, { address: pdu.sdpAddress, port: SIP_RTP_PORT })],
+          [f.sipSize, fill(v.bytes, { bytes: sipBytes(pdu) })],
         ]),
       ];
     case "ha":

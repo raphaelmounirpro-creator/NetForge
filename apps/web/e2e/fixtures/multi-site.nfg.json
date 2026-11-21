@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 40,
+  "schemaVersion": 41,
   "models": {
-    "catalog": 15
+    "catalog": 16
   },
   "metadata": {
     "id": "multi-site",
@@ -297,7 +297,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "fw1": {
       "interfaces": {
@@ -394,7 +396,9 @@
         "ha": null,
         "domains": []
       },
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "fw2": {
       "interfaces": {
@@ -491,7 +495,9 @@
         "ha": null,
         "domains": []
       },
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "cloud": {
       "interfaces": {
@@ -519,7 +525,9 @@
       "serialNumber": null,
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw1": {
       "interfaces": {
@@ -550,7 +558,9 @@
       "serialNumber": "NFS-0000-0001",
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc1": {
       "interfaces": {
@@ -583,7 +593,9 @@
         }
       ],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "sw2": {
       "interfaces": {
@@ -614,7 +626,9 @@
       "serialNumber": "NFS-0000-0002",
       "listeningPorts": [],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     },
     "pc2": {
       "interfaces": {
@@ -647,7 +661,9 @@
         }
       ],
       "firewall": null,
-      "lineNumbers": {}
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": []
     }
   },
   "faults": [],

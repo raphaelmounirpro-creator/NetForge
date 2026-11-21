@@ -561,8 +561,24 @@ export interface AccessPointView {
  */
 export type PhoneTone = "none" | "dial" | "ringback" | "busy" | "unobtainable" | "conversation";
 
-/** Absence de service d'un poste : motif établi au démarrage, ou câble du chemin coupé pendant la simulation. */
-export type PhoneServiceView = PhoneServiceReason | "line-down";
+/**
+ * Absence de service d'un poste : motif établi au démarrage, câble du chemin coupé pendant la simulation,
+ * ou téléphone IP non enregistré auprès de son IPBX (v41).
+ */
+export type PhoneServiceView = PhoneServiceReason | "line-down" | "not-registered";
+
+/** Enregistrement d'un téléphone IP (v41) : en cours, enregistré, échoué (et pourquoi), ou sans compte SIP. */
+export type SipRegistrationView = "none" | "registering" | "registered" | "failed";
+export type SipFailureView = "not-found" | "timeout" | "no-address" | "no-route" | "no-power";
+
+/** Ligne de l'IPBX (v41) : extension, contact enregistré, état de son appel. */
+export interface PbxExtensionView {
+  readonly extension: string;
+  /** Adresse enregistrée (REGISTER accepté), ou null. */
+  readonly contact: string | null;
+  readonly state: "idle" | "calling" | "ringing" | "call";
+  readonly peer: string | null;
+}
 
 /** Poste analogique (v40) : crochet, tonalité, sonnerie, ligne du central et correspondant. */
 export interface PhoneView {
@@ -580,6 +596,13 @@ export interface PhoneView {
   readonly peer: { readonly deviceId: string | null; readonly number: string } | null;
   /** Dernier numéro composé. */
   readonly dialed: string | null;
+  /** Téléphone IP (v41) : compte, état de l'enregistrement et cause d'un échec ; null pour un poste analogique. */
+  readonly sip: {
+    readonly server: string;
+    readonly extension: string;
+    readonly registration: SipRegistrationView;
+    readonly failure: SipFailureView | null;
+  } | null;
 }
 
 /** État d'une ligne du central : libre, décrochée, qui appelle, qui sonne, en conversation. */
@@ -602,6 +625,8 @@ export interface DeviceView {
   readonly phone: PhoneView | null;
   /** Central téléphonique (v40) ; null ailleurs. */
   readonly exchange: ExchangeView | null;
+  /** IPBX (v41) : extensions, contacts et appels ; null ailleurs. */
+  readonly pbx: { readonly extensions: readonly PbxExtensionView[] } | null;
   /** Modules insérés par emplacement (v38), après remplacements à chaud éventuels. */
   readonly modules: Readonly<Record<string, ModuleId>>;
   readonly deviceId: string;

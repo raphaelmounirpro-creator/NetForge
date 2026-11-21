@@ -25,7 +25,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 13 — Téléphonie et xDSL
 
-**État : en cours.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088. Tranche 1 (lignes téléphoniques et xDSL estimé) terminée et vérifiée le 2026-11-21 ; choix : D-089. Tranche 2 (téléphonie analogique élémentaire) terminée et vérifiée le 2026-11-21 ; choix : D-090.
+**État : en cours.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088. Tranche 1 (lignes téléphoniques et xDSL estimé) terminée et vérifiée le 2026-11-21 ; choix : D-089. Tranche 2 (téléphonie analogique élémentaire) terminée et vérifiée le 2026-11-21 ; choix : D-090. Tranche 3 (SIP simplifié) terminée et vérifiée le 2026-11-21 ; choix : D-091.
 
 ### Périmètre retenu
 
@@ -68,8 +68,28 @@ La ligne « phase 13 » de la feuille de route (TEL-01, TEL-02 ; spécification 
 |---|---|---|
 | Lignes et xDSL | Débit ADSL2+ ou VDSL2 estimé d'après la longueur et le diamètre de la ligne, décroissant avec la longueur, hypothèses et sources affichées ; ping à travers modem et DSLAM avec une sérialisation au débit synchronisé de chaque sens ; défaut de ligne (paire coupée) : pas de synchronisation, expliqué | atteint : `engine/xdsl.test.ts` (tableau source, interpolation, repères VDSL2, débit décroissant, sérialisation mesurée dans chaque sens, ligne mixte, ligne coupée, trop longue, deux modems), `project/dsl.test.ts`, `i18n/dsl.test.ts`, `fingerprint.test.ts`, `xdsl.spec.ts` ; [fiche](protocols/xdsl.md) |
 | Téléphonie analogique | Appel entre deux postes analogiques par le central : tonalité, sonnerie, conversation, raccroché ; occupé et numéro inconnu expliqués ; voix et ADSL sur la même paire grâce au filtre | atteint : `engine/telephony.test.ts` (chemins à travers les filtres, appel complet, occupé, numéro non attribué, ligne sans poste, ping VDSL2 pendant la conversation, ligne coupée, sans numéro, filtre inversé, câble coupé pendant l'appel, refus), `project/telephony.test.ts`, `i18n/telephony.test.ts`, `telephony.spec.ts` ; [fiche](protocols/telephonie-analogique.md) |
-| SIP | Téléphones IP alimentés en PoE, enregistrés sur l'IPBX ; appel entre deux extensions, messages SIP dans la trace ; extension inconnue ou téléphone non enregistré expliqués | à faire |
+| SIP | Téléphones IP alimentés en PoE, enregistrés sur l'IPBX ; appel entre deux extensions, messages SIP dans la trace ; extension inconnue ou téléphone non enregistré expliqués | atteint : `engine/sip.test.ts` (texte et taille des messages, enregistrement, 404 au REGISTER, retransmissions jusqu'à 32 s, PoE absent, câble coupé puis rétabli, appel complet, 404, 480, 486, CANCEL et 487, 408, refus, déterminisme), `project/sip.test.ts`, `i18n/sip.test.ts`, `sip.spec.ts` ; [fiche](protocols/sip.md) |
 | VLAN voix et qualité | Voix dans son VLAN, marquage DSCP ; sous congestion, qualité dégradée sans priorité et préservée avec, score affiché comme simulé avec ses hypothèses | à faire |
+
+### Vérifications de la tranche SIP simplifié (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 2 commitée (`68db128`), non poussée.
+- Sources consultées le 2026-11-21 (texte source téléchargé) :
+  - RFC 3261 (rfc-editor.org) ;
+  - pages Wikipédia en anglais : « Session Initiation Protocol », « List of SIP response codes », « VoIP phone », « IP PBX » ;
+  - détail dans [protocols/sip.md](protocols/sip.md).
+- Défauts trouvés et corrigés :
+  - par le parcours navigateur : les traces SIP étaient rangées dans la catégorie « Commandes » du journal, au lieu de « Téléphonie » (test ajouté) ;
+  - par l'inspection visuelle : la taille d'un message SIP était libellée « FCS compris », et le panneau commun s'intitulait encore « Téléphone analogique » ; l'IPBX du scénario sortait du canevas (positions revues).
+- Test du client « aucune fonction construite depuis une chaîne » : il a dépassé une fois le délai de 5 s à l'import à froid, en série complète ; il passe seul en 0,8 s et dans les séries suivantes. Délai porté à 15 s, raison en commentaire.
+- `pnpm check` :
+  - une première passe interrompue par un plantage du processus `tsc` de l'API (code Windows 0xC0000409), sans erreur de type ; le typage de l'API seul et la passe suivante complète réussissent ;
+  - lint, typecheck et builds ;
+  - **985 tests (projet 339, moteur 410, client 181, API 53, contrats 2)** ;
+  - paquet principal 1 997,37 kB (558,73 kB gzip).
+- Parcours navigateur : `E2E_PORT=5180 PLAYWRIGHT_CHANNEL=msedge npx playwright test --config e2e/playwright.config.ts --workers=2` (dans `apps/web`) : **87 parcours sur 87** réussis en série complète, dont les 2 de `sip.spec.ts`.
+- Inspection visuelle réelle (Edge, 1 440 px) : panneau « Téléphone » d'un téléphone IP (extension, enregistrement, correspondant), couche « Message SIP » de l'inspecteur (INVITE, Via, From, To, Call-ID, CSeq, Contact, SDP), symboles du téléphone IP et de l'IPBX.
+- Format **v41**, catalogue **16**, moteur **0.38.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche téléphonie analogique (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

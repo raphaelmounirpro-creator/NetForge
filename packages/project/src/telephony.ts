@@ -52,6 +52,20 @@ export function nextFreeNumber(doc: NfgDocument): string | null {
   return null;
 }
 
+/** Extension SIP d'un IPBX (v41) : numéro interne fictif de 2 à 6 chiffres, sans zéro initial. */
+export const SIP_EXTENSION_PATTERN = /^[1-9]\d{1,5}$/;
+
+/** Nombre maximal d'extensions d'un IPBX. */
+export const SIP_MAX_EXTENSIONS = 200;
+
+/** Ordre des extensions : numérique (« 99 » avant « 201 »). */
+export function compareExtensions(a: string, b: string): number {
+  return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+}
+
+/** Port SIP par défaut sur UDP (RFC 3261 §18.2.1 et §19.1.1). */
+export const SIP_PORT = 5060;
+
 /** Cordon par défaut entre un filtre ADSL et le poste ou le modem : 2 m en 4/10 mm. */
 export const DEFAULT_CORD: Line = { length04: 2, length06: 0 };
 
