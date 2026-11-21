@@ -1,4 +1,5 @@
 import { powerPairsIntact } from "./wiring.js";
+import { INCOMPLETE_PHY } from "./phy.js";
 import {
   addressInSet,
   carriesVlan,
@@ -1001,6 +1002,8 @@ export class Simulation {
   private readonly dirtyDevices = new Set<string>();
   private readonly dirtyPings = new Set<string>();
   private readonly dirtyLinks = new Set<string>();
+  /** Câbles coupés qui ne forment aucun lien entre ports actifs (v36). */
+  private readonly looseDown = new Set<string>();
   private nextSeq = 1;
   private nextSessionNumber = 1;
   /** Événements programmés hors temporisations d'expiration, non encore traités ni annulés. */
@@ -1093,7 +1096,7 @@ export class Simulation {
     for (const [deviceId, state] of this.computePower()) this.power.set(deviceId, state);
     if (this.power.size > 0) this.schedule(0, { type: "poe-start" });
     // Couche physique : seuls les câbles sans lien, limités ou hors spécification sont expliqués à 0 s.
-    if ([...this.network.links.values()].some((link) => link.phy.status !== "ok")) this.schedule(0, { type: "phy-start" });
+    if ([...this.network.links.values()].some((link) => link.phy.status !== "ok") || this.network.incomplete.length > 0) this.schedule(0, { type: "phy-start" });
     this.tree = computeSpanningTree(this.network, this.isUp);
     this.initStp();
     // Les postes en DHCP demandent une adresse dès le démarrage (sans l'attente aléatoire de 1 à 10 s).
@@ -1296,7 +1299,8 @@ export class Simulation {
   enqueue(command: SimCommand): CommandOutcome {
     if (this.diagnosticValue) return reject("command.interrupted", {});
     if (command.type === "set-link") {
-      if (!this.network.links.has(command.linkId)) return reject("command.unknown-link", { linkId: command.linkId });
+      // Un câble du document : direct, tronçon d'une chaîne (v36) ou câble qui ne relie aucun port actif.
+      if (!this.network.linkOfSegment.has(command.linkId) && !this.network.looseSegments.includes(command.linkId)) return reject("command.unknown-link", { linkId: command.linkId });
       const normalized: SimCommand = { type: "set-link", linkId: command.linkId, up: command.up };
       this.schedule(this.clock, { type: "command", command: normalized, sessionId: null });
       this.log.push({ time: this.clock, command: normalized });
@@ -1536,7 +1540,7 @@ export class Simulation {
       pings: [...this.sessions.values()].map((session) => pingView(session)),
       lookups: [...this.dnsQueries.values()].filter((query) => query.pingSessionId === null && query.connectionId === null).map((query) => lookupView(query)),
       connections: [...this.connections.values()].map((connection) => connectionView(connection)),
-      links: [...this.network.links.values()].map(linkView),
+      links: [...this.network.linkOfSegment.keys(), ...this.network.looseSegments].sort().map((id) => this.segmentView(id)),
     };
   }
 
@@ -1563,10 +1567,7 @@ export class Simulation {
       if (connection) connections.push(connectionView(connection));
     }
     const links: LinkView[] = [];
-    for (const id of this.dirtyLinks) {
-      const link = this.network.links.get(id);
-      if (link) links.push(linkView(link));
-    }
+    for (const id of this.dirtyLinks) links.push(this.segmentView(id));
     this.dirtyDevices.clear();
     this.dirtyPings.clear();
     this.dirtyLookups.clear();
@@ -2328,6 +2329,24 @@ export class Simulation {
       };
       const code = phy.status === "no-link" ? "phy.no-link" : phy.status === "limited" ? "phy.limited" : "phy.out-of-spec";
       this.emit(code, params, { device, port: device.portById.get(a.portId) });
+    }
+    // Chaîne interrompue sur un panneau ou une prise (v36) : le port actif n'a aucun lien.
+    for (const chain of this.network.incomplete) {
+      const device = this.device(chain.start.deviceId);
+      const params = {
+        linkId: chain.segments[0] ?? "",
+        deviceName: device.name,
+        portId: chain.start.portId,
+        otherDeviceName: chain.lastName,
+        otherPortId: chain.last.portId,
+        speedMbps: null,
+        maxSpeedMbps: null,
+        reason: "incomplete",
+        crossover: false,
+        category: null,
+        lengthM: null,
+      };
+      this.emit("phy.no-link", params, { device, port: device.portById.get(chain.start.portId) });
     }
   }
 
@@ -3851,15 +3870,37 @@ export class Simulation {
     return identifier;
   }
 
-  private setLink(linkId: string, up: boolean): void {
-    const link = this.network.links.get(linkId);
-    if (!link) return;
-    const changed = link.up !== up;
+  /** État d'un câble du document : coupé ou non, couche physique du lien qu'il forme (v36). */
+  private segmentView(segmentId: string): LinkView {
+    const id = this.network.linkOfSegment.get(segmentId);
+    const link = id === undefined ? undefined : this.network.links.get(id);
+    if (!link) return { linkId: segmentId, up: !this.looseDown.has(segmentId), phy: INCOMPLETE_PHY };
+    return { linkId: segmentId, up: !link.down.has(segmentId), phy: link.phy };
+  }
+
+  /** Coupe ou rebranche un câble du document ; le lien d'exécution n'est intact que si tous ses câbles le sont. */
+  private setLink(segmentId: string, up: boolean): void {
+    const id = this.network.linkOfSegment.get(segmentId);
+    const link = id === undefined ? undefined : this.network.links.get(id);
+    if (!link) {
+      // Câble qui ne relie aucun port actif : son état est suivi, sans effet sur le réseau.
+      const changed = this.looseDown.has(segmentId) === up;
+      if (up) this.looseDown.delete(segmentId);
+      else this.looseDown.add(segmentId);
+      this.emit(up ? "command.link-up" : "command.link-down", { linkId: segmentId, changed });
+      if (changed) this.dirtyLinks.add(segmentId);
+      return;
+    }
+    const changed = link.down.has(segmentId) === up;
     const carried = carries(link);
-    link.up = up;
-    this.emit(up ? "command.link-up" : "command.link-down", { linkId, changed });
+    if (up) link.down.delete(segmentId);
+    else link.down.add(segmentId);
+    this.emit(up ? "command.link-up" : "command.link-down", { linkId: segmentId, changed });
     if (!changed) return;
-    this.dirtyLinks.add(linkId);
+    this.dirtyLinks.add(segmentId);
+    const intact = link.down.size === 0;
+    if (link.up === intact) return;
+    link.up = intact;
     // Sans lien physique, couper ou rebrancher le câble ne change rien au réseau.
     if (carries(link) !== carried) this.linkStateChanged(link, up);
     // PoE : un câble coupé prive de courant l'équipement qu'il alimentait (et libère son budget).
@@ -8487,10 +8528,6 @@ function routeParams(route: Route, destination: number): TraceParams {
     nextHop: route.nextHop === null ? null : formatIpv4(route.nextHop),
     outPort: route.port?.portId ?? null,
   };
-}
-
-function linkView(link: RuntimeLink): LinkView {
-  return { linkId: link.id, up: link.up, phy: link.phy };
 }
 
 function pingView(session: PingSession): PingView {

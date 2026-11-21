@@ -29,7 +29,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 35;
+export const CURRENT_SCHEMA_VERSION = 36;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -50,6 +50,8 @@ export const LIMITS = {
   /** Longueur d'une fibre, en mètres. */
   minFiberLength: 0.1,
   maxFiberLength: 100_000,
+  /** Étiquette d'un câble ou d'un port (v36) : texte court, sans caractère de contrôle. */
+  maxLabelLength: 24,
   /** Longueur d'un câble cuivre, en mètres (v34) : au-delà de 100 m, le lien sort des conditions des débits Ethernet. */
   minCopperLength: 0.5,
   maxCopperLength: 300,
@@ -367,6 +369,10 @@ const deviceConfigSchema = z.strictObject({
 
 const locationPart = z.string().trim().min(1).max(LIMITS.maxLocationLength).nullable();
 
+/** Étiquette (v36) : 1 à 24 caractères imprimables, sans espace en tête ni en fin. */
+export const LABEL_PATTERN = /^[^\p{Cc}\s](?:[^\p{Cc}]*[^\p{Cc}\s])?$/u;
+const labelSchema = z.string().max(LIMITS.maxLabelLength).regex(LABEL_PATTERN, "étiquette invalide");
+
 const deviceSchema = z.strictObject({
   id: idSchema,
   model: z.enum(DEVICE_MODEL_IDS),
@@ -380,6 +386,8 @@ const deviceSchema = z.strictObject({
     .strictObject({ street: locationPart, building: locationPart, unit: locationPart })
     .refine((location) => location.street !== null || location.building !== null || location.unit !== null, "implantation vide")
     .nullable(),
+  /** Étiquettes des ports (v36), par identifiant de port : repérage de l'installation, sans effet sur le réseau. */
+  portLabels: z.record(portIdSchema, labelSchema),
 });
 
 const endpointSchema = z.strictObject({
@@ -426,6 +434,8 @@ const linkSchema = z.strictObject({
   endpoints: z.tuple([endpointSchema, endpointSchema]),
   fiber: fiberSchema.nullable(),
   copper: copperSchema.nullable(),
+  /** Étiquette du câble (v36), ou null : repérage de l'installation, sans effet sur le réseau. */
+  label: labelSchema.nullable(),
 });
 
 /** Pannes optiques (fibre, connecteur, épissure). */

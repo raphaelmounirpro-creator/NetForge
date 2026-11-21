@@ -22,9 +22,10 @@ export type PhyStatus = "ok" | "limited" | "out-of-spec" | "no-link";
  * - wiring : les paires 1-2 et 3-6 n'arrivent pas sur les paires 1-2 et 3-6 de l'autre extrémité ;
  * - polarity : paire inversée, sans correction de polarité aux deux ports ;
  * - four-pairs : paires 4-5 ou 7-8 inutilisables pour un débit à quatre paires ;
- * - next, return-loss : diaphonie ou réflexions hors des limites du débit.
+ * - next, return-loss : diaphonie ou réflexions hors des limites du débit ;
+ * - incomplete (v36) : chaîne de câbles interrompue sur un panneau ou une prise sans continuité.
  */
-export type PhyReason = "crossing" | "no-common-speed" | "cable" | "pairs" | "wiring" | "polarity" | "four-pairs" | "next" | "return-loss";
+export type PhyReason = "crossing" | "no-common-speed" | "cable" | "pairs" | "wiring" | "polarity" | "four-pairs" | "next" | "return-loss" | "incomplete";
 
 export interface PhyLink {
   readonly status: PhyStatus;
@@ -38,6 +39,9 @@ export interface PhyLink {
   /** Croisement assuré par un port à croisement automatique. */
   readonly autoMdix: boolean;
 }
+
+/** Câble d'une chaîne qui ne relie pas deux ports actifs (v36) : aucun lien. */
+export const INCOMPLETE_PHY: PhyLink = { status: "no-link", speedMbps: null, maxSpeedMbps: null, reason: "incomplete", crossover: false, autoMdix: false };
 
 /** Lien sans profil cuivre (cas défensif) : établi au débit le plus bas des deux ports. */
 export function unprofiledPhy(speedMbps: number): PhyLink {

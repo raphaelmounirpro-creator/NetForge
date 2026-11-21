@@ -1,7 +1,7 @@
-import { cableFaultScenario, copperScenario, createSimulation, testCable, wifiScenario, type CableFaultSpec, type TestProfileId, type TraceEntry } from "@netforge/engine";
+import { cableFaultScenario, copperScenario, createSimulation, patchingScenario, testCable, wifiScenario, type CableFaultSpec, type TestProfileId, type TraceEntry } from "@netforge/engine";
 import { addFault, COPPER_FAULT_KINDS, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
-import { cableTestLines, checkCells, copperFaultText, findingText, hypothesesLines, tdrText, wiremapStatus } from "./cabling";
+import { cableTestLines, checkCells, copperFaultText, findingText, hypothesesLines, portText, tdrText, wiremapStatus } from "./cabling";
 import { formatIssue } from "./index";
 import { buildNameIndex, formatTrace } from "./simulation";
 
@@ -181,5 +181,31 @@ describe("Testeur de câble : textes", () => {
       "Diagnostic du port : ni schéma de câblage ni mesures de transmission (testeur de câble de la vue Câblage).",
     ]);
     expect(cableTestLines(doc, "sw1", "ge5")).toEqual(["ge5 : aucun câble cuivre branché."]);
+  });
+});
+
+describe("Brassage : textes", () => {
+  const doc = patchingScenario({ permanentLength: 95 });
+  const patched = run(doc);
+
+  it("canal incomplet expliqué aux deux niveaux ; ports étiquetés ; lien permanent et canal dans les hypothèses", () => {
+    const entry = patched.trace.find((item) => item.code === "phy.no-link");
+    if (!entry) throw new Error("trace absente");
+    expect(formatTrace(entry, patched.names, "beginner")).toBe(
+      "Aucun lien sur le câble PC3 eth0 ↔ PM1 p2 : la chaîne de câbles s'arrête sur un panneau ou une prise dont la prise ou le raccordement correspondant est libre (canal incomplet).",
+    );
+    expect(formatTrace(entry, patched.names, "technical")).toContain("un lien Ethernet relie deux ports actifs");
+    expect(portText(doc, { deviceId: "pp1", portId: "p1" })).toBe("PP1 p1 (B1-12)");
+    expect(portText(doc, { deviceId: "sw1", portId: "ge1" })).toBe("SW1 ge1");
+    const permanent = testCable(doc, "l2", 0, "1000BASE-T");
+    const channel = testCable(doc, "l2", 0, "1000BASE-T", "channel");
+    if (!permanent || !channel) throw new Error("rapport absent");
+    expect(hypothesesLines(permanent)).toContain(
+      "Lien permanent (câble d'installation entre deux raccordements arrière) : 10 m de moins que le canal du débit, réservés aux cordons (90 m pour un canal de 100 m).",
+    );
+    expect(hypothesesLines(channel).some((line) => line.startsWith("Canal : cordons, liens permanents et prises traversés broche à broche"))).toBe(true);
+    const length = permanent.checks.find((check) => check.id === "length");
+    if (!length) throw new Error("contrôle absent");
+    expect(checkCells(length, permanent)).toEqual({ measured: "95 m", limit: "≤ 90 m", result: "✕ échec" });
   });
 });

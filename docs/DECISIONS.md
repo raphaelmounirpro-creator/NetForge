@@ -605,3 +605,27 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - moteur 0.33.0 ;
   - correcteur inchangé (v15) : une soumission existante garde sa note ; exercices inchangés (v5).
 - **Reporté** : réparations par l'élève (refaire une terminaison, remplacer un cordon) et critères d'exercice sur le cuivre, avec les panneaux et le brassage.
+
+## D-085 — Panneaux, prises et canal de bout en bout ; étiquettes ; format v36
+
+- **Équipements cuivre passifs** (catalogue 11) : panneau de brassage PP-24 et prise murale PM-2.
+  - Prises RJ45 en façade ; raccordements arrière d'un support propre (« idc », connecteur autodénudant) qui n'acceptent qu'un câble d'installation.
+  - Chaque prise est reliée broche à broche à son raccordement, par les chemins internes du catalogue (comme les équipements optiques passifs), ce qui réutilise le raccordement automatique « dans le prolongement ».
+- **Un canal = un lien d'exécution** :
+  - la chaîne de câbles prolongée à travers les passifs (`copperChain`, paquet project, partagée par la validation, le moteur et le testeur) forme un seul lien entre les deux ports actifs ;
+  - couche physique établie sur le canal composé (`composeCable`) : conducteurs suivis de câble en câble, défauts à leur distance, longueur totale, catégorie la moins performante, atténuation additionnée ;
+  - les passifs ne sont pas simulés.
+  - Le lien porte l'identifiant de son plus petit câble : un câble direct garde son comportement, ses traces et ses noms.
+  - L'interface reste indexée par câble du document : l'instantané expose chaque câble avec l'état du lien qu'il forme, et la coupure d'un câble est suivie câble par câble.
+- **Chaîne interrompue** : aucun lien, expliquée à 0 s si elle part d'un port actif (cause « incomplete ») ; ses câbles restent observables et coupables, sans effet.
+- **Lien permanent et canal** (sources datées dans la fiche : 90 m de câble installé, 100 m cordons compris) :
+  - le testeur mesure le câble seul ou le canal complet ;
+  - limite du lien permanent : celle du canal du débit moins 10 m de cordons, règle NetForge appliquée aussi au 10GBASE-T.
+- **Validation des boucles** : suit les chaînes ; une boucle de switches à travers un panneau est signalée.
+- **Étiquettes** (format v36) : texte de repérage sur les câbles et les ports (24 caractères imprimables), sans effet sur le réseau ; affichées sur le schéma, dans la liste des câbles et le testeur.
+- **Versions** :
+  - format v36 (migration : aucune étiquette) ;
+  - catalogue 11 (deux modèles ajoutés, aucun modifié) ;
+  - moteur 0.34.0 ;
+  - correcteur v15 et exercices v5 inchangés : sans passif, un projet existant se comporte à l'identique.
+- **Reporté** : longueur maximale d'un cordon, pertes des connecteurs, réparations par l'élève et critères d'exercice sur le cuivre.

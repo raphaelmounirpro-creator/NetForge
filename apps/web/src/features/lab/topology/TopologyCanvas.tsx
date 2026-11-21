@@ -299,7 +299,9 @@ export const TopologyCanvas = memo(function TopologyCanvas({ projectId, project,
                   const phy = linkPhy?.[link.id];
                   const up = linkStates?.[link.id] !== false;
                   const led = phy ? ledShort(phy, up) : null;
-                  const base = switchport ? `${end.portId}·${switchport.mode === "trunk" ? "trunk" : `V${String(switchport.vlan)}`}` : end.portId;
+                  const portLabel = doc.topology.devices.find((item) => item.id === end.deviceId)?.portLabels[end.portId];
+                  const named = portLabel === undefined ? end.portId : `${end.portId}·${portLabel}`;
+                  const base = switchport ? `${named}·${switchport.mode === "trunk" ? "trunk" : `V${String(switchport.vlan)}`}` : named;
                   const text = led ? `${base} ${led}` : base;
                   const width = Math.max(40, text.length * 6.5);
                   const ratio = Math.min(switchport ? 0.45 : 0.4, (switchport ? PORT_LABEL_DISTANCE + 24 : PORT_LABEL_DISTANCE) / distance);
@@ -345,7 +347,8 @@ export const TopologyCanvas = memo(function TopologyCanvas({ projectId, project,
                 const posB = positionOf(b.deviceId);
                 if (!posA || !posB) return null;
                 const crossed = link.copper.ends[0] !== link.copper.ends[1];
-                const text = fill(messages.copper.canvasLabel, { category: link.copper.category, length: formatMeters(link.copper.length) }) + (crossed ? messages.copper.canvasCrossover : "");
+                const tag = link.label === null ? "" : fill(messages.copper.canvasTagged, { label: link.label });
+                const text = tag + fill(messages.copper.canvasLabel, { category: link.copper.category, length: formatMeters(link.copper.length) }) + (crossed ? messages.copper.canvasCrossover : "");
                 return (
                   <Text
                     key={`${link.id}-copper`}

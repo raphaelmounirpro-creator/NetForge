@@ -1,5 +1,5 @@
 import { getModel, type DeviceModelId } from "@netforge/project";
-import { Box, BrickWall, Cable, Cloud, CloudCog, GitFork, Laptop, Monitor, Network, Plug, RadioTower, Router, Server, SquareStack, StickyNote, Wifi, type LucideIcon } from "lucide-react";
+import { Box, BrickWall, Cable, Cloud, CloudCog, EthernetPort, GitFork, Laptop, Monitor, Network, PanelTop, Plug, RadioTower, Router, Server, SquareStack, StickyNote, Wifi, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { fill, messages } from "../../i18n";
 import { addDeviceAtViewCenter, addNoteAtViewCenter } from "./actions";
@@ -27,6 +27,12 @@ const IP_ENTRIES: readonly Entry[] = [
   { model: "CLOUD-1", label: t.cloudController, hint: t.cloudControllerHint, icon: Cloud },
   { model: "AP-1", label: t.accessPoint, hint: t.accessPointHint, icon: RadioTower },
   { model: "LAPTOP-1", label: t.laptop, hint: t.laptopHint, icon: Laptop },
+];
+
+/** Câblage cuivre passif : traversé par le lien Ethernet, jamais simulé lui-même. */
+const CABLING_ENTRIES: readonly Entry[] = [
+  { model: "PP-24", label: t.patchPanel, hint: t.patchPanelHint, icon: PanelTop },
+  { model: "PM-2", label: t.outlet, hint: t.outletHint, icon: EthernetPort },
 ];
 
 /** Ordre de la chaîne FTTH, du central à l'abonné ; le coupleur a son propre sélecteur de rapport. */
@@ -123,6 +129,14 @@ export function Palette({ projectId, project }: { projectId: string; project: Op
         <h3 className="mt-3 text-xs font-semibold text-text">{t.groupIp}</h3>
         <ul className="mt-2 flex flex-col gap-2">
           {IP_ENTRIES.map((entry) => (
+            <li key={entry.model}>
+              <EntryButton projectId={projectId} entry={entry} editable={editable} />
+            </li>
+          ))}
+        </ul>
+        <h3 className="mt-4 text-xs font-semibold text-text">{t.groupCabling}</h3>
+        <ul className="mt-2 flex flex-col gap-2">
+          {CABLING_ENTRIES.map((entry) => (
             <li key={entry.model}>
               <EntryButton projectId={projectId} entry={entry} editable={editable} />
             </li>

@@ -20,7 +20,7 @@ import {
   type FirewallConfig,
   type FirewallPolicy,
 } from "./firewall.js";
-import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
+import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
 import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
 import { automaticCopper, shieldingAllowed } from "./copper.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
@@ -35,6 +35,7 @@ import { isIpv4Address, networkAddress, parseIpv4, parsePrefixOrMask, type Ipv4I
 import {
   CURRENT_SCHEMA_VERSION,
   DEVICE_NAME_PATTERN,
+  LABEL_PATTERN,
   LIMITS,
   NFG_FORMAT,
   type Device,
@@ -153,7 +154,7 @@ export function addDevice(
   }
   const name = params.name ?? nextDeviceName(doc, getModel(params.model).namePrefix);
   if (!DEVICE_NAME_PATTERN.test(name)) return fail(error("device.invalid-name", { name }));
-  const device: Device = { id: params.id, model: params.model, name, location: null };
+  const device: Device = { id: params.id, model: params.model, name, location: null, portLabels: {} };
   // Un switch neuf a STP activé (comme un équipement réel sorti d'usine) ;
   // un ONT neuf porte un numéro de série d'usine, distinct de ceux du projet.
   const kind = getModel(params.model).kind;
@@ -208,6 +209,34 @@ export function setDeviceLocation(doc: NfgDocument, params: { deviceId: string; 
   }
   const location: DeviceLocation | null = parts.street === null && parts.building === null && parts.unit === null ? null : parts;
   return commit(doc, { ...doc, topology: { ...doc.topology, devices: doc.topology.devices.map((item) => (item.id === device.id ? { ...item, location } : item)) } });
+}
+
+/** Étiquette saisie : espaces de tête et de fin retirés ; vide = aucune étiquette ; null si invalide. */
+function normalizeLabel(value: string): string | null | undefined {
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  return trimmed.length <= LIMITS.maxLabelLength && LABEL_PATTERN.test(trimmed) ? trimmed : undefined;
+}
+
+/** Étiquette d'un câble (v36) : repérage, sans effet sur le réseau ; vide pour la retirer. */
+export function setLinkLabel(doc: NfgDocument, params: { linkId: string; label: string }): CommandResult {
+  const link = doc.topology.links.find((item) => item.id === params.linkId);
+  if (!link) return fail(error("link.not-found", { linkId: params.linkId }));
+  const label = normalizeLabel(params.label);
+  if (label === undefined) return fail(error("label.invalid", { max: LIMITS.maxLabelLength }));
+  return commit(doc, { ...doc, topology: { ...doc.topology, links: doc.topology.links.map((item) => (item.id === link.id ? { ...item, label } : item)) } });
+}
+
+/** Étiquette d'un port (v36) : repérage, sans effet sur le réseau ; vide pour la retirer. */
+export function setPortLabel(doc: NfgDocument, params: { deviceId: string; portId: string; label: string }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (!findPort(device.model, params.portId)) return fail(error("label.unknown-port", { deviceName: device.name, portId: params.portId }));
+  const label = normalizeLabel(params.label);
+  if (label === undefined) return fail(error("label.invalid", { max: LIMITS.maxLabelLength }));
+  const { [params.portId]: _previous, ...others } = device.portLabels;
+  const portLabels = label === null ? others : { ...others, [params.portId]: label };
+  return commit(doc, { ...doc, topology: { ...doc.topology, devices: doc.topology.devices.map((item) => (item.id === device.id ? { ...item, portLabels } : item)) } });
 }
 
 export function moveDevice(doc: NfgDocument, params: { deviceId: string; position: Position }): CommandResult {
@@ -271,7 +300,7 @@ export function connectPorts(
   const mediumA = findPort(deviceA.model, params.a.portId)?.medium;
   const mediumB = findPort(deviceB.model, params.b.portId)?.medium;
   const fiberLink = mediumA === "fiber" && mediumB === "fiber";
-  const copperLink = mediumA === "rj45" && mediumB === "rj45";
+  const copperLink = mediumA !== undefined && mediumA === mediumB && isCopperMedium(mediumA);
   return commit(doc, {
     ...doc,
     topology: {
@@ -283,6 +312,7 @@ export function connectPorts(
           endpoints: [params.a, params.b],
           fiber: fiberLink ? { ...DEFAULT_FIBER } : null,
           copper: copperLink ? automaticCopper(deviceA.model, params.a.portId, deviceB.model, params.b.portId) : null,
+          label: null,
         },
       ],
     },

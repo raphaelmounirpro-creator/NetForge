@@ -1,8 +1,9 @@
-# Câblage cuivre : câbles, profils de ports, couche physique, défauts et testeur
+# Câblage cuivre : câbles, profils de ports, couche physique, défauts, testeur et brassage
 
 Niveau : pédagogique simplifié.
 - **Tranche 1 de la phase 12** : câble à paires torsadées décrit dans le projet (catégorie, blindage, brochage, longueur réelle) et profil cuivre de chaque port RJ45. L'établissement du lien et son débit sont calculés une fois au démarrage de la simulation.
 - **Tranche 2** : défauts de paires injectés par le formateur, leur effet sur le lien selon le profil des ports, et un testeur de câble pédagogique.
+- **Tranche 3** : panneau de brassage et prise murale passifs, canal de bout en bout à travers eux, mesure du lien permanent ou du canal, étiquettes des câbles et des ports.
 
 Aucune part de hasard. Les mesures de transmission sont celles d'un **modèle NetForge**, ni normatives ni une certification.
 
@@ -28,7 +29,8 @@ Pages publiques consultées le 2026-11-20 (texte source téléchargé), qui cite
 - Wikipédia (anglais), « ANSI/TIA-568 » :
   - brochages T568A et T568B : les paires 2 et 3 (orange et verte) sont permutées ;
   - un câble T568A d'un côté et T568B de l'autre est un câble croisé pour 10BASE-T et 100BASE-TX, qui n'utilisent que ces deux paires ;
-  - permuter deux fils de paires différentes crée de la diaphonie et annule l'intérêt de la torsade (source de la « paire dédoublée »).
+  - permuter deux fils de paires différentes crée de la diaphonie et annule l'intérêt de la torsade (source de la « paire dédoublée ») ;
+  - câblage horizontal : 90 m au plus de câble installé, 100 m au total cordons compris, aucun cordon de plus de 5 m ; au poste de travail, l'équipement se branche par un cordon sur la prise où aboutit le câblage horizontal.
 - Wikipédia (anglais), « Ethernet over twisted pair » :
   - pour chaque débit, les paires utilisées, la distance et la catégorie minimale (tableau ci-dessous) ;
   - le 1000BASE-T utilise les quatre paires dans les deux sens, avec des circuits hybrides et des annuleurs d'écho (IEEE 802.3, 40.1.3).
@@ -39,7 +41,10 @@ Pages publiques consultées le 2026-11-20 (texte source téléchargé), qui cite
   | 100BASE-TX | 2 | 100 m | 5 |
   | 1000BASE-T | 4 | 100 m | 5 |
   | 10GBASE-T | 4 | 100 m | 6A |
-- Wikipédia (anglais), « Category 6 cable » : en 10GBASE-T, la catégorie 6 est limitée à 55 m ; la catégorie 6A permet 100 m.
+- Wikipédia (anglais), « Category 6 cable » :
+  - en 10GBASE-T, la catégorie 6 est limitée à 55 m ; la catégorie 6A permet 100 m ;
+  - en 10/100/1000BASE-T, 100 m au plus : un lien permanent de 90 m, câble d'installation rigide entre deux connecteurs (souvent le panneau de brassage et la prise murale), plus 10 m de cordons au total.
+- Wikipédia (anglais), « Category 5 cable » : 100 m entre équipements actifs, soit 90 m de câblage permanent, deux connecteurs et deux cordons de 5 m, un à chaque bout.
 - Wikipédia (anglais), « ISO/IEC 11801 » :
   - classes D (catégorie 5e, 100 MHz), E (6, 250 MHz), EA (6A, 500 MHz), F (7, 600 MHz) et FA (7A, 1 000 MHz) ;
   - la catégorie 7 ajoute un blindage de chaque paire et un écran global ;
@@ -138,6 +143,40 @@ Effets d'un lien établi ou non :
 - **Sans lien** : l'interface est inactive aux deux extrémités. Aucune route ne passe par elle, un switch ne diffuse pas vers ce port, rien n'est émis.
 - **Avec lien** : la durée de sérialisation de chaque trame suit le débit établi ; le coût STP du port aussi (802.1D : 2 à 10 Gb/s, 4 à 1 Gb/s, 19 à 100 Mb/s).
 
+## Panneaux, prises et brassage (format v36, catalogue 11)
+
+Deux équipements cuivre **passifs** :
+- **PP-24**, panneau de brassage : 24 prises RJ45 en façade (p1 à p24) et 24 raccordements arrière (r1 à r24) où le câble d'installation est serti ;
+- **PM-2**, prise murale : 2 prises RJ45 (p1, p2) et leurs raccordements arrière (r1, r2).
+
+Règles :
+- **Raccordement arrière** (support « idc », connecteur autodénudant) : il ne reçoit qu'un câble d'installation, venant d'un autre raccordement arrière. Un cordon venant d'un poste ou d'un switch y est refusé (`link.incompatible-media`).
+- Chaque prise pN est reliée **broche à broche** à son raccordement rN. Le brochage T568A ou T568B est celui des extrémités de chaque câble.
+- **Raccordement automatique** : un cordon va en façade ; entre panneau et prise, le lien permanent prend les raccordements arrière qui prolongent un cordon déjà branché.
+- Les câbles cuivre ont tous un câble décrit (catégorie, blindage, brochages, longueur), cordons comme liens permanents.
+
+**Canal** : une chaîne de câbles prolongée à travers panneaux et prises, par exemple :
+- cordon (switch → panneau) ;
+- lien permanent (panneau → prise) ;
+- cordon (prise → poste).
+
+Effets dans la simulation :
+- **Une chaîne complète**, entre deux ports actifs, forme **un seul lien** :
+  - sa couche physique est établie sur le canal entier : longueur totale, catégorie la moins performante, défauts de chaque câble à leur distance dans le canal ;
+  - il porte le nom de son câble de plus petit identifiant ;
+  - chaque câble du document affiche l'état de ce lien (voyants, liste des câbles) ;
+  - couper un câble de la chaîne coupe le lien, qui n'est rétabli que lorsque tous ses câbles sont rebranchés.
+- **Une chaîne interrompue** (prise ou panneau dont l'autre côté est libre) ne forme aucun lien. Si elle part d'un port actif, ce port reste sans lien et le journal l'explique à 0 s (`phy.no-link`, cause « incomplete »).
+- Les panneaux et prises **ne sont pas simulés** : ni adresse, ni console, ni trame émise. Le PoE et le diagnostic `cable-test` traversent la chaîne.
+- **Boucle de switches** : la validation suit les chaînes ; une boucle qui passe par un panneau est signalée comme une boucle directe.
+
+**Étiquettes** (format v36), repérage de l'installation sans effet sur le réseau :
+- de 1 à 24 caractères imprimables, sans espace en tête ni en fin ; vide pour retirer ;
+- **câble** : formulaire « Étiquette du câble » de ses propriétés ; elle s'écrit sur le schéma (« B1-12 · Cat 6 · 85 m ») et dans la liste des câbles ;
+- **port** : champ « Étiquette de pN » de chaque port de l'équipement ; elle s'écrit à côté du port sur le schéma (« p1·B1-12 ») et dans le testeur (« PP1 p1 (B1-12) »).
+- Refus : `label.invalid`, `label.unknown-port` (aussi à l'import).
+- **Migration v35 → v36** : aucune étiquette ; catalogue 10 → 11.
+
 ## PoE (alternative A, modèle NetForge)
 
 La source (SC-24P) alimente par ses paires 1-2 et 3-6. L'alimentation est refusée (`poe.denied`, cause « pairs ») si :
@@ -173,6 +212,22 @@ Résultats, calculés par le moteur (`testCable`) :
 Le verdict juge le câble par rapport à sa description et aux limites du profil. Il peut différer de l'état du lien :
 - une paire inversée échoue au testeur, mais un port gigabit la corrige ;
 - une paire marron ouverte réussit le profil 100BASE-TX, qui n'utilise pas cette paire.
+
+### Câble seul, lien permanent ou canal
+
+Quand le câble choisi fait partie d'une chaîne, le testeur propose la **mesure** :
+- **câble seul** :
+  - un câble entre deux raccordements arrière est un **lien permanent** ; sa limite de longueur est celle du canal du débit moins 10 m réservés aux cordons, soit 90 m pour un canal de 100 m (règle NetForge déduite de la répartition 90 m + 10 m citée plus haut) ;
+  - un autre câble est un cordon, ou un câble direct, et suit la limite du canal ;
+- **canal complet** :
+  - testeur et boîtier distant aux deux extrémités de la chaîne (en général les ports des équipements actifs, débranchés) ;
+  - limite de longueur du canal ;
+  - câbles mesurés listés avec leurs étiquettes, et surlignés sur le schéma.
+
+Dans un canal :
+- l'atténuation s'additionne tronçon par tronçon, chacun selon sa catégorie ;
+- le NEXT et la return loss sont ceux de la catégorie la moins performante ;
+- les connecteurs n'ajoutent pas de perte (simplification).
 
 ### Profils de test (valeurs NetForge)
 
@@ -242,11 +297,15 @@ En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : d
   - la paire dédoublée modélisée est celle des broches 4 et 6 ;
   - aucun défaut intermittent ;
   - avec plusieurs défauts au même connecteur, ordre d'application fixe : paires croisées, paire inversée, paire dédoublée.
+- **Brassage** :
+  - la longueur maximale d'un cordon (5 m) n'est pas contrôlée ;
+  - les prises et connecteurs traversés n'ajoutent ni perte ni diaphonie ;
+  - la limite du lien permanent est déduite de celle du canal (10 m de cordons), y compris en 10GBASE-T ;
+  - un cordon entre deux panneaux (brassage croisé) est un tronçon comme un autre.
 - **Au-delà de 100 m**, la norme ne définit pas de comportement. Le profil fixe le résultat (lien hors spécification ou aucun lien), sans panne aléatoire.
 - **Connecteurs** : la classe F (catégorie 7) suppose des connecteurs dédiés (GG45, TERA) que NetForge ne modélise pas ; un câble de catégorie 7 ou 7A est traité comme une catégorie 6A pour les débits.
 - **Hors de ces tranches** :
   - réparations par l'élève (refaire une terminaison, remplacer un cordon) et critères d'exercice sur le cuivre ;
-  - panneaux, prises, brassage, lien permanent et canal (tranche 3) ;
   - vue physique (tranche 4) ;
   - modules SFP et fibre Ethernet (tranche 5) ;
   - câbles coaxiaux et téléphoniques (phase 13) ;
@@ -278,6 +337,19 @@ En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : d
   - verdicts et mesures du testeur recalculés ;
   - diagnostic du port.
 - `apps/web/src/i18n/simulation.test.ts` et `apps/web/src/i18n/cabling.test.ts` : textes des traces sur de vraies traces, aux deux niveaux ; voyants, « show interfaces », ports d'un modèle ; constats, contrôles, hypothèses, défauts et sortie de `cable-test` sur de vrais rapports.
+- `packages/project/src/patching.test.ts` :
+  - panneau et prise, raccordement automatique, cordon refusé à l'arrière ;
+  - chaîne d'un câble ;
+  - boucle de switches à travers un panneau ;
+  - étiquettes et refus ;
+  - migration v35 → v36.
+- `packages/engine/src/patching.test.ts` (scénario `patchingScenario`) :
+  - canal de bout en bout, ping et débit mesuré ;
+  - coupure d'un câble de la chaîne ;
+  - longueur du canal ;
+  - défaut du lien permanent localisé depuis chaque port ;
+  - lien permanent croisé ;
+  - mesure du lien permanent et du canal.
 - `apps/web/src/features/simulation/fingerprint.test.ts` : un défaut cuivre rend la simulation périmée, une panne optique non.
 - `apps/web/e2e/copper.spec.ts` :
   - aucun lien expliqué, câble croisé au formulaire, ping réussi, voyant à 100 Mb/s ;
@@ -288,3 +360,9 @@ En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : d
   - `cable-test` à la console ;
   - retrait du défaut et ping réussi ;
   - paire dédoublée ajoutée au formulaire ; position hors du câble refusée.
+- `apps/web/e2e/patching.spec.ts` :
+  - ping de bout en bout à travers prise, lien permanent, panneau et cordons ;
+  - canal incomplet expliqué ; panneau absent de la console ; `cable-test` sur tout le canal ;
+  - mesure du lien permanent puis du canal ;
+  - étiquette modifiée ;
+  - panneau ajouté depuis la palette.

@@ -1,4 +1,16 @@
-import { COPPER_PAIRS, isCopperFault, type Copper, type CopperPair, type CopperWiring, type Fault, type Link, type NfgDocument } from "@netforge/project";
+import {
+  CATEGORY_RANK,
+  COPPER_PAIRS,
+  isCopperFault,
+  type CopperChain,
+  type Copper,
+  type CopperCategory,
+  type CopperPair,
+  type CopperWiring,
+  type Fault,
+  type Link,
+  type NfgDocument,
+} from "@netforge/project";
 
 /**
  * Câble cuivre au niveau des conducteurs (v35) : raccordement de chaque broche
@@ -35,7 +47,18 @@ const WIRING: Readonly<Record<CopperWiring, readonly Conductor[]>> = {
 };
 
 export interface CableModel {
+  /**
+   * Câble (ou chaîne de câbles, v36) : catégorie la moins performante des tronçons, longueur totale ;
+   * les brochages sont ceux des deux extrémités.
+   */
   readonly copper: Copper;
+  /** Tronçons successifs (catégorie, longueur) : l'atténuation s'additionne tronçon par tronçon. */
+  readonly sections: readonly { readonly category: CopperCategory; readonly lengthM: number }[];
+  /**
+   * Repère de paire torsadée de chaque conducteur : deux conducteurs forment une paire torsadée
+   * s'ils ont le même repère (même paire dans chaque tronçon).
+   */
+  readonly pairLabels: readonly string[];
   /** Conducteur raccordé à chaque broche (index 0 = broche 1), aux extrémités 0 et 1, défauts de connecteur compris. */
   readonly terminations: readonly [readonly Conductor[], readonly Conductor[]];
   /** Raccordement déclaré (brochages du câble, sans défaut) : schéma de câblage attendu. */
@@ -109,6 +132,8 @@ export function cableModel(copper: Copper, faults: readonly Fault[]): CableModel
     cuts,
     shorts,
     crushes: crushes.sort((a, b) => a - b),
+    sections: [{ category: copper.category, lengthM: copper.length }],
+    pairLabels: Array.from({ length: 8 }, (_, k) => pairOfConductor(k)),
   };
 }
 
@@ -163,7 +188,20 @@ export interface PairPath {
   readonly twisted: boolean;
 }
 
-export function pairPaths(model: CableModel, fromEnd: 0 | 1): PairPath[] {
+/** Trajets déjà calculés pour chaque modèle (immuable) et chaque extrémité. */
+const pathsCache = new WeakMap<CableModel, [readonly PairPath[] | null, readonly PairPath[] | null]>();
+
+export function pairPaths(model: CableModel, fromEnd: 0 | 1): readonly PairPath[] {
+  const cached = pathsCache.get(model) ?? [null, null];
+  const known = cached[fromEnd];
+  if (known) return known;
+  const paths = computePairPaths(model, fromEnd);
+  cached[fromEnd] = paths;
+  pathsCache.set(model, cached);
+  return paths;
+}
+
+function computePairPaths(model: CableModel, fromEnd: 0 | 1): PairPath[] {
   const far = model.terminations[fromEnd === 0 ? 1 : 0];
   return PIN_PAIRS.map((pair) => {
     const [p1, p2] = PINS[pair];
@@ -177,7 +215,7 @@ export function pairPaths(model: CableModel, fromEnd: 0 | 1): PairPath[] {
       intact: intactConductor(model, k1) && intactConductor(model, k2),
       farPair,
       reversed: farPair !== null && f1 === PINS[farPair][1],
-      twisted: pairOfConductor(k1) === pairOfConductor(k2),
+      twisted: model.pairLabels[k1] === model.pairLabels[k2],
     };
   });
 }
@@ -272,4 +310,84 @@ export function powerPairsIntact(model: CableModel, sourceEnd: 0 | 1): boolean {
   const minus = [conductorAt(model, sourceEnd, 3), conductorAt(model, sourceEnd, 6)];
   if (plus.every((k) => isCut(model, k)) || minus.every((k) => isCut(model, k))) return false;
   return !plus.some((k) => shortedWith(model, k).some((other) => minus.includes(other)));
+}
+
+const worstCategory = (categories: readonly CopperCategory[]): CopperCategory =>
+  categories.reduce((worst, category) => (CATEGORY_RANK[category] < CATEGORY_RANK[worst] ? category : worst), categories[0] ?? "5e");
+
+/**
+ * Modèle d'une chaîne de câbles : les conducteurs sont suivis de tronçon en
+ * tronçon (prises traversées broche à broche) ; coupures, courts-circuits et
+ * écrasements sont placés à leur distance depuis la première extrémité de la
+ * chaîne. Un seul tronçon donne le modèle de son câble.
+ */
+export function composeCable(parts: readonly { readonly model: CableModel; readonly reversed: boolean }[]): CableModel {
+  const [only] = parts;
+  if (parts.length === 1 && only && !only.reversed) return only.model;
+  const pins = [0, 1, 2, 3, 4, 5, 6, 7];
+  /** Conducteur du tronçon s porté par le chemin p (p = broche p + 1 à la première extrémité). */
+  const follow = (declared: boolean) => {
+    const conductors: number[][] = [];
+    let current = pins.map((p) => p + 1);
+    for (const { model, reversed } of parts) {
+      const source = declared ? model.declared : model.terminations;
+      const near = source[reversed ? 1 : 0];
+      const far = source[reversed ? 0 : 1];
+      const own = current.map((pin) => near[pin - 1] ?? 0);
+      conductors.push(own);
+      current = own.map((k) => far.indexOf(k) + 1);
+    }
+    const last: number[] = new Array<number>(8).fill(0);
+    current.forEach((pin, p) => {
+      last[pin - 1] = p;
+    });
+    return { conductors, last };
+  };
+  const actual = follow(false);
+  const declared = follow(true);
+  const pathOf = (s: number, k: number) => actual.conductors[s]?.indexOf(k) ?? -1;
+  const cuts: { conductors: number[]; positionM: number }[] = [];
+  const shorts: { joins: (readonly [number, number])[]; positionM: number }[] = [];
+  const crushes: number[] = [];
+  let offset = 0;
+  parts.forEach(({ model, reversed }, s) => {
+    const length = model.copper.length;
+    const at = (position: number) => offset + (reversed ? length - position : position);
+    for (const cut of model.cuts) cuts.push({ conductors: cut.conductors.map((k) => pathOf(s, k)), positionM: at(cut.positionM) });
+    for (const short of model.shorts) shorts.push({ joins: short.joins.map(([x, y]) => [pathOf(s, x), pathOf(s, y)] as const), positionM: at(short.positionM) });
+    for (const crush of model.crushes) crushes.push(at(crush));
+    offset += length;
+  });
+  const firstPart = parts[0];
+  const lastPart = parts[parts.length - 1];
+  const sections = parts.flatMap(({ model, reversed }) => (reversed ? [...model.sections].reverse() : model.sections));
+  return {
+    copper: {
+      category: worstCategory(sections.map((section) => section.category)),
+      shielding: firstPart?.model.copper.shielding ?? "U/UTP",
+      ends: [
+        firstPart ? firstPart.model.copper.ends[firstPart.reversed ? 1 : 0] : "T568B",
+        lastPart ? lastPart.model.copper.ends[lastPart.reversed ? 0 : 1] : "T568B",
+      ],
+      length: offset,
+    },
+    sections,
+    pairLabels: pins.map((p) => parts.map(({ model }, s) => model.pairLabels[actual.conductors[s]?.[p] ?? 0] ?? "").join("|")),
+    terminations: [pins, actual.last],
+    declared: [pins, declared.last],
+    cuts,
+    shorts,
+    crushes: crushes.sort((a, b) => a - b),
+  };
+}
+
+/** Modèle d'une chaîne de câbles du document, chaque tronçon avec ses défauts. */
+export function chainCableModel(doc: NfgDocument, chain: CopperChain): CableModel | null {
+  const parts: { model: CableModel; reversed: boolean }[] = [];
+  for (const { link, reversed } of chain.segments) {
+    const model = linkCableModel(doc, link);
+    if (!model) return null;
+    parts.push({ model, reversed });
+  }
+  return composeCable(parts);
 }

@@ -50,6 +50,7 @@ export function CablesList({ projectId, project }: { projectId: string; project:
                   <span className="font-medium">{label}</span>
                   <span className="text-xs text-text-muted">
                     {fill(t.cableDetail, {
+                      label: link.label === null ? "" : fill(t.labelPrefix, { label: link.label }),
                       category: link.copper.category,
                       shielding: link.copper.shielding,
                       length: formatMeters(link.copper.length),

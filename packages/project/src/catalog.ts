@@ -14,13 +14,34 @@
  * sans croisement automatique) et du switch S-24X (quatre ports 10GBASE-T).
  * Version 10 : correction automatique de polarité et repli de débit dans chaque profil cuivre ; sans
  * changement de comportement sur un câble sans défaut.
+ * Version 11 : panneau de brassage PP-24 et prise murale PM-2, équipements cuivre passifs (aucun
+ * modèle existant modifié).
  */
-export const CATALOG_VERSION = 10;
+export const CATALOG_VERSION = 11;
 
-export type DeviceKind = "pc" | "cloud" | "switch" | "ap" | "router" | "firewall" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
+export type DeviceKind =
+  | "pc"
+  | "cloud"
+  | "switch"
+  | "ap"
+  | "router"
+  | "firewall"
+  | "olt"
+  | "ont"
+  | "odf"
+  | "splitter"
+  | "pbo"
+  | "pto"
+  | "splice-box"
+  | "patch-panel"
+  | "outlet";
 
-/** Connectique physique : un câble ne relie que deux ports de même support ; une interface sans fil (« wifi ») ne se câble jamais. */
-export type PortMedium = "rj45" | "fiber" | "wifi";
+/**
+ * Connectique physique : un câble ne relie que deux ports de même support ; une interface sans fil
+ * (« wifi ») ne se câble jamais. « idc » (v11) : raccordement arrière d'un panneau ou d'une prise,
+ * où le câble d'installation est serti (connecteur autodénudant) ; il ne reçoit jamais de cordon.
+ */
+export type PortMedium = "rj45" | "fiber" | "wifi" | "idc";
 
 /** Connecteur optique : format (SC, LC) et polissage (APC angle, UPC droit). */
 export type FiberConnector = "SC/APC" | "SC/UPC" | "LC/APC" | "LC/UPC";
@@ -148,6 +169,30 @@ export function copperProfileOf(modelId: DeviceModelId, portId: string): CopperP
   return findPort(modelId, portId)?.copper ?? null;
 }
 
+/** Prises RJ45 d'un équipement cuivre passif : sans profil ni débit (rien n'y est émis). */
+function jackPorts(prefix: string, count: number): PortSpec[] {
+  return Array.from({ length: count }, (_, index) => ({ id: `${prefix}${String(index + 1)}`, medium: "rj45" as const, speedMbps: 0, connector: null }));
+}
+
+/** Raccordements arrière (connecteurs autodénudants) d'un équipement cuivre passif. */
+function idcPorts(prefix: string, count: number): PortSpec[] {
+  return Array.from({ length: count }, (_, index) => ({ id: `${prefix}${String(index + 1)}`, medium: "idc" as const, speedMbps: 0, connector: null }));
+}
+
+/**
+ * Équipement cuivre passif : chaque prise avant pN est reliée broche à broche à son raccordement
+ * arrière rN (chemin interne sans élément optique).
+ */
+function copperPassive(kind: "patch-panel" | "outlet", namePrefix: string, count: number): DeviceModelSpec {
+  return {
+    kind,
+    namePrefix,
+    ipCapable: false,
+    ports: [...jackPorts("p", count), ...idcPorts("r", count)],
+    channels: Array.from({ length: count }, (_, index) => ({ from: `r${String(index + 1)}`, to: `p${String(index + 1)}`, elements: [] })),
+  };
+}
+
 function fiberPorts(prefix: string, count: number, connector: FiberConnector | null): PortSpec[] {
   return Array.from({ length: count }, (_, index) => ({ id: `${prefix}${String(index + 1)}`, medium: "fiber" as const, speedMbps: 0, connector }));
 }
@@ -234,6 +279,8 @@ export const DEVICE_MODELS = {
     ],
     channels: [{ from: "in", to: "out", elements: [{ kind: "splice", port: "in" }] }],
   },
+  "PP-24": copperPassive("patch-panel", "PP", 24),
+  "PM-2": copperPassive("outlet", "PM", 2),
   "BPE-12": {
     kind: "splice-box",
     namePrefix: "BPE",
@@ -258,6 +305,24 @@ export function findPort(modelId: DeviceModelId, portId: string): PortSpec | und
 /** Vrai pour les équipements du réseau optique (aucun trafic Ethernet simulé). */
 export function isOptical(kind: DeviceKind): boolean {
   return kind === "olt" || kind === "ont" || kind === "odf" || kind === "splitter" || kind === "pbo" || kind === "pto" || kind === "splice-box";
+}
+
+/** Équipement cuivre passif (panneau de brassage, prise murale) : traversé par le lien Ethernet, jamais simulé lui-même. */
+export function isPassiveCopper(kind: DeviceKind): boolean {
+  return kind === "patch-panel" || kind === "outlet";
+}
+
+/** Port relié broche à broche à celui-ci dans un équipement cuivre passif (prise avant ↔ raccordement arrière), ou null. */
+export function passThroughPort(modelId: DeviceModelId, portId: string): string | null {
+  const model = getModel(modelId);
+  if (!isPassiveCopper(model.kind)) return null;
+  const channel = (model.channels ?? []).find((item) => item.from === portId || item.to === portId);
+  return channel ? (channel.from === portId ? channel.to : channel.from) : null;
+}
+
+/** Support cuivre : prise RJ45 ou raccordement autodénudant ; un lien entre deux tels ports porte un câble cuivre. */
+export function isCopperMedium(medium: PortMedium): boolean {
+  return medium === "rj45" || medium === "idc";
 }
 
 /** Modèle géré par le Cloud Manager (interface « mgmt », numéro de série NetForge). */

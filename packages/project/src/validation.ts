@@ -1,5 +1,5 @@
-import { findPort, firmwareOf, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
-import { copperFaultKey, faultParametersValid, isCopperFault, shieldingAllowed } from "./copper.js";
+import { findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
+import { copperChain, copperFaultKey, faultParametersValid, isCopperFault, shieldingAllowed } from "./copper.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
@@ -543,8 +543,8 @@ function checkMedia(link: Link, devices: ReadonlyMap<string, Device>): Issue[] {
   }
   if (a.port.medium === "fiber" && link.fiber === null) return [error("link.fiber-missing", { linkId: link.id })];
   if (a.port.medium !== "fiber" && link.fiber !== null) return [error("link.fiber-unexpected", { linkId: link.id })];
-  if (a.port.medium === "rj45" && link.copper === null) return [error("link.copper-missing", { linkId: link.id })];
-  if (a.port.medium !== "rj45" && link.copper !== null) return [error("link.copper-unexpected", { linkId: link.id })];
+  if (isCopperMedium(a.port.medium) && link.copper === null) return [error("link.copper-missing", { linkId: link.id })];
+  if (!isCopperMedium(a.port.medium) && link.copper !== null) return [error("link.copper-unexpected", { linkId: link.id })];
   if (link.copper && !shieldingAllowed(link.copper.category, link.copper.shielding)) {
     return [error("link.copper-shielding", { category: link.copper.category, shielding: link.copper.shielding })];
   }
@@ -621,6 +621,9 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
   for (const device of doc.topology.devices) {
     if (devices.has(device.id)) {
       issues.push(error("device.duplicate-id", { deviceId: device.id }));
+    }
+    for (const portId of Object.keys(device.portLabels)) {
+      if (!findPort(device.model, portId)) issues.push(error("label.unknown-port", { deviceName: device.name, portId }));
     }
     devices.set(device.id, device);
     const key = device.name.toLowerCase();
@@ -983,8 +986,13 @@ function checkSwitchLoops(doc: NfgDocument): Issue[] {
     return current;
   };
   const loops: { link: Link; deviceA: Device; deviceB: Device }[] = [];
+  // Un lien qui traverse un panneau ou une prise (v36) relie les ports actifs aux extrémités de sa chaîne.
+  const chained = new Set<string>();
   for (const link of doc.topology.links) {
-    const [a, b] = link.endpoints;
+    if (chained.has(link.id)) continue;
+    const chain = link.copper ? copperChain(doc, link.id) : null;
+    for (const segment of chain?.segments ?? []) chained.add(segment.link.id);
+    const [a, b] = chain ? chain.ends : link.endpoints;
     const deviceA = switches.get(a.deviceId);
     const deviceB = switches.get(b.deviceId);
     if (!deviceA || !deviceB || deviceA.id === deviceB.id) continue;

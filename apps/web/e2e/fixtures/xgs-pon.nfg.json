@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 35,
+  "schemaVersion": 36,
   "models": {
-    "catalog": 10
+    "catalog": 11
   },
   "metadata": {
     "id": "scenario-xgs-pon",
@@ -17,55 +17,64 @@
         "id": "olt1",
         "model": "OLT-XGS-8",
         "name": "OLT1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "odf1",
         "model": "ODF-12",
         "name": "ODF1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "cpl1",
         "model": "SPL-64",
         "name": "CPL1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "pto1",
         "model": "PTO",
         "name": "PTO1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "pto2",
         "model": "PTO",
         "name": "PTO2",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "pto3",
         "model": "PTO",
         "name": "PTO3",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "ont1",
         "model": "ONT-10G",
         "name": "ONT1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "ont2",
         "model": "ONT-10G",
         "name": "ONT2",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "ont3",
         "model": "ONT-1G",
         "name": "ONT3",
-        "location": null
+        "location": null,
+        "portLabels": {}
       }
     ],
     "links": [
@@ -86,7 +95,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l2",
@@ -105,7 +115,8 @@
           "type": "G.652.D",
           "cable": "distribution"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l3",
@@ -124,7 +135,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l4",
@@ -143,7 +155,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l5",
@@ -162,7 +175,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l6",
@@ -181,7 +195,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l7",
@@ -200,7 +215,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l8",
@@ -219,7 +235,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       }
     ]
   },

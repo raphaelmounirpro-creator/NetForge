@@ -27,7 +27,7 @@ function reasonKey(params: TraceParams): keyof typeof c.reasons | null {
   const reason = params["reason"];
   const variant = params["speedMbps"] === null ? "no-link" : "limited";
   if (reason === "crossing") return params["crossover"] === true ? "crossing-crossed" : "crossing-straight";
-  if (reason === "no-common-speed" || reason === "pairs" || reason === "wiring" || reason === "polarity") return reason;
+  if (reason === "no-common-speed" || reason === "pairs" || reason === "wiring" || reason === "polarity" || reason === "incomplete") return reason;
   if (reason === "cable" || reason === "four-pairs" || reason === "next" || reason === "return-loss") return `${reason}-${variant}`;
   return null;
 }
@@ -42,6 +42,9 @@ function outOfSpecValues(params: TraceParams, cable: string): Record<string, str
 /** Valeurs des gabarits « phy.* » : débits, câble et cause (débutant et technique). */
 export function phyValues(params: TraceParams): Record<string, string> {
   const values: Record<string, string> = {};
+  // Extrémités du lien établi (ports actifs aux bouts d'une chaîne, ou port et dernier équipement passif atteint).
+  const [device, port, other, otherPort] = [params["deviceName"], params["portId"], params["otherDeviceName"], params["otherPortId"]];
+  if (typeof device === "string" && typeof port === "string" && typeof other === "string" && typeof otherPort === "string") values["link"] = `${device} ${port} ↔ ${other} ${otherPort}`;
   const speed = params["speedMbps"];
   const max = params["maxSpeedMbps"];
   if (isSpeed(speed)) values["speedText"] = speedText(speed);

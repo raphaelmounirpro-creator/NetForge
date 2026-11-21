@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 35,
+  "schemaVersion": 36,
   "models": {
-    "catalog": 10
+    "catalog": 11
   },
   "metadata": {
     "id": "copper",
@@ -17,49 +17,57 @@
         "id": "pc1",
         "model": "PC-100",
         "name": "PC1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "sw1",
         "model": "S-8",
         "name": "SW1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "sw2",
         "model": "S-8",
         "name": "SW2",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "pc2",
         "model": "PC-100",
         "name": "PC2",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "pc3",
         "model": "PC",
         "name": "PC3",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "x1",
         "model": "S-24X",
         "name": "X1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "x2",
         "model": "S-24X",
         "name": "X2",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "pc4",
         "model": "PC",
         "name": "PC4",
-        "location": null
+        "location": null,
+        "portLabels": {}
       }
     ],
     "links": [
@@ -84,7 +92,8 @@
             "T568B"
           ],
           "length": 2
-        }
+        },
+        "label": null
       },
       {
         "id": "l2",
@@ -107,7 +116,8 @@
             "T568B"
           ],
           "length": 2
-        }
+        },
+        "label": null
       },
       {
         "id": "l3",
@@ -130,7 +140,8 @@
             "T568B"
           ],
           "length": 15
-        }
+        },
+        "label": null
       },
       {
         "id": "l4",
@@ -153,7 +164,8 @@
             "T568B"
           ],
           "length": 2
-        }
+        },
+        "label": null
       },
       {
         "id": "l5",
@@ -176,7 +188,8 @@
             "T568B"
           ],
           "length": 2
-        }
+        },
+        "label": null
       },
       {
         "id": "l6",
@@ -199,7 +212,8 @@
             "T568B"
           ],
           "length": 70
-        }
+        },
+        "label": null
       }
     ]
   },

@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 35,
+  "schemaVersion": 36,
   "models": {
-    "catalog": 10
+    "catalog": 11
   },
   "metadata": {
     "id": "scenario-ftth",
@@ -21,7 +21,8 @@
           "street": "Avenue des Tilleuls",
           "building": "Central optique",
           "unit": "Salle de transmission"
-        }
+        },
+        "portLabels": {}
       },
       {
         "id": "odf1",
@@ -31,7 +32,8 @@
           "street": "Avenue des Tilleuls",
           "building": "Central optique",
           "unit": "Salle de transmission"
-        }
+        },
+        "portLabels": {}
       },
       {
         "id": "cpl1",
@@ -41,7 +43,8 @@
           "street": "Avenue des Tilleuls",
           "building": null,
           "unit": "Armoire de rue n° 3"
-        }
+        },
+        "portLabels": {}
       },
       {
         "id": "cpl2",
@@ -51,7 +54,8 @@
           "street": "Rue des Lilas",
           "building": "Résidence Les Lilas, bâtiment A",
           "unit": "Local technique"
-        }
+        },
+        "portLabels": {}
       },
       {
         "id": "pbo1",
@@ -61,7 +65,8 @@
           "street": "Rue des Lilas",
           "building": "Résidence Les Lilas, bâtiment A",
           "unit": "Local technique"
-        }
+        },
+        "portLabels": {}
       },
       {
         "id": "pto1",
@@ -71,7 +76,8 @@
           "street": "Rue des Lilas",
           "building": "Résidence Les Lilas, bâtiment A",
           "unit": "Appartement 11"
-        }
+        },
+        "portLabels": {}
       },
       {
         "id": "pto2",
@@ -81,7 +87,8 @@
           "street": "Rue des Lilas",
           "building": "Résidence Les Lilas, bâtiment A",
           "unit": "Appartement 12"
-        }
+        },
+        "portLabels": {}
       },
       {
         "id": "pto3",
@@ -91,7 +98,8 @@
           "street": "Rue des Lilas",
           "building": "Résidence Les Lilas, bâtiment A",
           "unit": "Appartement 21"
-        }
+        },
+        "portLabels": {}
       },
       {
         "id": "ont1",
@@ -101,7 +109,8 @@
           "street": "Rue des Lilas",
           "building": "Résidence Les Lilas, bâtiment A",
           "unit": "Appartement 11"
-        }
+        },
+        "portLabels": {}
       },
       {
         "id": "ont2",
@@ -111,7 +120,8 @@
           "street": "Rue des Lilas",
           "building": "Résidence Les Lilas, bâtiment A",
           "unit": "Appartement 12"
-        }
+        },
+        "portLabels": {}
       },
       {
         "id": "ont3",
@@ -121,7 +131,8 @@
           "street": "Rue des Lilas",
           "building": "Résidence Les Lilas, bâtiment A",
           "unit": "Appartement 21"
-        }
+        },
+        "portLabels": {}
       }
     ],
     "links": [
@@ -142,7 +153,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l2",
@@ -161,7 +173,8 @@
           "type": "G.652.D",
           "cable": "distribution"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l3",
@@ -180,7 +193,8 @@
           "type": "G.652.D",
           "cable": "distribution"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l4",
@@ -199,7 +213,8 @@
           "type": "G.652.D",
           "cable": "distribution"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l5",
@@ -218,7 +233,8 @@
           "type": "G.652.D",
           "cable": "distribution"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l6",
@@ -237,7 +253,8 @@
           "type": "G.652.D",
           "cable": "distribution"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l7",
@@ -256,7 +273,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l8",
@@ -275,7 +293,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l9",
@@ -294,7 +313,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l10",
@@ -313,7 +333,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l11",
@@ -332,7 +353,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       },
       {
         "id": "l12",
@@ -351,7 +373,8 @@
           "type": "G.657.A2",
           "cable": "short"
         },
-        "copper": null
+        "copper": null,
+        "label": null
       }
     ]
   },

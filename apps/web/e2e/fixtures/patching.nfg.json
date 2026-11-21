@@ -1,0 +1,360 @@
+{
+  "format": "netforge-project",
+  "schemaVersion": 36,
+  "models": {
+    "catalog": 11
+  },
+  "metadata": {
+    "id": "patching",
+    "name": "Brassage",
+    "description": "",
+    "createdAt": "2026-11-11T08:00:00.000Z",
+    "updatedAt": "2026-11-11T08:00:00.000Z"
+  },
+  "topology": {
+    "devices": [
+      {
+        "id": "sw1",
+        "model": "S-24",
+        "name": "SW1",
+        "location": null,
+        "portLabels": {}
+      },
+      {
+        "id": "pp1",
+        "model": "PP-24",
+        "name": "PP1",
+        "location": null,
+        "portLabels": {
+          "p1": "B1-12"
+        }
+      },
+      {
+        "id": "pm1",
+        "model": "PM-2",
+        "name": "PM1",
+        "location": null,
+        "portLabels": {
+          "p1": "B1-12"
+        }
+      },
+      {
+        "id": "pc1",
+        "model": "PC",
+        "name": "PC1",
+        "location": null,
+        "portLabels": {}
+      },
+      {
+        "id": "pc2",
+        "model": "PC",
+        "name": "PC2",
+        "location": null,
+        "portLabels": {}
+      },
+      {
+        "id": "pc3",
+        "model": "PC",
+        "name": "PC3",
+        "location": null,
+        "portLabels": {}
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "endpoints": [
+          {
+            "deviceId": "sw1",
+            "portId": "ge1"
+          },
+          {
+            "deviceId": "pp1",
+            "portId": "p1"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null
+      },
+      {
+        "id": "l2",
+        "endpoints": [
+          {
+            "deviceId": "pp1",
+            "portId": "r1"
+          },
+          {
+            "deviceId": "pm1",
+            "portId": "r1"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 85
+        },
+        "label": "B1-12"
+      },
+      {
+        "id": "l3",
+        "endpoints": [
+          {
+            "deviceId": "pm1",
+            "portId": "p1"
+          },
+          {
+            "deviceId": "pc1",
+            "portId": "eth0"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 3
+        },
+        "label": null
+      },
+      {
+        "id": "l4",
+        "endpoints": [
+          {
+            "deviceId": "pc2",
+            "portId": "eth0"
+          },
+          {
+            "deviceId": "sw1",
+            "portId": "ge2"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null
+      },
+      {
+        "id": "l5",
+        "endpoints": [
+          {
+            "deviceId": "pc3",
+            "portId": "eth0"
+          },
+          {
+            "deviceId": "pm1",
+            "portId": "p2"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null
+      }
+    ]
+  },
+  "configurations": {
+    "sw1": {
+      "interfaces": {},
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": {
+        "enabled": false,
+        "priority": 32768
+      },
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "pp1": {
+      "interfaces": {},
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "pm1": {
+      "interfaces": {},
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "pc1": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.168.40.1",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "pc2": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.168.40.2",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    },
+    "pc3": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.168.40.3",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null
+    }
+  },
+  "faults": [],
+  "cloud": null,
+  "layout": {
+    "devices": {
+      "sw1": {
+        "x": 100,
+        "y": 200
+      },
+      "pp1": {
+        "x": 300,
+        "y": 200
+      },
+      "pm1": {
+        "x": 500,
+        "y": 200
+      },
+      "pc1": {
+        "x": 700,
+        "y": 200
+      },
+      "pc2": {
+        "x": 100,
+        "y": 400
+      },
+      "pc3": {
+        "x": 700,
+        "y": 400
+      }
+    },
+    "annotations": []
+  }
+}

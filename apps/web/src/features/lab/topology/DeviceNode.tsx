@@ -80,6 +80,28 @@ function Glyph({ kind, color }: { kind: DeviceKind; color: string }) {
       </>
     );
   }
+  if (kind === "patch-panel") {
+    // Panneau de brassage : bandeau 1U et rangée de prises RJ45.
+    return (
+      <>
+        <Rect x={-18} y={-8} width={36} height={16} cornerRadius={2} {...stroke} />
+        {[-12, -6, 0, 6, 12].map((x) => (
+          <Rect key={x} x={x - 2} y={-3} width={4} height={6} cornerRadius={1} fill={color} />
+        ))}
+      </>
+    );
+  }
+  if (kind === "outlet") {
+    // Prise murale : plaque carrée et deux prises RJ45.
+    return (
+      <>
+        <Rect x={-13} y={-13} width={26} height={26} cornerRadius={4} {...stroke} />
+        {[-6, 6].map((x) => (
+          <Rect key={x} x={x - 3.5} y={-4} width={7} height={8} cornerRadius={1} {...stroke} />
+        ))}
+      </>
+    );
+  }
   if (kind === "splitter") {
     // Une entrée, quatre sorties en éventail.
     return (

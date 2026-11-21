@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 35,
+  "schemaVersion": 36,
   "models": {
-    "catalog": 10
+    "catalog": 11
   },
   "metadata": {
     "id": "security",
@@ -17,25 +17,29 @@
         "id": "pc1",
         "model": "PC",
         "name": "PC1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "fw1",
         "model": "NG-100",
         "name": "FW1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "r1",
         "model": "R-200",
         "name": "R1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "web",
         "model": "PC",
         "name": "WEB",
-        "location": null
+        "location": null,
+        "portLabels": {}
       }
     ],
     "links": [
@@ -60,7 +64,8 @@
             "T568B"
           ],
           "length": 2
-        }
+        },
+        "label": null
       },
       {
         "id": "l2",
@@ -83,7 +88,8 @@
             "T568B"
           ],
           "length": 2
-        }
+        },
+        "label": null
       },
       {
         "id": "l3",
@@ -106,7 +112,8 @@
             "T568B"
           ],
           "length": 2
-        }
+        },
+        "label": null
       }
     ]
   },

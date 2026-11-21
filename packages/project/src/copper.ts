@@ -1,5 +1,5 @@
-import { copperProfileOf, type CopperProfile, type DeviceModelId, type EthernetSpeed } from "./catalog.js";
-import { COPPER_FAULT_KINDS, type Copper, type CopperCategory, type CopperFaultKind, type CopperShielding, type Fault, type FaultKind } from "./schema.js";
+import { copperProfileOf, getModel, isPassiveCopper, passThroughPort, type CopperProfile, type DeviceModelId, type EthernetSpeed } from "./catalog.js";
+import { COPPER_FAULT_KINDS, type Copper, type CopperCategory, type CopperFaultKind, type CopperShielding, type Device, type Fault, type FaultKind, type Link, type NfgDocument } from "./schema.js";
 
 /**
  * Câblage cuivre (v34) : règles du câble partagées par les commandes d'édition
@@ -113,4 +113,71 @@ export function faultParametersValid(fault: Pick<Fault, "kind" | "pair" | "other
 export function copperFaultKey(fault: Pick<Fault, "kind" | "pair" | "otherPair" | "end">): string {
   const pairs = [fault.pair ?? "", fault.otherPair ?? ""].sort().join("+");
   return `${fault.kind}|${pairs}|${fault.end === null ? "" : String(fault.end)}`;
+}
+
+/** Tronçon d'une chaîne, parcouru de son extrémité 0 vers 1 (ou l'inverse si reversed). */
+export interface ChainSegment {
+  readonly link: Link;
+  readonly reversed: boolean;
+}
+
+/** Chaîne de câbles cuivre (v36) prolongée à travers les panneaux et prises : tronçons dans l'ordre et ports extrêmes. */
+export interface CopperChain {
+  readonly segments: readonly ChainSegment[];
+  readonly ends: readonly [{ readonly deviceId: string; readonly portId: string }, { readonly deviceId: string; readonly portId: string }];
+}
+
+const portKey = (deviceId: string, portId: string) => `${deviceId}/${portId}`;
+
+/** Index d'un document (équipements, câbles cuivre par port, liens par identifiant), calculé une fois par document : un document n'est jamais modifié en place. */
+const indexes = new WeakMap<NfgDocument, { devices: Map<string, Device>; linkAt: Map<string, Link>; links: Map<string, Link> }>();
+
+function topologyIndex(doc: NfgDocument) {
+  const cached = indexes.get(doc);
+  if (cached) return cached;
+  const linkAt = new Map<string, Link>();
+  for (const link of doc.topology.links) {
+    if (link.copper === null) continue;
+    for (const end of link.endpoints) linkAt.set(portKey(end.deviceId, end.portId), link);
+  }
+  const index = { devices: new Map(doc.topology.devices.map((device) => [device.id, device])), linkAt, links: new Map(doc.topology.links.map((link) => [link.id, link])) };
+  indexes.set(doc, index);
+  return index;
+}
+
+/**
+ * Chaîne d'un lien cuivre : prolongée de part et d'autre à travers chaque
+ * équipement cuivre passif (prise avant ↔ raccordement arrière, broche à
+ * broche) tant qu'un câble continue. null pour un lien qui n'est pas cuivre.
+ */
+export function copperChain(doc: NfgDocument, linkId: string): CopperChain | null {
+  const { devices, linkAt, links } = topologyIndex(doc);
+  const first = links.get(linkId);
+  if (!first || first.copper === null) return null;
+  const used = new Set([first.id]);
+  /** Prolonge depuis le port de sortie donné ; renvoie les tronçons dans le sens du parcours et le port extrême. */
+  const extend = (start: { deviceId: string; portId: string }) => {
+    const segments: ChainSegment[] = [];
+    let outward = start;
+    for (;;) {
+      const device: Device | undefined = devices.get(outward.deviceId);
+      if (!device || !isPassiveCopper(getModel(device.model).kind)) break;
+      const through = passThroughPort(device.model, outward.portId);
+      const next = through === null ? undefined : linkAt.get(portKey(device.id, through));
+      if (!next || used.has(next.id) || through === null) break;
+      used.add(next.id);
+      const reversed = !(next.endpoints[0].deviceId === device.id && next.endpoints[0].portId === through);
+      segments.push({ link: next, reversed });
+      outward = next.endpoints[reversed ? 0 : 1];
+    }
+    return { segments, end: outward };
+  };
+  const forward = extend(first.endpoints[1]);
+  const backward = extend(first.endpoints[0]);
+  // Vers l'arrière, les tronçons sont parcourus dans l'autre sens : on les retourne.
+  const before = [...backward.segments].reverse().map((segment) => ({ link: segment.link, reversed: !segment.reversed }));
+  return {
+    segments: [...before, { link: first, reversed: false }, ...forward.segments],
+    ends: [backward.end, forward.end],
+  };
 }

@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 35,
+  "schemaVersion": 36,
   "models": {
-    "catalog": 10
+    "catalog": 11
   },
   "metadata": {
     "id": "cable-faults",
@@ -17,25 +17,29 @@
         "id": "pc1",
         "model": "PC",
         "name": "PC1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "sw1",
         "model": "S-24",
         "name": "SW1",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "sw2",
         "model": "S-24",
         "name": "SW2",
-        "location": null
+        "location": null,
+        "portLabels": {}
       },
       {
         "id": "pc2",
         "model": "PC",
         "name": "PC2",
-        "location": null
+        "location": null,
+        "portLabels": {}
       }
     ],
     "links": [
@@ -60,7 +64,8 @@
             "T568B"
           ],
           "length": 20
-        }
+        },
+        "label": null
       },
       {
         "id": "l2",
@@ -83,7 +88,8 @@
             "T568B"
           ],
           "length": 40
-        }
+        },
+        "label": null
       },
       {
         "id": "l3",
@@ -106,7 +112,8 @@
             "T568B"
           ],
           "length": 20
-        }
+        },
+        "label": null
       }
     ]
   },

@@ -16,7 +16,18 @@ import {
   validateDocument,
   type Device,
   type Issue,
-  type NfgDocument, isManagedModel, MANAGEMENT_INTERFACE, formatVlanList, POE_CLASS_PSE_W, type NfgDocument as CloudDocument } from "@netforge/project";
+  type NfgDocument,
+  isManagedModel,
+  MANAGEMENT_INTERFACE,
+  formatVlanList,
+  POE_CLASS_PSE_W,
+  type NfgDocument as CloudDocument,
+  isCopperMedium,
+  isPassiveCopper,
+  passThroughPort,
+  setLinkLabel,
+  setPortLabel,
+} from "@netforge/project";
 import { useMemo, useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { Notice } from "../../../components/ui/Notice";
@@ -113,7 +124,13 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
         <dd className="text-text">{t.kind[model.kind]}</dd>
         <dt className="text-text-muted">{t.portsLabel}</dt>
         <dd className="text-text">
-          {isOptical(model.kind) ? fill(t.portsFiber, { count: model.ports.length }) : model.ports.every((port) => port.medium === "wifi") ? fill(t.portsWifi, { count: model.ports.length }) : copperPortsText(model)}
+          {isOptical(model.kind)
+            ? fill(t.portsFiber, { count: model.ports.length })
+            : isPassiveCopper(model.kind)
+              ? fill(t.portsPassive, { jacks: model.ports.filter((port) => port.medium === "rj45").length, rear: model.ports.filter((port) => port.medium === "idc").length })
+              : model.ports.every((port) => port.medium === "wifi")
+                ? fill(t.portsWifi, { count: model.ports.length })
+                : copperPortsText(model)}
         </dd>
         {model.poeBudgetW !== undefined && (
           <>
@@ -191,7 +208,9 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
   return (
     <div className="flex flex-col gap-3 p-4">
       <ConnectForm key={`${device.id}-${String(doc.topology.links.length)}`} projectId={projectId} doc={doc} deviceId={device.id} disabled={!editable} />
-      <p className="text-xs text-text-muted">{model.ipCapable ? t.maskHint : isOptical(model.kind) ? t.noIpOptical : model.kind === "ap" ? t.noIpAp : t.noIp}</p>
+      <p className="text-xs text-text-muted">
+        {model.ipCapable ? t.maskHint : isOptical(model.kind) ? t.noIpOptical : isPassiveCopper(model.kind) ? t.noIpPassive : model.kind === "ap" ? t.noIpAp : t.noIp}
+      </p>
       {isManagedModel(device.model) && (
         <section aria-label={t.managementTitle} className="flex flex-col gap-2 rounded-sm border border-border p-3">
           <h3 className="text-sm font-semibold text-text">{t.managementTitle}</h3>
@@ -231,6 +250,12 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-sm font-semibold text-text">
                     {port.id}
+                    {device.portLabels[port.id] !== undefined && <span className="ml-2 font-sans text-xs font-normal text-text">{fill(t.portLabelValue, { label: device.portLabels[port.id] ?? "" })}</span>}
+                    {isPassiveCopper(model.kind) && (
+                      <span className="ml-2 font-sans text-xs font-normal text-text-muted">
+                        {port.medium === "idc" ? t.idcPort : t.jackPort} · {fill(t.passThrough, { port: passThroughPort(device.model, port.id) ?? "" })}
+                      </span>
+                    )}
                     {port.medium === "fiber" && (
                       <span className="ml-2 font-sans text-xs font-normal text-text-muted">
                         {port.connector ? fill(t.connector, { connector: port.connector }) : t.cableEntry}
@@ -256,6 +281,18 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                   )}
                 </div>
                 {port.medium === "wifi" && <p className="mt-2 text-xs text-text-muted">{t.wirelessPort}</p>}
+                {isCopperMedium(port.medium) && (
+                  <div className="mt-2">
+                    <SingleFieldForm
+                      key={`${port.id}:label:${device.portLabels[port.id] ?? ""}`}
+                      label={fill(t.portLabel, { port: port.id })}
+                      submitText={t.labelApply}
+                      initial={device.portLabels[port.id] ?? ""}
+                      disabled={!editable}
+                      onApply={(label) => useLabStore.getState().apply(projectId, (current) => setPortLabel(current, { deviceId: device.id, portId: port.id, label }))}
+                    />
+                  </div>
+                )}
                 {isManagedModel(device.model) && <p className="mt-2 text-xs text-text-muted">{fill(t.cloudPort, { config: cloudPortText(project.document, config?.serialNumber ?? null, port.id, model.kind === "ap") })}</p>}
                 {model.kind === "switch" && !isManagedModel(device.model) && (
                   <SwitchportForm
@@ -368,6 +405,17 @@ function LinkProperties({ projectId, project, linkId }: { projectId: string; pro
         <dt className="mt-2 text-text-muted">{t.medium}</dt>
         <dd className="text-text">{link.fiber ? t.linkMediumFiber : t.linkMedium}</dd>
       </dl>
+      {link.copper && (
+        <SingleFieldForm
+          key={`${link.id}:label:${link.label ?? ""}`}
+          label={t.linkLabel}
+          hint={t.labelHint}
+          submitText={t.labelApply}
+          initial={link.label ?? ""}
+          disabled={project.access !== "editor"}
+          onApply={(label) => useLabStore.getState().apply(projectId, (doc) => setLinkLabel(doc, { linkId: link.id, label }))}
+        />
+      )}
       {link.copper && (
         <CopperForm
           key={`${link.id}:${link.copper.category}:${link.copper.shielding}:${link.copper.ends.join("-")}:${String(link.copper.length)}`}

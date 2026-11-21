@@ -1,5 +1,5 @@
-import { CHANNEL_MAX_LENGTH_M, SPEED_REQUIREMENTS, cableSupports, commonSpeeds, copperProfileOf, getModel, type CopperCategory, type EthernetSpeed, type NfgDocument } from "@netforge/project";
-import { PIN_PAIRS, PINS, linkCableModel, pairPaths, tdr, wiremap, type CableModel, type PinPair, type TdrPair, type WiremapEntry } from "./wiring.js";
+import { CHANNEL_MAX_LENGTH_M, SPEED_REQUIREMENTS, cableSupports, commonSpeeds, copperChain, copperProfileOf, findPort, getModel, type CopperCategory, type EthernetSpeed, type Link, type NfgDocument } from "@netforge/project";
+import { PIN_PAIRS, PINS, chainCableModel, linkCableModel, pairPaths, tdr, wiremap, type CableModel, type PinPair, type TdrPair, type WiremapEntry } from "./wiring.js";
 
 /**
  * Testeur de câble pédagogique (v35) : schéma de câblage, longueur et distance
@@ -64,6 +64,17 @@ export function insertionLossDb(category: CopperCategory, frequencyMHz: number, 
   return (CATEGORY_MODEL[category].attenuation * Math.sqrt(frequencyMHz) * lengthM) / 100;
 }
 
+/** Atténuation d'un câble ou d'une chaîne : somme des tronçons, chacun selon sa catégorie. */
+const modelInsertionLossDb = (model: CableModel, frequencyMHz: number) =>
+  model.sections.reduce((sum, section) => sum + insertionLossDb(section.category, frequencyMHz, section.lengthM), 0);
+
+/**
+ * Cordons d'un canal (ANSI/TIA-568, cité par Wikipédia) : 90 m de câble d'installation au plus, 100 m
+ * cordons compris. Le lien permanent (panneau ↔ prise) a donc 10 m de moins que le canal du débit
+ * (règle NetForge appliquée à chaque débit).
+ */
+export const PATCH_CORDS_ALLOWANCE_M = 10;
+
 export function nextDb(category: CopperCategory, frequencyMHz: number, twisted: boolean): number {
   const nominal = Math.min(NEXT_CAP_DB, CATEGORY_MODEL[category].next100Db - 15 * decades(frequencyMHz));
   return twisted ? nominal : Math.min(nominal, SPLIT_PAIR_NEXT_DB - 15 * decades(frequencyMHz));
@@ -93,12 +104,13 @@ export interface Measurements {
 
 /** Mesures de transmission depuis une extrémité, à la fréquence du profil. */
 export function measure(model: CableModel, profile: TestProfile, fromEnd: 0 | 1): Measurements {
-  const { category, length } = model.copper;
+  const { category } = model.copper;
   const paths = pairPaths(model, fromEnd);
   const crushed = model.crushes.length > 0;
+  const loss = modelInsertionLossDb(model, profile.frequencyMHz);
   const pairs = paths.map((path) => ({
     pair: path.pair,
-    insertionLossDb: path.intact ? insertionLossDb(category, profile.frequencyMHz, length) : null,
+    insertionLossDb: path.intact ? loss : null,
     returnLossDb: path.intact ? returnLossDb(category, profile.frequencyMHz, crushed) : null,
   }));
   const next: NextMeasurement[] = [];
@@ -162,8 +174,18 @@ export interface CableCheck {
   readonly limit: number | null;
 }
 
+/**
+ * Ce qui est mesuré (v36) : un câble seul, un lien permanent (câble d'installation entre deux
+ * raccordements arrière, panneau ↔ prise) ou le canal complet à travers panneaux et prises.
+ */
+export type CableTestScope = "cable" | "permanent-link" | "channel";
+
 export interface CableTestReport {
   readonly linkId: string;
+  readonly scope: CableTestScope;
+  /** Ports extrêmes mesurés (testeur à fromEnd, boîtier distant à l'autre) et câbles traversés. */
+  readonly ends: readonly [{ readonly deviceId: string; readonly portId: string }, { readonly deviceId: string; readonly portId: string }];
+  readonly segments: readonly string[];
   readonly fromEnd: 0 | 1;
   readonly profile: TestProfile;
   readonly lengthM: number;
@@ -209,15 +231,33 @@ function findingsOf(model: CableModel, fromEnd: 0 | 1, map: readonly WiremapEntr
   return findings;
 }
 
+/** Lien permanent : câble d'installation entre deux raccordements arrière (connecteurs autodénudants). */
+export function isPermanentLink(doc: NfgDocument, link: Link): boolean {
+  return link.endpoints.every((end) => {
+    const device = doc.topology.devices.find((item) => item.id === end.deviceId);
+    return device !== undefined && findPort(device.model, end.portId)?.medium === "idc";
+  });
+}
+
+/** Le câble fait partie d'une chaîne qui traverse au moins un panneau ou une prise. */
+export function isChained(doc: NfgDocument, linkId: string): boolean {
+  return (copperChain(doc, linkId)?.segments.length ?? 0) > 1;
+}
+
 /**
- * Test d'un câble cuivre depuis une extrémité, avec le boîtier distant à
- * l'autre : schéma de câblage, réflectométrie, mesures et verdict du profil.
- * null si le lien n'est pas un câble cuivre.
+ * Test d'un câble cuivre, ou du canal dont il fait partie, depuis une
+ * extrémité avec le boîtier distant à l'autre : schéma de câblage,
+ * réflectométrie, mesures et verdict du profil. null si le lien n'est pas un
+ * câble cuivre.
  */
-export function testCable(doc: NfgDocument, linkId: string, fromEnd: 0 | 1, profileId: TestProfileId): CableTestReport | null {
+export function testCable(doc: NfgDocument, linkId: string, fromEnd: 0 | 1, profileId: TestProfileId, measured: "cable" | "channel" = "cable"): CableTestReport | null {
   const link = doc.topology.links.find((item) => item.id === linkId);
-  const model = link ? linkCableModel(doc, link) : null;
+  const chain = link && measured === "channel" ? copperChain(doc, linkId) : null;
+  const model = chain ? chainCableModel(doc, chain) : link ? linkCableModel(doc, link) : null;
   if (!link || !model) return null;
+  const scope: CableTestScope = chain && chain.segments.length > 1 ? "channel" : isPermanentLink(doc, link) ? "permanent-link" : "cable";
+  const ends = chain ? chain.ends : link.endpoints;
+  const segments = chain ? chain.segments.map((segment) => segment.link.id) : [link.id];
   const profile = testProfile(profileId);
   const { category, length } = model.copper;
   const map = wiremap(model, fromEnd);
@@ -226,7 +266,8 @@ export function testCable(doc: NfgDocument, linkId: string, fromEnd: 0 | 1, prof
   const values = worstMeasures(measurements, profile.pairs);
   const required = new Set(profile.pairs.flatMap((pair) => PINS[pair]));
   const wiringOk = map.filter((entry) => required.has(entry.pin)).every((entry) => entry.status === "ok" && entry.farPin === entry.expectedFarPin);
-  const maxLength = SPEED_REQUIREMENTS[profile.speed].maxLengthM[category];
+  const channelLength = SPEED_REQUIREMENTS[profile.speed].maxLengthM[category];
+  const maxLength = channelLength === undefined ? undefined : scope === "permanent-link" ? channelLength - PATCH_CORDS_ALLOWANCE_M : channelLength;
   const below = (value: number | null, limit: number): CableCheck["result"] => (value === null ? "not-measured" : value <= limit ? "pass" : "fail");
   const above = (value: number | null, limit: number): CableCheck["result"] => (value === null ? "not-measured" : value >= limit ? "pass" : "fail");
   const checks: CableCheck[] = [
@@ -244,6 +285,9 @@ export function testCable(doc: NfgDocument, linkId: string, fromEnd: 0 | 1, prof
   ];
   return {
     linkId,
+    scope,
+    ends: [{ ...ends[0] }, { ...ends[1] }],
+    segments,
     fromEnd,
     profile,
     lengthM: length,
@@ -257,14 +301,13 @@ export function testCable(doc: NfgDocument, linkId: string, fromEnd: 0 | 1, prof
   };
 }
 
-/** Profil de test proposé pour un lien : le plus haut débit commun aux deux ports. */
+/** Profil de test proposé pour un lien : le plus haut débit commun aux ports actifs aux extrémités de sa chaîne. */
 export function defaultTestProfile(doc: NfgDocument, linkId: string): TestProfileId {
-  const link = doc.topology.links.find((item) => item.id === linkId);
-  const profiles = link?.endpoints.map((end) => {
+  const profiles = (copperChain(doc, linkId)?.ends ?? []).map((end) => {
     const device = doc.topology.devices.find((item) => item.id === end.deviceId);
     return device ? copperProfileOf(device.model, end.portId) : null;
   });
-  const [a, b] = profiles ?? [];
+  const [a, b] = profiles;
   const top = a && b ? commonSpeeds(a, b)[0] : undefined;
   return top !== undefined ? profileOfSpeed(top).id : "1000BASE-T";
 }
@@ -281,9 +324,11 @@ export function portCableDiagnostics(doc: NfgDocument, deviceId: string, portId:
   const device = doc.topology.devices.find((item) => item.id === deviceId);
   if (!device || getModel(device.model).ports.find((port) => port.id === portId)?.medium !== "rj45") return null;
   const link = doc.topology.links.find((item) => item.endpoints.some((end) => end.deviceId === deviceId && end.portId === portId));
-  const model = link ? linkCableModel(doc, link) : null;
-  if (!link || !model) return null;
-  const fromEnd = link.endpoints[0].deviceId === deviceId && link.endpoints[0].portId === portId ? 0 : 1;
-  const peer = link.endpoints[fromEnd === 0 ? 1 : 0];
+  // Le PHY voit toute la chaîne : cordons, panneaux et prises traversés jusqu'au bout.
+  const chain = link ? copperChain(doc, link.id) : null;
+  const model = chain ? chainCableModel(doc, chain) : null;
+  if (!link || !chain || !model) return null;
+  const fromEnd = chain.ends[0].deviceId === deviceId && chain.ends[0].portId === portId ? 0 : 1;
+  const peer = chain.ends[fromEnd === 0 ? 1 : 0];
   return { linkId: link.id, peer: { deviceId: peer.deviceId, portId: peer.portId }, pairs: tdr(model, fromEnd) };
 }

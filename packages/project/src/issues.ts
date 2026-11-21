@@ -142,6 +142,8 @@ export const ISSUE_CODES = [
   "fault.position-not-supported",
   "fault.position-out-of-range",
   "fault.invalid-parameters",
+  "label.invalid",
+  "label.unknown-port",
   "repair.nothing-found",
   // IPv4
   "ipv4.invalid-address",

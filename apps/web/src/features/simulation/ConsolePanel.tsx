@@ -1,4 +1,4 @@
-import { cliPrompt, complete, getModel, isOptical } from "@netforge/project";
+import { cliPrompt, complete, getModel, isOptical, isPassiveCopper } from "@netforge/project";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type SubmitEvent } from "react";
 import { compareNames, fill, messages } from "../../i18n";
 import type { OpenProject } from "../lab/store";
@@ -30,7 +30,7 @@ export function ConsolePanel({ projectId, project }: { projectId: string; projec
       doc.topology.devices
         .filter((item) => {
           const kind = getModel(item.model).kind;
-          return !isOptical(kind) || kind === "olt" || kind === "ont";
+          return (!isOptical(kind) && !isPassiveCopper(kind)) || kind === "olt" || kind === "ont";
         })
         .sort((a, b) => compareNames(a.name, b.name)),
     [doc.topology.devices],

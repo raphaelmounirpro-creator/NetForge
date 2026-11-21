@@ -84,6 +84,6 @@ describe("Cloud Manager : état des ports", () => {
       cloud: { organization: "Lycée", controller: null, sites: [{ name: "Lyon", ssids: [] }], users: [], inventory: [{ serial: "NFS-0000-0001", site: "Lyon", ports: {} }] },
     };
     const migrated = parseNfgValue(old);
-    expect(migrated.ok && [migrated.document.cloud?.inventory, migrated.document.models.catalog]).toEqual([[{ serial: "NFS-0000-0001", site: "Lyon", ports: {}, disabledPorts: [], poeOff: [] }], 10]);
+    expect(migrated.ok && [migrated.document.cloud?.inventory, migrated.document.models.catalog]).toEqual([[{ serial: "NFS-0000-0001", site: "Lyon", ports: {}, disabledPorts: [], poeOff: [] }], 11]);
   });
 });

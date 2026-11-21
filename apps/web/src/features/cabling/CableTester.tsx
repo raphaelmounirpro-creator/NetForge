@@ -1,13 +1,24 @@
-import { defaultTestProfile, testCable, TEST_PROFILES, type TestProfileId } from "@netforge/engine";
+import { defaultTestProfile, isChained, testCable, TEST_PROFILES, type TestProfileId } from "@netforge/engine";
 import type { Link, NfgDocument } from "@netforge/project";
 import { useMemo } from "react";
 import { Notice } from "../../components/ui/Notice";
 import { SelectField } from "../../components/ui/SelectField";
 import { fill, messages } from "../../i18n";
-import { checkCells, endLabel, findingText, formatDistance, hypothesesLines, tdrText, wiremapStatus } from "../../i18n/cabling";
+import { checkCells, findingText, formatDistance, hypothesesLines, portText, tdrText, wiremapStatus } from "../../i18n/cabling";
 import { useCablingSession, useCablingStore } from "./store";
 
 const t = messages.cabling.tester;
+
+/** Câbles mesurés d'un canal, avec leur étiquette s'ils en ont une. */
+function segmentsText(doc: NfgDocument, segments: readonly string[]): string {
+  return segments
+    .map((id) => {
+      const link = doc.topology.links.find((item) => item.id === id);
+      const label = link?.label;
+      return link ? `${portText(doc, link.endpoints[0])} ↔ ${portText(doc, link.endpoints[1])}${label ? ` [${label}]` : ""}` : id;
+    })
+    .join(" ; ");
+}
 const cell = "py-1 pr-2 align-top";
 const head = "py-1 pr-2 text-left font-medium";
 
@@ -21,24 +32,36 @@ export function CableTester({ projectId, doc, link }: { projectId: string; doc: 
   const session = useCablingSession(projectId);
   const end = session.ends[link.id] ?? 0;
   const profile = session.profiles[link.id] ?? defaultTestProfile(doc, link.id);
-  const report = useMemo(() => testCable(doc, link.id, end, profile), [doc, link.id, end, profile]);
-  const remote = link.endpoints[end === 0 ? 1 : 0];
-  const remoteName = doc.topology.devices.find((device) => device.id === remote.deviceId)?.name ?? remote.deviceId;
+  const chained = isChained(doc, link.id);
+  const measure = chained ? (session.measures[link.id] ?? "cable") : "cable";
+  const report = useMemo(() => testCable(doc, link.id, end, profile, measure), [doc, link.id, end, profile, measure]);
+  // Le testeur et le boîtier distant se branchent aux extrémités de ce qui est mesuré (câble ou canal).
+  const ends = report?.ends ?? link.endpoints;
   const required = new Set(report?.profile.pairs ?? []);
 
   return (
     <div className="flex flex-col gap-3 p-4">
       <h3 className="text-sm font-semibold text-text">{t.title}</h3>
       <Notice tone="info">{t.disclaimer}</Notice>
+      {chained && (
+        <SelectField
+          label={t.measure}
+          value={measure}
+          options={(["cable", "channel"] as const).map((value) => ({ value, label: t.scopes[value] }))}
+          onChange={(event) => {
+            useCablingStore.getState().setMeasure(projectId, link.id, event.target.value === "channel" ? "channel" : "cable");
+          }}
+        />
+      )}
       <SelectField
         label={t.from}
         value={String(end)}
-        options={([0, 1] as const).map((value) => ({ value: String(value), label: endLabel(doc, link, value) }))}
+        options={([0, 1] as const).map((value) => ({ value: String(value), label: portText(doc, ends[value]) }))}
         onChange={(event) => {
           useCablingStore.getState().setEnd(projectId, link.id, event.target.value === "1" ? 1 : 0);
         }}
       />
-      <p className="text-xs text-text-muted">{fill(t.remote, { device: remoteName, port: remote.portId })}</p>
+      <p className="text-xs text-text-muted">{fill(t.remote, { device: portText(doc, ends[end === 0 ? 1 : 0]) })}</p>
       <SelectField
         label={t.profile}
         value={profile}
@@ -52,7 +75,10 @@ export function CableTester({ projectId, doc, link }: { projectId: string; doc: 
         <section aria-label={t.results} className="flex flex-col gap-3">
           <div role="status" className={`rounded-md border-2 px-3 py-2 ${report.verdict === "pass" ? "border-success" : "border-danger"}`}>
             <p className={`text-base font-semibold ${report.verdict === "pass" ? "text-success" : "text-danger"}`}>{t.verdict[report.verdict]}</p>
-            <p className="text-xs text-text-muted">{fill(t.verdictDetail, { profile: report.profile.id, category: report.category, length: formatDistance(report.lengthM) })}</p>
+            <p className="text-xs text-text-muted">
+              {fill(t.verdictDetail, { profile: report.profile.id, scope: t.scopeNames[report.scope], category: report.category, length: formatDistance(report.lengthM) })}
+            </p>
+            {report.segments.length > 1 && <p className="text-xs text-text-muted">{fill(t.segments, { segments: segmentsText(doc, report.segments) })}</p>}
           </div>
 
           <div className="flex flex-col gap-1">

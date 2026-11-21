@@ -11,6 +11,8 @@ import {
   setInterfaceDhcp,
   setFiber,
   setCopper,
+  setLinkLabel,
+  setPortLabel,
   setInterfaceIpv4,
   setListeningPort,
   setFirewallAddress,
@@ -853,6 +855,18 @@ export class ScenarioBuilder {
     return this;
   }
 
+  /** Étiquette du dernier câble créé (v36). */
+  label(label: string): this {
+    this.doc = ok(setLinkLabel(this.doc, { linkId: `l${String(this.linkCount)}`, label }));
+    return this;
+  }
+
+  /** Étiquette d'un port (v36). */
+  portLabel(deviceId: string, portId: string, label: string): this {
+    this.doc = ok(setPortLabel(this.doc, { deviceId, portId, label }));
+    return this;
+  }
+
   /** Propriétés de la fibre du dernier lien créé. */
   fiber(length: number, type: Fiber["type"] = "G.652.D", cable: Fiber["cable"] = "distribution"): this {
     this.doc = ok(setFiber(this.doc, { linkId: `l${String(this.linkCount)}`, fiber: { length, type, cable } }));
@@ -1127,6 +1141,39 @@ export function cableFaultScenario(faults: readonly CableFaultSpec[] = []): NfgD
     .ip("pc1", "eth0", "192.168.30.1/24")
     .ip("pc2", "eth0", "192.168.30.2/24");
   for (const fault of faults) builder.copperFault(fault);
+  return builder.build();
+}
+
+/**
+ * Brassage (phase 12, tranche 3) : canal de bout en bout à travers un panneau et une prise murale.
+ * SW1 (S-24) ge1 — l1 (cordon, 2 m) — p1 PP1 (PP-24) r1 — l2 (lien permanent, catégorie 6) — r1 PM1 (PM-2) p1
+ * — l3 (cordon, 3 m) — PC1 (PC, 192.168.40.1/24) ; PC2 (PC, 192.168.40.2/24) sur SW1 ge2 (l4).
+ * PC3 (PC, 192.168.40.3/24) branché sur la prise PM1 p2, dont l'arrière r2 n'est raccordé à rien (l5).
+ * Étiquettes : « B1-12 » sur le lien permanent, la prise PP1 p1 et la prise PM1 p1.
+ */
+export function patchingScenario(options: { permanentLength?: number; permanent?: Partial<Copper>; faults?: readonly CableFaultSpec[] } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("patching", "Brassage")
+    .device("sw1", "S-24", 100, 200)
+    .device("pp1", "PP-24", 300, 200)
+    .device("pm1", "PM-2", 500, 200)
+    .device("pc1", "PC", 700, 200)
+    .device("pc2", "PC", 100, 400)
+    .device("pc3", "PC", 700, 400)
+    .link("sw1", "ge1", "pp1", "p1")
+    .copper({ length: 2 })
+    .link("pp1", "r1", "pm1", "r1")
+    .copper({ length: options.permanentLength ?? 85, ...options.permanent })
+    .label("B1-12")
+    .portLabel("pp1", "p1", "B1-12")
+    .portLabel("pm1", "p1", "B1-12")
+    .link("pm1", "p1", "pc1", "eth0")
+    .copper({ length: 3 })
+    .link("pc2", "eth0", "sw1", "ge2")
+    .link("pc3", "eth0", "pm1", "p2")
+    .ip("pc1", "eth0", "192.168.40.1/24")
+    .ip("pc2", "eth0", "192.168.40.2/24")
+    .ip("pc3", "eth0", "192.168.40.3/24");
+  for (const fault of options.faults ?? []) builder.copperFault(fault);
   return builder.build();
 }
 

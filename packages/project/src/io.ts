@@ -487,6 +487,27 @@ function migrateV34toV35(doc: Record<string, unknown>): Record<string, unknown> 
 }
 
 /**
+ * v35 → v36 : étiquettes des câbles et des ports (vides) ; catalogue 11
+ * (panneau de brassage et prise murale cuivre, aucun modèle existant modifié).
+ */
+function migrateV35toV36(doc: Record<string, unknown>): Record<string, unknown> {
+  const topology = doc["topology"];
+  if (!isRecord(topology)) return { ...doc, schemaVersion: 36 };
+  const devices = topology["devices"];
+  const links = topology["links"];
+  return {
+    ...doc,
+    schemaVersion: 36,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 10 ? { ...doc["models"], catalog: 11 } : doc["models"],
+    topology: {
+      ...topology,
+      devices: Array.isArray(devices) ? devices.map((device: unknown) => (isRecord(device) ? { ...device, portLabels: {} } : device)) : devices,
+      links: Array.isArray(links) ? links.map((link: unknown) => (isRecord(link) ? { ...link, label: null } : link)) : links,
+    },
+  };
+}
+
+/**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
  */
@@ -525,6 +546,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   32: migrateV32toV33,
   33: migrateV33toV34,
   34: migrateV34toV35,
+  35: migrateV35toV36,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

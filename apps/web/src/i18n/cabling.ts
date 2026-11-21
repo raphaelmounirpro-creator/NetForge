@@ -21,10 +21,16 @@ const t = c.tester;
 
 const deviceName = (doc: NfgDocument, deviceId: string) => doc.topology.devices.find((device) => device.id === deviceId)?.name ?? deviceId;
 
+/** Port, avec son étiquette s'il en a une : « PP1 p12 (B1-12) ». */
+export function portText(doc: NfgDocument, point: { readonly deviceId: string; readonly portId: string }): string {
+  const label = doc.topology.devices.find((device) => device.id === point.deviceId)?.portLabels[point.portId];
+  const port = label === undefined ? point.portId : fill(c.portWithLabel, { port: point.portId, label });
+  return fill(t.endOption, { device: deviceName(doc, point.deviceId), port });
+}
+
 /** Extrémité d'un lien : « SW1 ge1 ». */
 export function endLabel(doc: NfgDocument, link: Link, end: 0 | 1): string {
-  const point = link.endpoints[end];
-  return fill(t.endOption, { device: deviceName(doc, point.deviceId), port: point.portId });
+  return portText(doc, link.endpoints[end]);
 }
 
 /** Câble : « PC1 eth0 ↔ SW1 ge1 ». */
@@ -125,6 +131,7 @@ export function hypothesesLines(report: CableTestReport): string[] {
       returnLoss: profile.returnLossMinDb === null ? h.returnLossNone : fill(h.returnLossLimit, { value: profile.returnLossMinDb }),
     }),
     h.length,
+    ...(report.scope === "permanent-link" ? [h.permanent] : report.scope === "channel" ? [h.channel] : []),
     h.alien,
   ];
 }
