@@ -56,6 +56,6 @@ describe("Micrologiciels fictifs", () => {
     const legacy = projectWith(["pc1", "PC"]);
     const old = { ...legacy, schemaVersion: 29, models: { catalog: 7 }, cloud: { organization: "Lycée", controller: null, sites: [], users: [], policies: [], inventory: [] } };
     const migrated = parseNfgValue(old);
-    expect(migrated.ok && [migrated.document.cloud?.firmware, migrated.document.models.catalog]).toEqual([{}, 9]);
+    expect(migrated.ok && [migrated.document.cloud?.firmware, migrated.document.models.catalog]).toEqual([{}, 10]);
   });
 });

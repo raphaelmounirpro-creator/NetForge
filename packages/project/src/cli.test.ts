@@ -173,7 +173,7 @@ describe("console : ping, aide et complétion", () => {
   it("complète le mot en cours ou liste les possibilités", () => {
     expect(complete(base(), "r1", OPERATION_MODE, "sh")).toEqual({ line: "show ", candidates: ["show"] });
     expect(complete(base(), "r1", OPERATION_MODE, "show i")).toEqual({ line: "show interfaces ", candidates: ["interfaces"] });
-    expect(complete(base(), "r1", OPERATION_MODE, "c").candidates).toEqual(["clear", "cls", "configure"]);
+    expect(complete(base(), "r1", OPERATION_MODE, "c").candidates).toEqual(["cable-test", "clear", "cls", "configure"]);
     expect(complete(base(), "r1", { kind: "config" }, "interface g").candidates).toEqual(["ge0", "ge1", "ge2", "ge3"]);
     expect(complete(base(), "r1", { kind: "config" }, "interface ge1")).toEqual({ line: "interface ge1 ", candidates: ["ge1"] });
   });

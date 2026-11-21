@@ -7,6 +7,12 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const channel = process.env["PLAYWRIGHT_CHANNEL"];
 const isCi = Boolean(process.env["CI"]);
+/**
+ * Port de l'interface : 5173 par défaut. E2E_PORT (chiffres seulement) en choisit un autre quand
+ * 5173 est déjà pris par un autre serveur local, que Playwright réutiliserait sinon.
+ */
+const port = /^\d{2,5}$/.test(process.env["E2E_PORT"] ?? "") ? (process.env["E2E_PORT"] ?? "5173") : "5173";
+const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: ".",
@@ -14,7 +20,7 @@ export default defineConfig({
   retries: isCi ? 1 : 0,
   reporter: isCi ? "github" : "list",
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL,
     locale: "fr-FR",
     trace: "retain-on-failure",
   },
@@ -27,9 +33,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "pnpm dev",
+    command: port === "5173" ? "pnpm dev" : `pnpm dev --port ${port}`,
     cwd: "..",
-    url: "http://localhost:5173",
+    url: baseURL,
     reuseExistingServer: !isCi,
     timeout: 60_000,
   },

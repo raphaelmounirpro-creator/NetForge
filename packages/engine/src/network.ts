@@ -42,6 +42,7 @@ import {
 } from "@netforge/project";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
 import { resolvePhy, unprofiledPhy, type PhyLink } from "./phy.js";
+import { linkCableModel, type CableModel } from "./wiring.js";
 import type { SimTime } from "./time.js";
 
 /**
@@ -127,6 +128,8 @@ export interface RuntimeLink {
   readonly phy: PhyLink;
   /** Câble cuivre décrit dans le projet (null sans profil cuivre). */
   readonly copper: Copper | null;
+  /** Câble cuivre au niveau des conducteurs, avec ses défauts (v35) ; null pour une fibre. */
+  readonly cable: CableModel | null;
 }
 
 /** Le lien transporte des trames : câble intact et couche physique établie. */
@@ -311,15 +314,14 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
     const modelB = modelOf.get(b.deviceId);
     const specA = modelA ? findPort(modelA, a.portId) : undefined;
     const specB = modelB ? findPort(modelB, b.portId) : undefined;
+    const cable = linkCableModel(doc, link);
     const phy =
-      link.copper && specA?.copper && specB?.copper
-        ? resolvePhy(link.copper, specA.copper, specB.copper)
-        : unprofiledPhy(Math.min(specA?.speedMbps ?? 0, specB?.speedMbps ?? 0));
+      cable && specA?.copper && specB?.copper ? resolvePhy(cable, specA.copper, specB.copper) : unprofiledPhy(Math.min(specA?.speedMbps ?? 0, specB?.speedMbps ?? 0));
     if (phy.speedMbps !== null) {
       negotiated.set(`${a.deviceId}/${a.portId}`, phy.speedMbps);
       negotiated.set(`${b.deviceId}/${b.portId}`, phy.speedMbps);
     }
-    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true, phy, copper: link.copper });
+    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true, phy, copper: link.copper, cable });
     linkOfPort.set(`${a.deviceId}/${a.portId}`, link.id);
     linkOfPort.set(`${b.deviceId}/${b.portId}`, link.id);
   }

@@ -19,6 +19,12 @@ describe("empreinte du réseau simulé", () => {
     expect(networkFingerprint(mixed)).toBe(networkFingerprint(lan));
   });
 
+  it("change avec un défaut de câble cuivre (couche physique), pas avec une panne optique", () => {
+    const lan = lanScenario();
+    const faulty = ok(addFault(lan, { id: "d1", kind: "pair-open", target: { kind: "link", linkId: "l1" }, extraLoss: null, pair: "brown", positionM: 1 }));
+    expect(networkFingerprint(faulty)).not.toBe(networkFingerprint(lan));
+  });
+
   it("change dès qu'un équipement IP est ajouté", () => {
     const lan = lanScenario();
     const more = ok(addDevice(lan, { id: "pc9", model: "PC", position: { x: 0, y: 0 } }));

@@ -12,8 +12,10 @@
  * Version 9 : profil cuivre de chaque port RJ45 (débits, MDI ou MDI-X, croisement automatique), sans
  * changement de comportement pour les modèles existants ; ajout du poste PC-100, du switch S-8 (10/100
  * sans croisement automatique) et du switch S-24X (quatre ports 10GBASE-T).
+ * Version 10 : correction automatique de polarité et repli de débit dans chaque profil cuivre ; sans
+ * changement de comportement sur un câble sans défaut.
  */
-export const CATALOG_VERSION = 9;
+export const CATALOG_VERSION = 10;
 
 export type DeviceKind = "pc" | "cloud" | "switch" | "ap" | "router" | "firewall" | "olt" | "ont" | "odf" | "splitter" | "pbo" | "pto" | "splice-box";
 
@@ -32,25 +34,34 @@ export type EthernetSpeed = 10 | 100 | 1000 | 10000;
  * - brochage du port : MDI (poste, routeur) ou MDI-X (switch, croisement interne) ;
  * - croisement automatique (auto-MDIX) : le port s'adapte au câble, droit ou croisé ;
  * - hors des conditions de tous les débits (catégorie, longueur) : lien au plus bas débit commun,
- *   signalé hors spécification, ou aucun lien. Jamais de panne aléatoire.
+ *   signalé hors spécification, ou aucun lien. Jamais de panne aléatoire ;
+ * - correction automatique de polarité (v10) : une paire inversée n'empêche pas le lien ;
+ * - repli de débit (v10, « downshift ») : si les paires 4-5 ou 7-8 ne permettent pas le débit à
+ *   quatre paires convenu par l'autonégociation, le port se replie sur un débit à deux paires.
  */
 export interface CopperProfile {
   readonly speeds: readonly EthernetSpeed[];
   readonly mdi: "mdi" | "mdi-x";
   readonly autoMdix: boolean;
   readonly outOfSpec: "lowest-speed" | "no-link";
+  readonly autoPolarity: boolean;
+  readonly downshift: boolean;
 }
 
 /** Profils des modèles NetForge. */
 export const COPPER_PROFILES = {
-  /** Poste, routeur, pare-feu, point d'accès : 10/100/1000, croisement automatique (comme tout port 1000BASE-T en pratique). */
-  gigabitHost: { speeds: [10, 100, 1000], mdi: "mdi", autoMdix: true, outOfSpec: "lowest-speed" },
-  gigabitSwitch: { speeds: [10, 100, 1000], mdi: "mdi-x", autoMdix: true, outOfSpec: "lowest-speed" },
-  /** Matériel 10/100 ancien : sans croisement automatique, aucun lien hors spécification. */
-  fastHost: { speeds: [10, 100], mdi: "mdi", autoMdix: false, outOfSpec: "no-link" },
-  fastSwitch: { speeds: [10, 100], mdi: "mdi-x", autoMdix: false, outOfSpec: "no-link" },
-  /** Port 10GBASE-T de switch : 100/1000/10000, croisement automatique. */
-  tenGigabitSwitch: { speeds: [100, 1000, 10000], mdi: "mdi-x", autoMdix: true, outOfSpec: "lowest-speed" },
+  /**
+   * Poste, routeur, pare-feu, point d'accès : 10/100/1000, croisement automatique (comme tout port
+   * 1000BASE-T en pratique), correction de polarité, repli de débit.
+   */
+  gigabitHost: { speeds: [10, 100, 1000], mdi: "mdi", autoMdix: true, outOfSpec: "lowest-speed", autoPolarity: true, downshift: true },
+  /** Switch gigabit : comme un poste, mais sans repli de débit (choix du profil NetForge, pour rendre le repli observable). */
+  gigabitSwitch: { speeds: [10, 100, 1000], mdi: "mdi-x", autoMdix: true, outOfSpec: "lowest-speed", autoPolarity: true, downshift: false },
+  /** Matériel 10/100 ancien : ni croisement ni correction de polarité automatiques, aucun lien hors spécification. */
+  fastHost: { speeds: [10, 100], mdi: "mdi", autoMdix: false, outOfSpec: "no-link", autoPolarity: false, downshift: false },
+  fastSwitch: { speeds: [10, 100], mdi: "mdi-x", autoMdix: false, outOfSpec: "no-link", autoPolarity: false, downshift: false },
+  /** Port 10GBASE-T de switch : 100/1000/10000, croisement automatique, correction de polarité, repli de débit. */
+  tenGigabitSwitch: { speeds: [100, 1000, 10000], mdi: "mdi-x", autoMdix: true, outOfSpec: "lowest-speed", autoPolarity: true, downshift: true },
 } as const satisfies Record<string, CopperProfile>;
 
 export interface PortSpec {

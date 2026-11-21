@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 34,
+  "schemaVersion": 35,
   "models": {
-    "catalog": 9
+    "catalog": 10
   },
   "metadata": {
     "id": "cloud",

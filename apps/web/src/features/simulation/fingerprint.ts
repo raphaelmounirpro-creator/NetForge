@@ -1,4 +1,4 @@
-import { getModel, isOptical, type NfgDocument } from "@netforge/project";
+import { getModel, isCopperFault, isOptical, type NfgDocument } from "@netforge/project";
 
 /** Sérialisation à clés triées : deux objets égaux donnent toujours le même texte. */
 function canonical(value: unknown): string {
@@ -12,7 +12,8 @@ function canonical(value: unknown): string {
 
 /**
  * Empreinte de la partie simulée d'un projet : équipements Ethernet/IP, câbles
- * cuivre, configurations et Cloud Manager. La disposition, les métadonnées et
+ * cuivre et leurs défauts (v35 : ils changent la couche physique),
+ * configurations et Cloud Manager. La disposition, les métadonnées et
  * le réseau optique (analysé à part, sans simulation) en sont exclus : déplacer
  * un symbole, renommer le projet, régler une fibre ou injecter une panne
  * optique n'impose pas de réinitialiser la simulation (D-022, D-036). Seule
@@ -25,6 +26,7 @@ export function networkFingerprint(doc: NfgDocument): string {
   return canonical({
     devices,
     links: doc.topology.links.filter((link) => link.fiber === null),
+    cableFaults: doc.faults.filter((fault) => isCopperFault(fault.kind)),
     configurations: Object.fromEntries(Object.entries(doc.configurations).filter(([id]) => ids.has(id))),
     cloud: doc.cloud,
     wireless: Object.fromEntries(

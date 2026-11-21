@@ -1,12 +1,18 @@
-# Câblage cuivre : câbles, profils de ports et couche physique
+# Câblage cuivre : câbles, profils de ports, couche physique, défauts et testeur
 
-Niveau : pédagogique simplifié. Câble à paires torsadées décrit dans le projet (catégorie, blindage, brochage, longueur réelle), profil cuivre de chaque port RJ45, établissement du lien et débit calculés une fois au démarrage de la simulation (tranche 1 de la phase 12). Aucune mesure électrique, aucun hasard.
+Niveau : pédagogique simplifié.
+- **Tranche 1 de la phase 12** : câble à paires torsadées décrit dans le projet (catégorie, blindage, brochage, longueur réelle) et profil cuivre de chaque port RJ45. L'établissement du lien et son débit sont calculés une fois au démarrage de la simulation.
+- **Tranche 2** : défauts de paires injectés par le formateur, leur effet sur le lien selon le profil des ports, et un testeur de câble pédagogique.
+
+Aucune part de hasard. Les mesures de transmission sont celles d'un **modèle NetForge**, ni normatives ni une certification.
 
 ## Références
 
 Les normes IEEE 802.3 (Ethernet), ANSI/TIA-568 et ISO/IEC 11801 (câblage) n'ont pas été consultées :
 - les deux dernières sont payantes ;
 - IEEE 802.3 est gratuite par le programme IEEE GET, mais après ouverture d'un compte IEEE ; sa page est refusée aux clients automatisés (vérifié le 2026-11-20).
+
+Le propriétaire a choisi le 2026-11-21 un modèle pédagogique aux valeurs affichées pour l'atténuation, le NEXT et la return loss, plutôt que les limites de la norme (D-084).
 
 Pages publiques consultées le 2026-11-20 (texte source téléchargé), qui citent ces normes :
 
@@ -16,11 +22,16 @@ Pages publiques consultées le 2026-11-20 (texte source téléchargé), qui cite
   - croisement automatique (auto-MDIX) : il suffit qu'il soit actif à une extrémité, et tout câble convient ;
   - par convention, les switches sont en MDI-X et les autres équipements en MDI ;
   - en pratique, tout équipement gigabit croise automatiquement ;
-  - 1000BASE-T n'exige jamais de câble croisé (IEEE 802.3-2012, 40.8.2).
+  - 1000BASE-T n'exige jamais de câble croisé (IEEE 802.3-2012, 40.8.2) ;
+  - la sous-couche PMA du 1000BASE-T identifie chaque paire et fonctionne en général même si les paires sont permutées de façon inhabituelle ou si la polarité d'une paire est inversée (IEEE 802.3-2012, 40.1.4).
+- Wikipédia (anglais), « Ethernet crossover cable » : le 1000BASE-T n'exige un câble droit ou l'une des variantes croisées que pour la phase d'autonégociation ; la PMA continue ensuite de fonctionner sur des paires permutées.
 - Wikipédia (anglais), « ANSI/TIA-568 » :
   - brochages T568A et T568B : les paires 2 et 3 (orange et verte) sont permutées ;
-  - un câble T568A d'un côté et T568B de l'autre est un câble croisé pour 10BASE-T et 100BASE-TX, qui n'utilisent que ces deux paires.
-- Wikipédia (anglais), « Ethernet over twisted pair » (tableau des variantes), qui donne pour chaque débit les paires utilisées, la distance et la catégorie minimale :
+  - un câble T568A d'un côté et T568B de l'autre est un câble croisé pour 10BASE-T et 100BASE-TX, qui n'utilisent que ces deux paires ;
+  - permuter deux fils de paires différentes crée de la diaphonie et annule l'intérêt de la torsade (source de la « paire dédoublée »).
+- Wikipédia (anglais), « Ethernet over twisted pair » :
+  - pour chaque débit, les paires utilisées, la distance et la catégorie minimale (tableau ci-dessous) ;
+  - le 1000BASE-T utilise les quatre paires dans les deux sens, avec des circuits hybrides et des annuleurs d'écho (IEEE 802.3, 40.1.3).
 
   | Débit | Paires | Distance | Catégorie minimale |
   |---|---|---|---|
@@ -33,6 +44,11 @@ Pages publiques consultées le 2026-11-20 (texte source téléchargé), qui cite
   - classes D (catégorie 5e, 100 MHz), E (6, 250 MHz), EA (6A, 500 MHz), F (7, 600 MHz) et FA (7A, 1 000 MHz) ;
   - la catégorie 7 ajoute un blindage de chaque paire et un écran global ;
   - désignations des blindages (U/UTP, F/UTP, U/FTP, S/FTP…).
+- Wikipédia (anglais), « Cable tester » : un testeur vérifie que chaque liaison prévue existe (sinon « ouvert ») et qu'aucune liaison imprévue n'existe (« court-circuit ») ; un fil qui arrive au mauvais endroit est « mal câblé ». Les testeurs de signal mesurent aussi l'atténuation et la diaphonie.
+- Wikipédia (anglais), « Time-domain reflectometer » : la réflectométrie localise un défaut par le temps d'aller-retour de l'impulsion réfléchie et la vitesse de propagation.
+- Noyau Linux, documentation de l'interface ethtool netlink et outil `ethtool` (fichiers source téléchargés) :
+  - le test de câble d'un PHY donne, par paire (A à D), un code OK, OPEN, SAME_SHORT (court-circuit dans la paire) ou CROSS_SHORT (avec une autre paire), et la distance du défaut ;
+  - réglage `downshift` : « Link speed downshift after N failed 1000BASE-T auto-negotiation attempts. Downshift is useful where cable does not have the 4 pairs instance. » Le repli de débit est une fonction facultative du PHY.
 
 ## Câble cuivre (format v34)
 
@@ -49,60 +65,192 @@ Choix automatique à la création d'un lien (modifiable ensuite) :
 
 Migration v33 → v34 : chaque lien cuivre reçoit un cordon droit T568B de 2 m, catégorie 6, U/UTP. Tous les ports des modèles existants croisent automatiquement : liens et débits restent ceux d'avant.
 
-## Profils de ports (catalogue 9)
+## Profils de ports (catalogue 10)
 
-| Profil | Modèles | Débits | Brochage | Croisement automatique | Hors conditions |
-|---|---|---|---|---|---|
-| Poste gigabit | PC, CLOUD-1, R-200, NG-100, AP-1 | 10, 100, 1 000 Mb/s | MDI | oui | plus bas débit commun, hors spécification |
-| Switch gigabit | S-24, SC-24P, ports ge de S-24X | 10, 100, 1 000 Mb/s | MDI-X | oui | plus bas débit commun, hors spécification |
-| Poste 10/100 | PC-100 | 10, 100 Mb/s | MDI | non | aucun lien |
-| Switch 10/100 | S-8 | 10, 100 Mb/s | MDI-X | non | aucun lien |
-| Port 10GBASE-T | ports te de S-24X | 100 Mb/s, 1 et 10 Gb/s | MDI-X | oui | plus bas débit commun, hors spécification |
+| Profil | Modèles | Débits | Brochage | Croisement automatique | Correction de polarité | Repli de débit | Hors conditions |
+|---|---|---|---|---|---|---|---|
+| Poste gigabit | PC, CLOUD-1, R-200, NG-100, AP-1 | 10, 100, 1 000 Mb/s | MDI | oui | oui | oui | plus bas débit commun, hors spécification |
+| Switch gigabit | S-24, SC-24P, ports ge de S-24X | 10, 100, 1 000 Mb/s | MDI-X | oui | oui | non | plus bas débit commun, hors spécification |
+| Poste 10/100 | PC-100 | 10, 100 Mb/s | MDI | non | non | sans objet | aucun lien |
+| Switch 10/100 | S-8 | 10, 100 Mb/s | MDI-X | non | non | sans objet | aucun lien |
+| Port 10GBASE-T | ports te de S-24X | 100 Mb/s, 1 et 10 Gb/s | MDI-X | oui | oui | oui | plus bas débit commun, hors spécification |
 
-Les modèles PC-100, S-8 et S-24X sont nouveaux : ils rendent observables le croisement et la catégorie.
+- Les modèles PC-100, S-8 et S-24X (tranche 1) rendent observables le croisement et la catégorie.
+- Le switch gigabit sans repli de débit est un choix du profil NetForge : il rend le repli observable (poste ↔ switch : repli ; switch ↔ switch : aucun lien).
+- L'absence de correction de polarité du matériel 10/100 est aussi un choix du profil NetForge.
+- Catalogue 10 : sans défaut de câble, aucun lien ni débit ne change.
+
+## Défauts de paires (format v35)
+
+Le formateur injecte des défauts sur un câble cuivre, dans l'onglet « Défauts » de la vue Câblage (masqué pendant un exercice). Ils sont rangés avec les pannes du projet et protégés comme elles dans une évaluation.
+
+| Défaut | Paramètres | Effet sur les conducteurs |
+|---|---|---|
+| Paire ouverte | paire, position | les deux fils de la paire coupés à cette distance |
+| Court-circuit | paire, position ; seconde paire facultative | dans la paire : ses deux fils reliés ; avec une autre paire : fil rayé avec fil rayé, fil uni avec fil uni |
+| Câble écrasé | position | variation d'impédance à cette distance, sans coupure |
+| Paire inversée | paire, connecteur | les deux fils de la paire permutés à ce connecteur |
+| Paires croisées | deux paires, connecteur | les deux paires échangent leurs broches à ce connecteur |
+| Paire dédoublée | connecteur | conducteurs des broches 4 et 6 permutés (couleurs posées dans l'ordre 1 à 8) |
+
+- Les **paires** sont désignées par leur couleur (bleue, orange, verte, marron). La position est mesurée depuis la première extrémité du lien et ne dépasse pas la longueur du câble.
+- **Paire dédoublée aux deux connecteurs** : la continuité est correcte broche à broche, mais les broches 3-6 et 4-5 portent chacune deux fils de paires différentes. **D'un seul connecteur**, c'est une erreur de brochage visible.
+- **Validation** (`fault.invalid-parameters`, `fault.invalid-target`, `fault.position-out-of-range`, `fault.duplicate`) :
+  - paramètres conformes au type, et aucun pour une panne optique ;
+  - cible : un câble cuivre ;
+  - position comprise dans la longueur du câble, même après l'avoir raccourci ;
+  - pas deux fois le même défaut sur les mêmes paires et le même connecteur, quel que soit l'ordre des paires.
+- **Migration v34 → v35** : chaque panne optique reçoit une paire, une seconde paire et un connecteur vides ; catalogue 9 → 10.
 
 ## Établissement du lien
 
-Calculé une fois au démarrage (la configuration est figée par exécution, D-022) :
-1. **Croisement** : sans croisement automatique aux deux extrémités, il faut un nombre impair de croisements (câble croisé, port MDI-X). Sinon, aucun lien (`phy.no-link`, cause « crossing »).
-2. **Débit** : le plus haut débit commun aux deux ports dont le câble remplit les conditions :
-   - 10, 100 et 1 000 Mb/s : 100 m au plus, toutes catégories modélisées ;
-   - 10 Gb/s : catégorie 6 jusqu'à 55 m, 6A, 7 et 7A jusqu'à 100 m, jamais en 5e.
+Calculé une fois au démarrage (la configuration est figée par exécution, D-022), à partir des conducteurs du câble (brochage, défauts) :
 
-   S'il est inférieur au plus haut débit commun, le lien est limité (`phy.limited`).
-3. **Hors conditions** (aucun débit commun dont le câble remplit les conditions, en pratique plus de 100 m) : le profil décide.
-   - Si l'un des ports a le profil « aucun lien », il n'y a pas de lien (`phy.no-link`, cause « cable »).
-   - Sinon, le lien s'établit au plus bas débit commun, signalé hors spécification (`phy.out-of-spec`).
+1. **Autonégociation**, par les paires 1-2 et 3-6 :
+   - elles doivent être continues, sans court-circuit. Sinon, aucun lien (`phy.no-link`, cause « pairs ») ;
+   - elles doivent arriver, droites ou croisées, sur les paires 1-2 et 3-6 de l'autre extrémité. Sinon, aucun lien, cause « wiring ».
+2. **Croisement** : sans croisement automatique aux deux extrémités, il faut un nombre impair de croisements (paire 1-2 arrivant sur 3-6, port MDI-X). Sinon, aucun lien, cause « crossing ».
+3. **Polarité** : une paire 1-2 ou 3-6 inversée exige la correction de polarité aux deux ports. Sinon, aucun lien, cause « polarity ».
+4. **Quatre paires** : 1000BASE-T et 10GBASE-T exigent aussi les paires 4-5 et 7-8 continues, chaque paire arrivant sur une paire. L'ordre des paires et leur polarité sont corrigés par le récepteur. Sinon :
+   - si le plus haut débit commun est à quatre paires, le lien n'existe que si l'un des ports a le **repli de débit**. L'autonégociation, qui passe par les paires 1-2 et 3-6, a convenu de ce débit sans voir le défaut. Sans repli, aucun lien, cause « four-pairs » ;
+   - avec repli, seuls les débits à deux paires restent ; un lien limité a pour cause « four-pairs ».
+5. **Débit** : le plus haut débit restant dont le câble remplit les conditions. S'il est inférieur au plus haut débit commun, le lien est limité (`phy.limited`). Les conditions vérifiées :
+   - catégorie et longueur. Pour 10, 100 et 1 000 Mb/s : 100 m au plus, toutes catégories modélisées. Pour 10 Gb/s : catégorie 6 jusqu'à 55 m, 6A, 7 et 7A jusqu'à 100 m, jamais en 5e. Cause « cable » ;
+   - atténuation, NEXT et return loss du profil de test de ce débit, mesurés depuis chaque extrémité sur les paires utilisées (modèle NetForge, ci-dessous). Causes « cable », « next » et « return-loss ».
+6. **Hors conditions** (aucun débit restant ne les remplit) : le profil décide.
+   - Si l'un des ports a le profil « aucun lien », il n'y a pas de lien.
+   - Sinon, le lien s'établit au plus bas débit restant, signalé hors spécification (`phy.out-of-spec`).
 
-Effets :
-- **Sans lien** : l'interface est inactive aux deux extrémités. Aucune route ne passe par elle, un switch ne diffuse pas vers ce port, rien n'est émis. Couper ou rebrancher ce câble ne change rien au réseau.
+Exemples observables :
+- paire marron ouverte :
+  - matériel 10/100 : aucun effet (deux paires utilisées) ;
+  - poste gigabit : repli à 100 Mb/s ;
+  - deux switches gigabit : aucun lien ;
+- paire inversée : lien à 1 Gb/s en gigabit, aucun lien en 10/100 ;
+- paires orange et verte croisées à un connecteur :
+  - câble croisé, sans effet en gigabit ;
+  - aucun lien entre PC-100 et S-8 ;
+  - un câble droit entre deux S-8 devient utilisable ;
+- paire dédoublée : NEXT hors limites pour tous les débits. Lien hors spécification à 10 Mb/s en gigabit, aucun lien en 10/100 ;
+- câble écrasé : return loss hors limites en 1000BASE-T, lien limité à 100 Mb/s même sans repli de débit ; sans effet en 10/100.
+
+Effets d'un lien établi ou non :
+- **Sans lien** : l'interface est inactive aux deux extrémités. Aucune route ne passe par elle, un switch ne diffuse pas vers ce port, rien n'est émis.
 - **Avec lien** : la durée de sérialisation de chaque trame suit le débit établi ; le coût STP du port aussi (802.1D : 2 à 10 Gb/s, 4 à 1 Gb/s, 19 à 100 Mb/s).
+
+## PoE (alternative A, modèle NetForge)
+
+La source (SC-24P) alimente par ses paires 1-2 et 3-6. L'alimentation est refusée (`poe.denied`, cause « pairs ») si :
+- l'une de ces paires n'a plus aucun fil continu ;
+- un court-circuit relie ces deux paires.
+
+Un court-circuit à l'intérieur d'une paire ne gêne pas l'alimentation : ses deux fils sont au même potentiel. Le point d'accès accepte l'alimentation quelle que soit la paire d'arrivée et sa polarité (hypothèse NetForge). L'alimentation reste indépendante du lien de données : un point d'accès peut être alimenté sans lien.
+
+## Testeur de câble (vue Câblage)
+
+La vue **Câblage** liste les câbles cuivre avec leur catégorie, leur blindage et leur longueur réelle ; elle surligne sur le schéma le câble choisi. Le **testeur** se branche à une extrémité, et son boîtier distant à l'autre. Il affiche toujours la mention : « Testeur pédagogique NetForge : modèle, valeurs et limites NetForge, non normatifs. Ce verdict n'est pas une certification. »
+
+Résultats, calculés par le moteur (`testCable`) :
+- **Constats** : symptômes mesurés, jamais le nom de la panne injectée :
+  - paire ouverte ou court-circuit, avec sa distance au testeur ;
+  - paire inversée (le testeur ne dit pas à quel connecteur) ;
+  - paires croisées ;
+  - erreur de brochage ;
+  - paire dédoublée, révélée par la diaphonie ;
+  - anomalie d'impédance.
+- **Schéma de câblage** : pour chaque broche du testeur, la broche d'arrivée, la broche attendue d'après les brochages déclarés, et un court-circuit éventuel.
+- **Longueur et distance au défaut** (réflectométrie de chaque paire) : le premier défaut franc renvoie l'impulsion ; au-delà, rien n'est vu. Les anomalies d'impédance qui le précèdent sont signalées. Une paire conforme mesure la longueur du câble.
+- **Contrôles du profil choisi** :
+  - schéma de câblage, sur les paires du profil ;
+  - catégorie admise ;
+  - longueur ;
+  - atténuation de la pire paire ;
+  - NEXT du pire couple de paires ;
+  - return loss de la pire paire.
+- **Verdict** : réussi si tous les contrôles réussissent. Le profil proposé est le plus haut débit commun aux deux ports.
+- **Hypothèses** du modèle, affichées : coefficients de la catégorie, limites du profil.
+
+Le verdict juge le câble par rapport à sa description et aux limites du profil. Il peut différer de l'état du lien :
+- une paire inversée échoue au testeur, mais un port gigabit la corrige ;
+- une paire marron ouverte réussit le profil 100BASE-TX, qui n'utilise pas cette paire.
+
+### Profils de test (valeurs NetForge)
+
+| Profil | Fréquence | Paires | Atténuation | NEXT | Return loss |
+|---|---|---|---|---|---|
+| 10BASE-T | 10 MHz | 1-2, 3-6 | ≤ 6,5 dB | ≥ 45 dB | sans limite |
+| 100BASE-TX | 100 MHz | 1-2, 3-6 | ≤ 20,5 dB | ≥ 32 dB | sans limite |
+| 1000BASE-T | 100 MHz | les quatre | ≤ 20,5 dB | ≥ 32 dB | ≥ 9 dB |
+| 10GBASE-T | 500 MHz | les quatre | ≤ 40,5 dB | ≥ 33 dB | ≥ 6 dB |
+
+- Les deux profils à deux paires n'ont pas de limite de return loss : ces débits ont une paire par sens de transmission.
+- Le 1000BASE-T et le 10GBASE-T transmettent dans les deux sens sur chaque paire, avec des circuits hybrides : ils sont sensibles aux réflexions.
+
+### Modèle de mesure (valeurs NetForge)
+
+| Catégorie | Atténuation (dB pour 100 m, × √f) | NEXT à 100 MHz | Return loss à 100 MHz |
+|---|---|---|---|
+| 5e | 2,0 | 35 dB | 12 dB |
+| 6 | 1,9 | 44 dB | 14 dB |
+| 6A | 1,8 | 47 dB | 16 dB |
+| 7 | 1,75 | 62 dB | 17 dB |
+| 7A | 1,7 | 65 dB | 18 dB |
+
+- Atténuation = coefficient × √f × longueur / 100 m.
+- NEXT : moins 15 dB par décade de fréquence, plafonné à 70 dB. Entre une paire dédoublée et une autre paire : 20 dB à 100 MHz.
+- Return loss : moins 10 dB par décade, plafonnée à 30 dB. Câble écrasé : 7 dB à 100 MHz.
+- Ces valeurs ont été choisies pour que tout câble sans défaut qui remplit les conditions de catégorie et de longueur d'un débit réussisse son profil. Sans défaut, le lien est donc celui de la tranche 1, et chaque défaut fait échouer le contrôle attendu.
+
+### Console : `cable-test <port>`
+
+En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : diagnostic du câble par le PHY du port, comme le test de câble d'ethtool. La commande donne la réflectométrie de chaque paire depuis ce port (conforme et longueur, ouverte, court-circuit dans la paire ou avec une autre paire, distance, anomalie d'impédance). Elle n'a ni schéma de câblage, ni mesures de transmission.
 
 ## Affichage
 
-- **Journal, à 0 s** : seuls les câbles sans lien, limités ou hors spécification sont expliqués, aux deux niveaux. Un projet sans anomalie n'a aucune trace nouvelle.
-- **Voyants (vue Simulation)** : à chaque extrémité, un voyant et le débit écrit à côté du port (« 1G », « 100M », « ✕ » sans lien). Le voyant est vert si le lien est établi, ambre s'il est limité ou hors spécification, éteint sans lien ; la couleur n'est jamais seule à porter l'information.
-- **Panneau d'exécution d'un câble** et liste des câbles : état physique écrit en toutes lettres.
-- **« show interfaces »** : colonne « Lien physique ».
+- **Journal, à 0 s** : seuls les câbles sans lien, limités ou hors spécification sont expliqués, aux deux niveaux. La cause est écrite en clair : paires coupées, brochage, polarité, repli de débit ou son absence, diaphonie, réflexions. Un projet sans anomalie n'a aucune trace nouvelle.
+- **Voyants (vue Simulation)** : à chaque extrémité, un voyant et le débit écrit à côté du port (« 1G », « 100M », « ✕ » sans lien). Le voyant est vert si le lien est établi, ambre s'il est limité ou hors spécification, éteint sans lien. La couleur n'est jamais seule à porter l'information.
+- **Panneau d'exécution d'un câble**, liste des câbles et « show interfaces » : état physique écrit en toutes lettres.
 - **Canevas** : catégorie et longueur écrites au milieu de chaque câble cuivre, et la mention « croisé » pour un câble croisé.
+- **Simulation périmée** : ajouter ou retirer un défaut cuivre change la couche physique ; la simulation propose de se réinitialiser (une panne optique ne le fait pas).
 
 ## Formulaire et console
 
-- **Formulaire « Câble cuivre »** d'un lien sélectionné : catégorie, blindage (S/FTP seul en catégorie 7 ou 7A), brochage de chaque extrémité nommée, longueur. Le texte « câble droit » ou « câble croisé » suit le choix.
+- **Formulaire « Câble cuivre »** d'un lien sélectionné (vue Configuration) : catégorie, blindage (S/FTP seul en catégorie 7 ou 7A), brochage de chaque extrémité nommée, longueur. Le texte « câble droit » ou « câble croisé » suit le choix.
 - **Console**, en mode configuration (routeur, switch, pare-feu, contrôleur) : `cable <port> <catégorie> <blindage> <brochage local> <brochage distant> <longueur>`. Le brochage local s'applique à l'extrémité de l'équipement. Même document que le formulaire (testé).
   - Un poste se règle par le formulaire ou depuis l'autre extrémité.
   - Le câble fait partie de la topologie : il n'apparaît pas dans « show config ».
+- **Défauts** : formulaire de l'onglet « Défauts » de la vue Câblage (formateur), sans commande console, comme les pannes optiques.
 
 ## Simplifications et limites
 
 - **Pas de négociation simulée** :
-  - aucune impulsion d'auto-négociation, aucun délai de résolution du croisement automatique, aucun demi-duplex ;
+  - aucune impulsion d'autonégociation, aucun délai de résolution du croisement automatique ni de repli, aucun demi-duplex ;
   - le lien existe dès 0 s, au débit calculé.
-- **Repli de débit** : les équipements réels négocient le plus haut débit annoncé, puis peuvent échouer ou se replier selon leur fabricant. Le choix du plus haut débit dont le câble remplit les conditions est une règle du profil NetForge.
-- **PoE** : l'alimentation ne dépend que du câble intact, pas du lien de données ; un câble sans lien physique (croisement, longueur) alimente toujours le point d'accès. Les défauts de paires de la tranche 2 pourront l'interrompre.
+- **Repli de débit** :
+  - les équipements réels négocient le plus haut débit annoncé, puis peuvent échouer ou se replier selon leur fabricant ;
+  - le choix du plus haut débit dont le câble remplit les conditions est une règle du profil NetForge ;
+  - le réglage « repli de débit » ne concerne que les paires 4-5 et 7-8.
+- **Mesures** :
+  - atténuation, NEXT et return loss viennent d'un modèle NetForge simple (tableaux ci-dessus), ni des limites normatives ni d'un appareil ;
+  - une seule fréquence par profil ;
+  - toutes les paires ont la longueur du câble ;
+  - distance au défaut exacte : vitesse de propagation (NVP) non réglable ni modélisée ;
+  - pas de diaphonie exogène : la limite de 55 m de la catégorie 6 en 10GBASE-T reste une règle de longueur.
+- **Défauts** :
+  - une paire ouverte coupe ses deux fils ;
+  - un court-circuit entre paires relie fil rayé à fil rayé et fil uni à fil uni ;
+  - la paire dédoublée modélisée est celle des broches 4 et 6 ;
+  - aucun défaut intermittent ;
+  - avec plusieurs défauts au même connecteur, ordre d'application fixe : paires croisées, paire inversée, paire dédoublée.
 - **Au-delà de 100 m**, la norme ne définit pas de comportement. Le profil fixe le résultat (lien hors spécification ou aucun lien), sans panne aléatoire.
 - **Connecteurs** : la classe F (catégorie 7) suppose des connecteurs dédiés (GG45, TERA) que NetForge ne modélise pas ; un câble de catégorie 7 ou 7A est traité comme une catégorie 6A pour les débits.
-- **Hors de cette tranche** : défauts de paires, mesures (atténuation, NEXT, return loss) et testeur (tranche 2) ; panneaux, prises et brassage (tranche 3) ; vue physique (tranche 4) ; modules SFP et fibre Ethernet (tranche 5). Câbles coaxiaux et téléphoniques en phase 13 ; liaisons série et câble console à planifier.
+- **Hors de ces tranches** :
+  - réparations par l'élève (refaire une terminaison, remplacer un cordon) et critères d'exercice sur le cuivre ;
+  - panneaux, prises, brassage, lien permanent et canal (tranche 3) ;
+  - vue physique (tranche 4) ;
+  - modules SFP et fibre Ethernet (tranche 5) ;
+  - câbles coaxiaux et téléphoniques (phase 13) ;
+  - liaisons série et câble console (à planifier).
 
 ## Tests
 
@@ -111,6 +259,10 @@ Effets :
   - choix automatique, modification et refus ;
   - console équivalente au formulaire ;
   - migration v33 → v34, refus à l'import.
+- `packages/project/src/cable-faults.test.ts` :
+  - paramètres de chaque défaut, refus (paramètres, cible, position, perte), doublons ;
+  - migration v34 → v35 ;
+  - commande `cable-test`.
 - `packages/engine/src/phy.test.ts` (scénario `copperScenario`) :
   - projets existants inchangés ;
   - câble droit entre deux S-8 : aucun lien, ping en échec ; câble croisé : 100 Mb/s mesurés sur la trace ;
@@ -119,7 +271,20 @@ Effets :
   - 10GBASE-T selon la catégorie et la longueur, débits mesurés ;
   - au-delà de 100 m : 10 Mb/s hors spécification, ou aucun lien selon le profil, sans hasard ;
   - coût STP selon le débit ; coupure d'un câble sans lien.
-- `apps/web/src/i18n/simulation.test.ts` : textes des traces sur de vraies traces, aux deux niveaux ; voyants, « show interfaces », ports d'un modèle.
+- `packages/engine/src/cabling.test.ts` (scénario `cableFaultScenario`) :
+  - réflectométrie et schéma de câblage depuis chaque extrémité ;
+  - effet de chaque défaut selon le profil, débit de repli mesuré sur la trace ;
+  - PoE ;
+  - verdicts et mesures du testeur recalculés ;
+  - diagnostic du port.
+- `apps/web/src/i18n/simulation.test.ts` et `apps/web/src/i18n/cabling.test.ts` : textes des traces sur de vraies traces, aux deux niveaux ; voyants, « show interfaces », ports d'un modèle ; constats, contrôles, hypothèses, défauts et sortie de `cable-test` sur de vrais rapports.
+- `apps/web/src/features/simulation/fingerprint.test.ts` : un défaut cuivre rend la simulation périmée, une panne optique non.
 - `apps/web/e2e/copper.spec.ts` :
   - aucun lien expliqué, câble croisé au formulaire, ping réussi, voyant à 100 Mb/s ;
   - catégorie 6A à la console, blindage refusé, 10 Gb/s établis.
+- `apps/web/e2e/cabling.spec.ts` :
+  - défaut localisé depuis chaque extrémité, verdict selon le profil, mention « pas une certification » ;
+  - repli de débit et absence de lien dans la vue Simulation ;
+  - `cable-test` à la console ;
+  - retrait du défaut et ping réussi ;
+  - paire dédoublée ajoutée au formulaire ; position hors du câble refusée.

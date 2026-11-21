@@ -1,5 +1,5 @@
 import { findPort, firmwareOf, getModel, hasHostStack, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
-import { shieldingAllowed } from "./copper.js";
+import { copperFaultKey, faultParametersValid, isCopperFault, shieldingAllowed } from "./copper.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
@@ -562,25 +562,41 @@ export function splicePorts(device: Device): Set<string> {
 
 const LOSS_FAULTS: ReadonlySet<FaultKind> = new Set<FaultKind>(["bend", "dirty-connector", "bad-splice"]);
 
-/** Cohérence des pannes : cible existante et adaptée au type de panne, perte indiquée si nécessaire. */
+/**
+ * Cohérence des pannes : cible existante et adaptée au type de panne, perte indiquée si nécessaire,
+ * paramètres d'un défaut cuivre (paire, extrémité, position) conformes à son type (v35).
+ */
 function checkFaults(doc: NfgDocument): Issue[] {
   const issues: Issue[] = [];
   const seen = new Set<string>();
   for (const fault of doc.faults) {
     const base = { faultId: fault.id, kind: fault.kind };
     const target = fault.target;
-    const key = `${fault.kind}|${target.kind === "link" ? target.linkId : `${target.deviceId}/${target.portId}`}`;
+    const copper = isCopperFault(fault.kind);
+    const key = `${copper ? copperFaultKey(fault) : fault.kind}|${target.kind === "link" ? target.linkId : `${target.deviceId}/${target.portId}`}`;
     if (seen.has(key)) issues.push(error("fault.duplicate", base));
     seen.add(key);
     if (LOSS_FAULTS.has(fault.kind) !== (fault.extraLoss !== null)) issues.push(error("fault.invalid-loss", { ...base, min: LIMITS.minFaultLoss, max: LIMITS.maxFaultLoss }));
+    const parameters = faultParametersValid(fault);
+    if (!parameters) issues.push(error("fault.invalid-parameters", base));
 
     if (target.kind === "link") {
       const link = doc.topology.links.find((item) => item.id === target.linkId);
       if (!link) issues.push(error("fault.unknown-target", base));
-      else if (link.fiber === null || (fault.kind !== "cut" && fault.kind !== "bend")) issues.push(error("fault.invalid-target", base));
+      else if (copper) {
+        // Défaut cuivre : sur un câble cuivre, position comprise dans sa longueur.
+        if (link.copper === null) issues.push(error("fault.invalid-target", base));
+        else if (parameters && fault.positionM !== null && fault.positionM > link.copper.length) {
+          issues.push(error("fault.position-out-of-range", { ...base, position: fault.positionM, length: link.copper.length }));
+        }
+      } else if (link.fiber === null || (fault.kind !== "cut" && fault.kind !== "bend")) issues.push(error("fault.invalid-target", base));
       else if (fault.positionM !== null && fault.positionM > link.fiber.length) {
         issues.push(error("fault.position-out-of-range", { ...base, position: fault.positionM, length: link.fiber.length }));
       }
+      continue;
+    }
+    if (copper) {
+      issues.push(error("fault.invalid-target", base));
       continue;
     }
     if (fault.positionM !== null) issues.push(error("fault.position-not-supported", base));

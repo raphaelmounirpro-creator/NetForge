@@ -6,7 +6,7 @@ Le moteur simule Ethernet, ARP, IPv4 et ICMP (phase 2), VLAN, STP, DHCP et DNS (
 |---|---|
 | [Moteur : temps, événements, déterminisme, limites](moteur.md) | Socle d'exécution |
 | [Ethernet et commutation](ethernet-commutation.md) | Pédagogique simplifié |
-| [Câblage cuivre : câbles, profils de ports, couche physique](cuivre.md) | Pédagogique simplifié — lien et débit établis au démarrage d'après le câble et les profils, sans négociation simulée ni hasard |
+| [Câblage cuivre : câbles, profils de ports, couche physique, défauts et testeur](cuivre.md) | Pédagogique simplifié — lien et débit établis au démarrage d'après le câble, ses défauts et les profils, sans négociation simulée ni hasard ; mesures du testeur issues d'un modèle NetForge affiché, pas une certification |
 | [VLAN 802.1Q et routage inter-VLAN](vlan.md) | Pédagogique simplifié |
 | [Spanning Tree (IEEE 802.1D)](stp.md) | Pédagogique simplifié — arbre calculé, sans BPDU simulés |
 | [ARP](arp.md) | Pédagogique simplifié |

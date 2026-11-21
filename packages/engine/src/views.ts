@@ -478,7 +478,8 @@ export type WifiPortalState = "none" | "pending" | "accepted";
 export type WifiReason = "not-found" | "passphrase" | "credentials" | "timeout" | "controller" | "client" | "ap-lost";
 
 /** Cause d'un équipement alimenté par PoE resté sans courant. */
-export type PoeReason = "no-link" | "link-down" | "no-pse" | "pse-off" | "port-disabled" | "poe-off" | "budget";
+/** pairs (v35) : paires d'alimentation 1-2 ou 3-6 coupées ou reliées par un court-circuit. */
+export type PoeReason = "no-link" | "link-down" | "no-pse" | "pse-off" | "port-disabled" | "poe-off" | "pairs" | "budget";
 
 /** Événement du journal du contrôleur. */
 export type ControllerEventKind = "online" | "offline" | "unclaimed" | "config" | "update-ordered" | "updated";

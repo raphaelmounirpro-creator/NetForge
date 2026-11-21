@@ -1,3 +1,4 @@
+import { powerPairsIntact } from "./wiring.js";
 import {
   addressInSet,
   carriesVlan,
@@ -2274,7 +2275,9 @@ export class Simulation {
                 ? "port-disabled"
                 : this.poeOffPorts.get(pse.id)?.has(peer.portId) === true
                   ? "poe-off"
-                  : (used.get(pse.id) ?? 0) + demand > budget + 1e-9
+                  : link.cable && !powerPairsIntact(link.cable, link.ends[0].deviceId === pse.id && link.ends[0].portId === peer.portId ? 0 : 1)
+                    ? "pairs"
+                    : (used.get(pse.id) ?? 0) + demand > budget + 1e-9
                     ? "budget"
                     : null;
       const source = pse && peer && budget !== null ? { deviceId: pse.id, portId: peer.portId } : null;

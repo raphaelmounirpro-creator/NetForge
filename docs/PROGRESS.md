@@ -25,7 +25,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 12 — Cuivre et câblage physique
 
-**État : en cours.** Phase 11 validée par le propriétaire le 2026-11-20 (« lance la 12 »). Tranche 1 (câbles cuivre et couche physique) terminée et vérifiée le 2026-11-20 ; découpage et choix : D-083.
+**État : en cours.** Phase 11 validée par le propriétaire le 2026-11-20 (« lance la 12 »). Tranche 1 (câbles cuivre et couche physique) terminée et vérifiée le 2026-11-20 ; découpage et choix : D-083. Tranche 2 (défauts de paires et testeur) terminée et vérifiée le 2026-11-21, valeurs du testeur selon un modèle pédagogique NetForge (choix du propriétaire, « 2 modèle pédagogique ») ; choix : D-084.
 
 ### Périmètre retenu
 
@@ -74,7 +74,7 @@ La ligne « phase 12 » de la feuille de route (A-EQ-02 à A-EQ-04, CU-01, CU-02
 | Tranche | Critère | État |
 |---|---|---|
 | Câbles et couche physique | Câble droit entre deux ports de même type sans croisement automatique : aucun lien ; câble croisé : lien établi ; croisement automatique d'un côté : lien établi avec les deux câbles. Débit négocié = plus haut débit commun permis par la catégorie et la longueur (10GBASE-T : catégorie 6 jusqu'à 55 m, 6A et plus jusqu'à 100 m) ; au-delà, comportement du profil affiché. Projets existants inchangés après migration | atteint : `engine/phy.test.ts` (croisement, PC-100 en direct, auto-MDIX d'un côté, 10GBASE-T selon catégorie et longueur avec débits mesurés sur la trace, au-delà de 100 m selon le profil, coût STP, coupure, projets existants sans trace nouvelle), `project/copper.test.ts` (choix automatique, refus, console équivalente, migration v33 → v34), `i18n/simulation.test.ts`, `copper.spec.ts` ; [fiche](protocols/cuivre.md) |
-| Défauts et testeur | Chaque défaut de paire détecté par le testeur avec sa position ; effet sur le lien conforme au profil ; verdict expliqué, mention « pas une certification » | à faire |
+| Défauts et testeur | Chaque défaut de paire détecté par le testeur avec sa position ; effet sur le lien conforme au profil ; verdict expliqué, mention « pas une certification » | atteint : `engine/cabling.test.ts` (réflectométrie et schéma de câblage depuis chaque extrémité, effet de chaque défaut selon le profil avec repli mesuré sur la trace, PoE, verdicts et mesures recalculés, diagnostic du port), `project/cable-faults.test.ts` (paramètres, refus, doublons, migration v34 → v35, `cable-test`), `i18n/cabling.test.ts`, `fingerprint.test.ts`, `cabling.spec.ts` ; [fiche](protocols/cuivre.md) |
 | Panneaux et brassage | Ping de bout en bout à travers prise, lien permanent, panneau et cordon ; mesure du lien permanent et du canal ; étiquettes visibles | à faire |
 | Vue physique | Équipement placé dans une baie ; longueur d'un câble inchangée quand on déplace les symboles en vue logique | à faire |
 | Modules | Module optique incompatible avec la fibre : aucun lien, explication ; remplacement à chaud selon le profil | à faire |
@@ -124,6 +124,26 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 | Diagnostic et rôles | Ping depuis un équipement géré et état de ses ports dans le Cloud Manager ; rôle en lecture seule sans modification possible | atteint : `engine/cloud-operations.test.ts` (ping depuis SW1 et le contrôleur, refus pour un routeur, ports rapportés), `project/operators.test.ts` (règle d'édition, dernier administrateur, console), `wifi.spec.ts` (formulaires désactivés en lecture seule, ping depuis SW1 et ports dans le Cloud Manager) ; [fiche](protocols/cloud-manager.md) |
 | Plusieurs sites | Modèle appliqué à deux sites ; carte et topologie cohérentes | atteint : `engine/cloud-sites.test.ts` (SSID du modèle diffusés dans deux sites, association), `project/templates.test.ts`, `wifi.spec.ts` (modèle créé et lié, carte et topologie, état en ligne après simulation) ; [fiche](protocols/cloud-manager.md) |
 | VPN intersites | VPN intersites établi automatiquement entre les pare-feux des sites et traversé | atteint : `engine/cloud-sites.test.ts` (tunnels établis seuls, ping par ESP sans NAT, politiques automatiques, hors maillage injoignable), `project/site-vpn.test.ts`, `cloud.spec.ts` (ping traversant le tunnel, état « établi » dans le Cloud Manager et sur la carte) ; [fiche](protocols/cloud-manager.md) |
+
+### Vérifications de la tranche défauts de paires et testeur (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 1 commitée (`9b9fec3`), non poussée.
+- Choix du propriétaire (2026-11-21) : modèle pédagogique aux valeurs affichées pour atténuation, NEXT et return loss, plutôt que les limites de la norme (IEEE 802.3 derrière un compte, TIA et ISO payantes).
+- Sources consultées le 2026-11-20 (texte source téléchargé), détail dans [protocols/cuivre.md](protocols/cuivre.md) :
+  - pages Wikipédia « Medium-dependent interface », « Ethernet crossover cable », « ANSI/TIA-568 », « Ethernet over twisted pair », « Cable tester », « Time-domain reflectometer » ;
+  - documentation ethtool du noyau Linux (codes du test de câble, repli de débit).
+- Les 357 tests du moteur antérieurs passent sans modification : sans défaut, la couche physique est celle de la tranche 1. Nouveau scénario de référence `cableFaultScenario` et projet `cable-faults.nfg.json` des parcours navigateur.
+- Défaut trouvé par le parcours navigateur et corrigé : retirer un défaut cuivre ne proposait pas de réinitialiser la simulation (empreinte du réseau sans les pannes) ; l'empreinte inclut désormais les défauts cuivre (test).
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **894 tests (projet 307, moteur 372, client 160, API 53, contrats 2)** ;
+  - paquet principal 1 856,79 kB (519,37 kB gzip).
+- Parcours navigateur : `E2E_PORT=5180 PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e --workers=2` : **74 parcours sur 76** réussis en série complète, dont les 2 de `cabling.spec.ts` et les 2 de `copper.spec.ts`. Les 2 échecs venaient de versions du format codées en dur (`editor.spec.ts` : 34 → 35 ; `lab.spec.ts` : version future 35 → 36) ; corrigés, leurs deux fichiers relancés : **10 parcours sur 10**. Le port 5173 était occupé par le serveur de développement d'un autre projet local, d'où la variable `E2E_PORT` ajoutée à la configuration (5173 par défaut).
+- Inspection visuelle réelle (Edge, 1 440 px) :
+  - vue Câblage : liste des câbles avec catégorie, blindage, longueur et nombre de défauts, câble choisi surligné sur le schéma ;
+  - testeur : verdict avec symbole, constats en clair, contrôles, schéma de câblage, réflectométrie, hypothèses ;
+  - tableau des contrôles resserré après inspection (valeurs sur une ligne).
+- Format **v35**, catalogue **10**, moteur **0.33.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche câbles cuivre et couche physique (2026-11-20, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

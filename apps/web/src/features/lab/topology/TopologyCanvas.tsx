@@ -45,8 +45,8 @@ interface DragState {
 interface TopologyCanvasProps {
   projectId: string;
   project: OpenProject;
-  /** « simulate » et « optics » : observation (déplacements autorisés, aucun outil d'édition du réseau). */
-  mode?: "edit" | "simulate" | "optics";
+  /** « simulate », « optics » et « cabling » : observation (déplacements autorisés, aucun outil d'édition du réseau). */
+  mode?: "edit" | "simulate" | "optics" | "cabling";
   /** État des câbles calculé par le moteur (vue Simulation). */
   linkStates?: Readonly<Record<string, boolean>> | undefined;
   /** Couche physique de chaque câble établie par le moteur (voyants des ports, vue Simulation). */
@@ -214,7 +214,7 @@ export const TopologyCanvas = memo(function TopologyCanvas({ projectId, project,
     <div
       ref={containerRef}
       role="region"
-      aria-label={mode === "optics" ? messages.lab.viewOptics : simulate ? messages.lab.viewSimulation : messages.lab.viewTopology}
+      aria-label={mode === "optics" ? messages.lab.viewOptics : mode === "cabling" ? messages.lab.viewCabling : simulate ? messages.lab.viewSimulation : messages.lab.viewTopology}
       aria-describedby={helpId}
       tabIndex={0}
       onKeyDown={(event) => {

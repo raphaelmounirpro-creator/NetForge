@@ -566,3 +566,42 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - **Catégorie 7 et 7A en S/FTP seulement** (paires blindées et écran global) ; traitées comme 6A pour les débits, faute de connecteurs de classe F modélisés.
 - **Câble hors de « show config »** : il appartient à la topologie, comme le lien lui-même ; la commande `cable` le règle depuis l'une des extrémités configurables.
 - **Versions** : format v34 (migration : cordon droit T568B de 2 m, catégorie 6, U/UTP), catalogue 9 (profils cuivre, trois modèles ajoutés), moteur 0.32.0. Correcteur inchangé (v15) : une soumission existante garde le même comportement ; exercices inchangés (v5).
+
+## D-084 — Défauts de paires, effet sur le lien par profil et testeur pédagogique, format v35
+
+- **Valeurs du testeur** : modèle pédagogique NetForge (choix du propriétaire le 2026-11-21, « 2 modèle pédagogique »), plutôt que les limites de la norme.
+  - Les normes de câblage (TIA, ISO) sont payantes ; IEEE 802.3 exige un compte.
+  - Coefficients de chaque catégorie, effets des défauts et limites de chaque profil sont affichés dans le testeur et documentés ; jamais présentés comme normatifs.
+  - Mention permanente : « Ce verdict n'est pas une certification. »
+  - Règle de calibrage : tout câble sans défaut qui remplit les conditions de catégorie et de longueur d'un débit réussit son profil. Sans défaut, le lien est donc celui de la tranche 1.
+- **Défauts dans les pannes du projet** (`faults`), à côté des pannes optiques :
+  - mêmes protections : masqués en exercice, modification interdite dans une évaluation ;
+  - champs ajoutés à toute panne : paire, seconde paire, connecteur (vides pour une panne optique) ;
+  - six types : paire ouverte, court-circuit (dans une paire ou avec une autre), câble écrasé (à une position), paire inversée, paires croisées, paire dédoublée (à un connecteur).
+  - Un défaut de connecteur porte sur une extrémité : la paire dédoublée classique (aux deux connecteurs) est invisible au schéma de câblage ; d'un seul côté, c'est une erreur de brochage.
+- **Modèle au niveau des conducteurs** (`engine/wiring.ts`), lu par la couche physique, le PoE et le testeur :
+  - raccordement de chaque broche aux deux extrémités ;
+  - coupures, courts-circuits et écrasements le long du câble.
+- **Effet sur le lien selon le profil** (catalogue 10), règles sourcées :
+  - autonégociation par les paires 1-2 et 3-6, droites ou croisées ;
+  - la PMA du 1000BASE-T corrige l'ordre des paires et leur polarité ;
+  - le repli de débit est une fonction facultative du PHY (ethtool, « downshift ») ;
+  - permuter des fils de paires différentes crée de la diaphonie ;
+  - le 1000BASE-T est bidirectionnel sur chaque paire, d'où l'exigence de return loss.
+- **Choix de profil NetForge**, documentés comme tels :
+  - le switch gigabit n'a pas de repli de débit, pour rendre le repli observable ;
+  - le matériel 10/100 ne corrige pas la polarité ;
+  - les débits à deux paires n'ont pas de limite de return loss.
+- **PoE, alternative A** (paires 1-2 et 3-6 de la source), modèle NetForge : coupé si l'une d'elles n'a plus de fil continu ou si un court-circuit les relie ; un court-circuit dans une paire ne le gêne pas.
+- **Testeur dans une vue Câblage** (`features/cabling`), sur le modèle de la vue Optique :
+  - liste des câbles, onglets « Testeur » et « Défauts » (formateur, masqué en exercice) ;
+  - calcul statique du moteur (`testCable`) sur le document courant ;
+  - constats qui décrivent des symptômes, jamais la panne injectée ;
+  - la commande `cable-test` ne donne que la réflectométrie du PHY du port, comme ethtool.
+- **Simulation périmée** : l'empreinte du réseau simulé inclut désormais les défauts cuivre, qui changent la couche physique ; une panne optique ne la change toujours pas (D-036).
+- **Versions** :
+  - format v35 (migration : champs cuivre vides sur chaque panne) ;
+  - catalogue 10 (correction de polarité et repli de débit dans les profils) ;
+  - moteur 0.33.0 ;
+  - correcteur inchangé (v15) : une soumission existante garde sa note ; exercices inchangés (v5).
+- **Reporté** : réparations par l'élève (refaire une terminaison, remplacer un cordon) et critères d'exercice sur le cuivre, avec les panneaux et le brassage.

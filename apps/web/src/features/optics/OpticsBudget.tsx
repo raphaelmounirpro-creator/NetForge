@@ -2,7 +2,7 @@ import { type BudgetFigures, type Direction, type DirectionBudget, type OpticalP
 import type { NfgDocument } from "@netforge/project";
 import { useState } from "react";
 import { Notice } from "../../components/ui/Notice";
-import { fill, messages } from "../../i18n";
+import { faultKindText, fill, messages } from "../../i18n";
 import { deviceName, elementLabel, formatDb, formatFineDb, formatWavelength, pathLabel, statusText } from "./format";
 
 const t = messages.optics;
@@ -92,7 +92,7 @@ function Contributions({ doc, path, direction, exercise }: { doc: NfgDocument; p
               <td className="py-1 pr-2 text-right font-mono text-text">{formatFineDb(item.maxDb)}</td>
               {!exercise && (
                 <td className="py-1 pr-2 text-right font-mono text-danger">
-                  {fault ? (fault.extraLoss === null ? `✕ ${t.faultKinds[fault.kind]}` : `+${formatFineDb(item.faultDb)}`) : ""}
+                  {fault ? (fault.extraLoss === null ? `✕ ${faultKindText(fault.kind)}` : `+${formatFineDb(item.faultDb)}`) : ""}
                 </td>
               )}
               <td className="py-1 text-right font-mono text-text">{formatFineDb(sum)}</td>

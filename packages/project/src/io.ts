@@ -471,6 +471,22 @@ function migrateV33toV34(doc: Record<string, unknown>): Record<string, unknown> 
 }
 
 /**
+ * v34 → v35 : défauts de paires des câbles cuivre. Chaque panne existante
+ * (optique) reçoit une paire, une seconde paire et une extrémité vides ; le
+ * catalogue 10 ajoute la correction de polarité et le repli de débit aux
+ * profils cuivre, sans effet sur un câble sans défaut.
+ */
+function migrateV34toV35(doc: Record<string, unknown>): Record<string, unknown> {
+  const faults = doc["faults"];
+  return {
+    ...doc,
+    schemaVersion: 35,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 9 ? { ...doc["models"], catalog: 10 } : doc["models"],
+    faults: Array.isArray(faults) ? faults.map((fault: unknown) => (isRecord(fault) ? { ...fault, pair: null, otherPair: null, end: null } : fault)) : faults,
+  };
+}
+
+/**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
  */
@@ -508,6 +524,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   31: migrateV31toV32,
   32: migrateV32toV33,
   33: migrateV33toV34,
+  34: migrateV34toV35,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

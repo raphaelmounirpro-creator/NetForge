@@ -136,7 +136,7 @@ describe("Cloud Manager : organisation, sites et inventaire", () => {
     const legacy = projectWith(["pc1", "PC"]);
     const { cloud: _none, ...previous } = legacy;
     const migrated = parseNfgValue({ ...previous, schemaVersion: 25, models: { catalog: 4 } });
-    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([null, 9]);
+    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([null, 10]);
   });
 });
 

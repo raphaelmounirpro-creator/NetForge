@@ -45,6 +45,7 @@ import {
   type Position,
   type Annotation,
   type Fault,
+  type CopperPair,
   type FaultKind,
   type FaultTarget,
   type Fiber,
@@ -991,17 +992,33 @@ export function removeAnnotation(doc: NfgDocument, params: { id: string }): Comm
   return commit(doc, withAnnotations(doc, doc.layout.annotations.filter((item) => item.id !== params.id)));
 }
 
-// ---------------------------------------------------------------- Pannes optiques
+// ---------------------------------------------------------------- Pannes optiques et défauts cuivre
 
-/** Ajoute une panne (formateur). Les cibles et pertes sont vérifiées par la validation. */
-export function addFault(doc: NfgDocument, params: { id: string; kind: FaultKind; target: FaultTarget; extraLoss: number | null; positionM?: number | null }): CommandResult {
+/**
+ * Ajoute une panne (formateur) : optique, ou défaut d'un câble cuivre (v35)
+ * avec sa paire, sa seconde paire et son extrémité. Les cibles, pertes et
+ * paramètres sont vérifiés par la validation.
+ */
+export function addFault(
+  doc: NfgDocument,
+  params: { id: string; kind: FaultKind; target: FaultTarget; extraLoss: number | null; positionM?: number | null; pair?: CopperPair | null; otherPair?: CopperPair | null; end?: 0 | 1 | null },
+): CommandResult {
   if (doc.faults.length >= LIMITS.maxFaults) return fail(error("fault.too-many", { max: LIMITS.maxFaults }));
   if (params.extraLoss !== null && (!Number.isFinite(params.extraLoss) || params.extraLoss < LIMITS.minFaultLoss || params.extraLoss > LIMITS.maxFaultLoss)) {
     return fail(error("fault.invalid-loss", { min: LIMITS.minFaultLoss, max: LIMITS.maxFaultLoss }));
   }
   const positionM = params.positionM ?? null;
   if (positionM !== null && (!Number.isFinite(positionM) || positionM < 0)) return fail(error("fault.position-out-of-range", { faultId: params.id, kind: params.kind, position: positionM, length: 0 }));
-  const fault: Fault = { id: params.id, kind: params.kind, target: { ...params.target }, extraLoss: params.extraLoss, positionM };
+  const fault: Fault = {
+    id: params.id,
+    kind: params.kind,
+    target: { ...params.target },
+    extraLoss: params.extraLoss,
+    positionM,
+    pair: params.pair ?? null,
+    otherPair: params.otherPair ?? null,
+    end: params.end ?? null,
+  };
   return commit(doc, { ...doc, faults: [...doc.faults, fault] });
 }
 

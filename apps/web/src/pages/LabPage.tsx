@@ -1,4 +1,7 @@
 import { getModel, isManagedModel, type NfgDocument } from "@netforge/project";
+import { CablesList } from "../features/cabling/CablesList";
+import { CablingSidePanel } from "../features/cabling/CablingSidePanel";
+import { CablingView } from "../features/cabling/CablingView";
 import { useState } from "react";
 import { useLabLayout } from "../features/lab/layout";
 import { Button } from "../components/ui/Button";
@@ -78,6 +81,7 @@ export function LabPage() {
               { id: "topology", label: t.viewTopology },
               { id: "simulation", label: t.viewSimulation },
               { id: "optics", label: t.viewOptics },
+              { id: "cabling", label: t.viewCabling },
               { id: "configuration", label: t.viewConfiguration },
               // Le Cloud Manager n'apparaît que dans son contexte : contrôleur, équipement géré ou organisation présents.
               ...(hasCloud(project.document) ? [{ id: "cloud" as const, label: t.viewCloud }] : []),
@@ -104,13 +108,23 @@ export function LabPage() {
             <div className="flex h-full min-h-0">
               {paletteOpen && (
                 <aside
-                  aria-label={project.view === "simulation" ? messages.simulation.actions : project.view === "optics" ? messages.optics.pathsRegion : messages.palette.region}
+                  aria-label={
+                    project.view === "simulation"
+                      ? messages.simulation.actions
+                      : project.view === "optics"
+                        ? messages.optics.pathsRegion
+                        : project.view === "cabling"
+                          ? messages.cabling.region
+                          : messages.palette.region
+                  }
                   className="w-64 shrink-0 animate-panel-in-left border-r border-border bg-surface"
                 >
                   {project.view === "simulation" ? (
                     <SimulationActions session={session} disabled={simulationBlocked} />
                   ) : project.view === "optics" ? (
                     <OpticsPathsList projectId={activeId} project={project} />
+                  ) : project.view === "cabling" ? (
+                    <CablesList projectId={activeId} project={project} />
                   ) : (
                     <Palette projectId={activeId} project={project} />
                   )}
@@ -123,6 +137,8 @@ export function LabPage() {
                   <SimulationView projectId={activeId} project={project} />
                 ) : project.view === "optics" ? (
                   <OpticsView projectId={activeId} project={project} />
+                ) : project.view === "cabling" ? (
+                  <CablingView projectId={activeId} project={project} />
                 ) : project.view === "cloud" ? (
                   <CloudManagerView projectId={activeId} project={project} />
                 ) : (
@@ -132,7 +148,15 @@ export function LabPage() {
               </div>
               {propertiesOpen && (
                 <aside
-                  aria-label={project.view === "simulation" ? messages.simulation.runtime.title : project.view === "optics" ? messages.optics.tabs : messages.properties.title}
+                  aria-label={
+                    project.view === "simulation"
+                      ? messages.simulation.runtime.title
+                      : project.view === "optics"
+                        ? messages.optics.tabs
+                        : project.view === "cabling"
+                          ? messages.cabling.tabs
+                          : messages.properties.title
+                  }
                   className="flex w-[22rem] shrink-0 animate-panel-in-right flex-col border-l border-border bg-surface"
                 >
                   {/* Guide d'exercice en tête du panneau : le canevas garde toute sa hauteur. */}
@@ -143,6 +167,8 @@ export function LabPage() {
                       <SimulationSidePanel projectId={activeId} session={session} selection={project.selection} disabled={simulationBlocked} />
                     ) : project.view === "optics" ? (
                       <OpticsSidePanel projectId={activeId} project={project} />
+                    ) : project.view === "cabling" ? (
+                      <CablingSidePanel projectId={activeId} project={project} />
                     ) : (
                       <PropertiesPanel projectId={activeId} project={project} />
                     )}

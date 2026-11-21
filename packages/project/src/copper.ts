@@ -1,5 +1,5 @@
 import { copperProfileOf, type CopperProfile, type DeviceModelId, type EthernetSpeed } from "./catalog.js";
-import type { Copper, CopperCategory, CopperShielding } from "./schema.js";
+import { COPPER_FAULT_KINDS, type Copper, type CopperCategory, type CopperFaultKind, type CopperShielding, type Fault, type FaultKind } from "./schema.js";
 
 /**
  * Câblage cuivre (v34) : règles du câble partagées par les commandes d'édition
@@ -74,4 +74,43 @@ export function automaticCopper(modelA: DeviceModelId, portA: string, modelB: De
   const crossover = !a.autoMdix && !b.autoMdix && a.mdi === b.mdi;
   const top = commonSpeeds(a, b)[0];
   return { ...DEFAULT_COPPER, category: top === 10000 ? "6A" : "6", ends: crossover ? ["T568A", "T568B"] : ["T568B", "T568B"] };
+}
+
+/** Défaut d'un câble cuivre (v35) ? */
+export function isCopperFault(kind: FaultKind): kind is CopperFaultKind {
+  return (COPPER_FAULT_KINDS as readonly string[]).includes(kind);
+}
+
+/**
+ * Paramètres de chaque défaut cuivre (v35) :
+ * - paire : la paire concernée (par sa couleur) ;
+ * - seconde paire : aucune, facultative (court-circuit avec une autre paire) ou obligatoire (paires croisées) ;
+ * - extrémité : le connecteur qui porte le défaut ;
+ * - position : distance en mètres depuis la première extrémité du lien.
+ */
+export const COPPER_FAULT_PARAMETERS: Readonly<
+  Record<CopperFaultKind, { readonly pair: boolean; readonly otherPair: "none" | "optional" | "required"; readonly end: boolean; readonly position: boolean }>
+> = {
+  "pair-open": { pair: true, otherPair: "none", end: false, position: true },
+  "pair-short": { pair: true, otherPair: "optional", end: false, position: true },
+  "pair-reversed": { pair: true, otherPair: "none", end: true, position: false },
+  "pairs-crossed": { pair: true, otherPair: "required", end: true, position: false },
+  "split-pair": { pair: false, otherPair: "none", end: true, position: false },
+  crushed: { pair: false, otherPair: "none", end: false, position: true },
+};
+
+/** Paramètres cohérents avec le type de panne (une panne optique n'a ni paire ni extrémité). */
+export function faultParametersValid(fault: Pick<Fault, "kind" | "pair" | "otherPair" | "end" | "positionM">): boolean {
+  if (!isCopperFault(fault.kind)) return fault.pair === null && fault.otherPair === null && fault.end === null;
+  const spec = COPPER_FAULT_PARAMETERS[fault.kind];
+  if ((fault.pair !== null) !== spec.pair || (fault.end !== null) !== spec.end || (fault.positionM !== null) !== spec.position) return false;
+  if (spec.otherPair === "none") return fault.otherPair === null;
+  if (spec.otherPair === "required" && fault.otherPair === null) return false;
+  return fault.otherPair !== fault.pair;
+}
+
+/** Clé d'unicité d'un défaut cuivre : deux paires citées dans un ordre ou l'autre désignent le même défaut. */
+export function copperFaultKey(fault: Pick<Fault, "kind" | "pair" | "otherPair" | "end">): string {
+  const pairs = [fault.pair ?? "", fault.otherPair ?? ""].sort().join("+");
+  return `${fault.kind}|${pairs}|${fault.end === null ? "" : String(fault.end)}`;
 }

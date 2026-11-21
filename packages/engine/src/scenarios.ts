@@ -69,6 +69,8 @@ import {
   type DeviceModelId,
   type FaultKind,
   type FaultTarget,
+  type CopperFaultKind,
+  type CopperPair,
   type Copper,
   type Fiber,
   type NfgDocument,
@@ -1082,9 +1084,50 @@ export class ScenarioBuilder {
     return this;
   }
 
+  /** Défaut d'un câble cuivre (v35) sur le lien donné. */
+  copperFault(fault: CableFaultSpec): this {
+    const { id, kind, linkId, ...params } = fault;
+    this.doc = ok(addFault(this.doc, { id, kind, target: { kind: "link", linkId }, extraLoss: null, ...params }));
+    return this;
+  }
+
   build(): NfgDocument {
     return this.doc;
   }
+}
+
+/** Défaut de câble cuivre d'un scénario : type, lien et paramètres (paire, seconde paire, extrémité, position). */
+export interface CableFaultSpec {
+  readonly id: string;
+  readonly kind: CopperFaultKind;
+  readonly linkId: string;
+  readonly pair?: CopperPair | null;
+  readonly otherPair?: CopperPair | null;
+  readonly end?: 0 | 1 | null;
+  readonly positionM?: number | null;
+}
+
+/**
+ * Défauts de paires (phase 12, tranche 2), LAN gigabit en catégorie 6 :
+ * PC1 (PC, 192.168.30.1/24, repli de débit) — l1 (20 m) — ge1 SW1 (S-24, sans repli) ge24 — l2 (40 m) —
+ * ge24 SW2 (S-24) ge1 — l3 (20 m) — PC2 (PC, 192.168.30.2/24). Défauts demandés appliqués dans l'ordre.
+ */
+export function cableFaultScenario(faults: readonly CableFaultSpec[] = []): NfgDocument {
+  const builder = new ScenarioBuilder("cable-faults", "Défauts de paires")
+    .device("pc1", "PC", 100, 200)
+    .device("sw1", "S-24", 300, 200)
+    .device("sw2", "S-24", 500, 200)
+    .device("pc2", "PC", 700, 200)
+    .link("pc1", "eth0", "sw1", "ge1")
+    .copper({ length: 20 })
+    .link("sw1", "ge24", "sw2", "ge24")
+    .copper({ length: 40 })
+    .link("pc2", "eth0", "sw2", "ge1")
+    .copper({ length: 20 })
+    .ip("pc1", "eth0", "192.168.30.1/24")
+    .ip("pc2", "eth0", "192.168.30.2/24");
+  for (const fault of faults) builder.copperFault(fault);
+  return builder.build();
 }
 
 /**

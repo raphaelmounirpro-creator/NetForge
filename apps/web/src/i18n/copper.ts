@@ -25,10 +25,18 @@ function cableText(category: unknown, length: unknown): string {
 /** Cause d'une trace de couche physique, aux deux niveaux d'explication. */
 function reasonKey(params: TraceParams): keyof typeof c.reasons | null {
   const reason = params["reason"];
+  const variant = params["speedMbps"] === null ? "no-link" : "limited";
   if (reason === "crossing") return params["crossover"] === true ? "crossing-crossed" : "crossing-straight";
-  if (reason === "no-common-speed") return "no-common-speed";
-  if (reason === "cable") return params["speedMbps"] === null ? "cable-no-link" : "cable-limited";
+  if (reason === "no-common-speed" || reason === "pairs" || reason === "wiring" || reason === "polarity") return reason;
+  if (reason === "cable" || reason === "four-pairs" || reason === "next" || reason === "return-loss") return `${reason}-${variant}`;
   return null;
+}
+
+/** Cause d'un lien hors spécification : longueur et catégorie (tranche 1), diaphonie ou réflexions. */
+function outOfSpecValues(params: TraceParams, cable: string): Record<string, string> {
+  const reason = params["reason"];
+  if (reason === "next" || reason === "return-loss") return { outOfSpecText: c.outOfSpec[reason], outOfSpecTechnical: c.outOfSpecTechnical[reason] };
+  return { outOfSpecText: cable, outOfSpecTechnical: fill(c.outOfSpecTechnical.cable, { cable }) };
 }
 
 /** Valeurs des gabarits « phy.* » : débits, câble et cause (débutant et technique). */
@@ -41,6 +49,7 @@ export function phyValues(params: TraceParams): Record<string, string> {
   const category = params["category"];
   const length = params["lengthM"];
   values["cableText"] = cableText(category, length);
+  Object.assign(values, outOfSpecValues(params, values["cableText"]));
   const key = reasonKey(params);
   if (key === null) return values;
   const fields = { cable: values["cableText"], max: values["maxSpeedText"] ?? "", category: typeof category === "string" ? category : "", length: typeof length === "number" ? String(length).replace(".", ",") : "" };

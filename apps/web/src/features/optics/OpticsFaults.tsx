@@ -1,8 +1,8 @@
-import { addFault, FAULT_KINDS, removeFault, repair, REPAIR_ACTIONS, type FaultKind, type NfgDocument, type RepairAction } from "@netforge/project";
+import { addFault, isCopperFault, OPTICAL_FAULT_KINDS, removeFault, repair, REPAIR_ACTIONS, type FaultKind, type NfgDocument, type RepairAction } from "@netforge/project";
 import { useId, useState } from "react";
 import { Button } from "../../components/ui/Button";
 import { TextField } from "../../components/ui/TextField";
-import { fill, messages } from "../../i18n";
+import { faultKindText, fill, messages } from "../../i18n";
 import { newEntityId } from "../lab/actions";
 import { useLabStore } from "../lab/store";
 import { deviceName, formatDb, formatLength } from "./format";
@@ -65,6 +65,8 @@ export function OpticsFaults({ projectId, doc, editable }: { projectId: string; 
   const selected = options.find((option) => option.value === targetValue) ?? options[0];
   const needsLoss = LOSS_KINDS.has(kind);
   const origin = selected?.target.kind === "link" && POSITION_KINDS.has(kind) ? linkOrigin(doc, selected.target.linkId) : null;
+  // Les défauts des câbles cuivre se gèrent dans la vue Câblage.
+  const optical = doc.faults.filter((fault) => !isCopperFault(fault.kind));
 
   const submit = () => {
     if (!selected) return;
@@ -87,12 +89,12 @@ export function OpticsFaults({ projectId, doc, editable }: { projectId: string; 
     <div className="flex flex-col gap-3 p-4">
       <h3 className="text-sm font-semibold text-text">{t.faultsTitle}</h3>
       <p className="text-xs text-text-muted">{t.faultsHint}</p>
-      {doc.faults.length === 0 ? (
+      {optical.length === 0 ? (
         <p className="text-sm text-text-muted">{t.noFaults}</p>
       ) : (
         <ul className="flex flex-col gap-1">
-          {doc.faults.map((fault) => {
-            const label = fill(t.faultLine, { kind: t.faultKinds[fault.kind], target: targetLabel(doc, fault.target) });
+          {optical.map((fault) => {
+            const label = fill(t.faultLine, { kind: faultKindText(fault.kind), target: targetLabel(doc, fault.target) });
             return (
               <li key={fault.id} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1 text-sm">
                 <span className="text-text">
@@ -141,7 +143,7 @@ export function OpticsFaults({ projectId, doc, editable }: { projectId: string; 
               setTargetValue("");
             }}
           >
-            {FAULT_KINDS.map((value) => (
+            {OPTICAL_FAULT_KINDS.map((value) => (
               <option key={value} value={value}>
                 {t.faultKinds[value]}
               </option>

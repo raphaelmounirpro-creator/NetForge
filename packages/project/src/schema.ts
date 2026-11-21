@@ -29,7 +29,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 34;
+export const CURRENT_SCHEMA_VERSION = 35;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -428,7 +428,17 @@ const linkSchema = z.strictObject({
   copper: copperSchema.nullable(),
 });
 
-export const FAULT_KINDS = ["cut", "bend", "dirty-connector", "bad-splice", "polish-mismatch"] as const;
+/** Pannes optiques (fibre, connecteur, épissure). */
+export const OPTICAL_FAULT_KINDS = ["cut", "bend", "dirty-connector", "bad-splice", "polish-mismatch"] as const;
+/**
+ * Défauts d'un câble cuivre (v35), sur un lien cuivre :
+ * - paire ouverte, court-circuit (dans une paire ou avec une autre paire), câble écrasé : à une distance ;
+ * - paire inversée, paires croisées, paire dédoublée : au connecteur d'une extrémité.
+ */
+export const COPPER_FAULT_KINDS = ["pair-open", "pair-short", "pair-reversed", "pairs-crossed", "split-pair", "crushed"] as const;
+export const FAULT_KINDS = [...OPTICAL_FAULT_KINDS, ...COPPER_FAULT_KINDS] as const;
+/** Paires d'un câble à paires torsadées, par couleur (TIA-568 : paire 1 bleue, 2 orange, 3 verte, 4 marron). */
+export const COPPER_PAIRS = ["blue", "orange", "green", "brown"] as const;
 
 /**
  * Panne injectée par le formateur : une perte supplémentaire (distincte de la
@@ -447,9 +457,16 @@ const faultSchema = z.strictObject({
   /**
    * Coupure ou courbure (v15) : distance en mètres depuis la première extrémité
    * du lien, choisie par le formateur ; null si elle n'est pas renseignée
-   * (l'OTDR ne la localise alors qu'à la section de fibre près).
+   * (l'OTDR ne la localise alors qu'à la section de fibre près). Défaut cuivre
+   * (v35) : obligatoire pour une paire ouverte, un court-circuit ou un écrasement.
    */
   positionM: z.number().min(0).max(LIMITS.maxFiberLength).nullable(),
+  /** Défaut cuivre (v35) : paire concernée (null pour une panne optique, une paire dédoublée ou un écrasement). */
+  pair: z.enum(COPPER_PAIRS).nullable(),
+  /** Seconde paire : court-circuit entre deux paires, paires croisées ; null sinon. */
+  otherPair: z.enum(COPPER_PAIRS).nullable(),
+  /** Extrémité du lien (0 ou 1) dont le connecteur porte le défaut : paire inversée, paires croisées, paire dédoublée ; null sinon. */
+  end: z.union([z.literal(0), z.literal(1)]).nullable(),
 });
 
 const coordinateSchema = z.number().min(-LIMITS.maxCoordinate).max(LIMITS.maxCoordinate);
@@ -575,4 +592,6 @@ export type CopperShielding = Copper["shielding"];
 export type CopperWiring = Copper["ends"][number];
 export type Fault = NfgDocument["faults"][number];
 export type FaultKind = Fault["kind"];
+export type CopperFaultKind = (typeof COPPER_FAULT_KINDS)[number];
+export type CopperPair = (typeof COPPER_PAIRS)[number];
 export type FaultTarget = Fault["target"];

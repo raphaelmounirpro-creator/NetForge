@@ -1,18 +1,30 @@
-import { cableSupports, commonSpeeds, crossingResolved, isCrossover, type Copper, type CopperProfile, type EthernetSpeed } from "@netforge/project";
+import { SPEED_REQUIREMENTS, commonSpeeds, type CopperProfile, type EthernetSpeed } from "@netforge/project";
+import { qualityFailures, type QualityFailure } from "./cable-test.js";
+import { pairPaths, type CableModel } from "./wiring.js";
 
 /**
- * Couche physique d'un câble cuivre (v34), figée pour une exécution : établie
- * une fois au démarrage d'après le câble et les profils des deux ports
- * (docs/protocols/cuivre.md). Aucune part de hasard.
+ * Couche physique d'un câble cuivre (v34, défauts de paires en v35), figée
+ * pour une exécution : établie une fois au démarrage d'après le câble, ses
+ * défauts et les profils des deux ports (docs/protocols/cuivre.md). Aucune
+ * part de hasard.
  * - « ok » : plus haut débit commun aux deux ports ;
- * - « limited » : débit inférieur, le câble ne remplit pas les conditions des débits supérieurs ;
+ * - « limited » : débit inférieur (câble hors des conditions des débits supérieurs, ou repli de débit) ;
  * - « out-of-spec » : aucun débit dont le câble remplit les conditions ; plus bas débit commun, hors spécification ;
  * - « no-link » : aucun lien.
  */
 export type PhyStatus = "ok" | "limited" | "out-of-spec" | "no-link";
 
-/** Cause d'un lien limité, hors spécification ou absent. */
-export type PhyReason = "crossing" | "no-common-speed" | "cable";
+/**
+ * Cause d'un lien limité, hors spécification ou absent :
+ * - crossing : croisement non résolu (tranche 1) ; no-common-speed : aucun débit commun ;
+ * - cable : catégorie, longueur ou atténuation hors des conditions du débit ;
+ * - pairs : paire 1-2 ou 3-6 coupée ou en court-circuit (aucune autonégociation) ;
+ * - wiring : les paires 1-2 et 3-6 n'arrivent pas sur les paires 1-2 et 3-6 de l'autre extrémité ;
+ * - polarity : paire inversée, sans correction de polarité aux deux ports ;
+ * - four-pairs : paires 4-5 ou 7-8 inutilisables pour un débit à quatre paires ;
+ * - next, return-loss : diaphonie ou réflexions hors des limites du débit.
+ */
+export type PhyReason = "crossing" | "no-common-speed" | "cable" | "pairs" | "wiring" | "polarity" | "four-pairs" | "next" | "return-loss";
 
 export interface PhyLink {
   readonly status: PhyStatus;
@@ -21,7 +33,7 @@ export interface PhyLink {
   /** Plus haut débit commun aux deux ports (null s'il n'y en a aucun). */
   readonly maxSpeedMbps: EthernetSpeed | null;
   readonly reason: PhyReason | null;
-  /** Câble croisé (brochages différents aux deux extrémités). */
+  /** Câble croisé : la paire 1-2 d'une extrémité arrive sur la paire 3-6 de l'autre. */
   readonly crossover: boolean;
   /** Croisement assuré par un port à croisement automatique. */
   readonly autoMdix: boolean;
@@ -32,23 +44,56 @@ export function unprofiledPhy(speedMbps: number): PhyLink {
   return { status: "ok", speedMbps: speedMbps as EthernetSpeed, maxSpeedMbps: speedMbps as EthernetSpeed, reason: null, crossover: false, autoMdix: false };
 }
 
+const QUALITY_ORDER: readonly QualityFailure[] = ["cable", "next", "return-loss"];
+const qualityReason = (failures: readonly QualityFailure[]): PhyReason => QUALITY_ORDER.find((item) => failures.includes(item)) ?? "cable";
+
 /**
  * Établissement du lien :
- * 1. sans croisement automatique, un nombre impair de croisements est nécessaire, sinon aucun lien ;
- * 2. le lien prend le plus haut débit commun dont le câble remplit les conditions (catégorie, longueur) ;
- * 3. si aucun ne les remplit : aucun lien si l'un des ports a le profil « no-link », sinon le plus bas
- *    débit commun, signalé hors spécification.
+ * 1. l'autonégociation passe par les paires 1-2 et 3-6 : intactes, arrivant sur les paires 1-2 et 3-6
+ *    de l'autre extrémité ; sans croisement automatique, un nombre impair de croisements ; une paire
+ *    inversée exige la correction de polarité aux deux ports. Sinon, aucun lien ;
+ * 2. les débits à quatre paires exigent aussi les paires 4-5 et 7-8 intactes, chacune arrivant sur une
+ *    paire (l'ordre des paires et leur polarité sont corrigés par le récepteur). Sinon, si le plus haut
+ *    débit commun est à quatre paires, le lien n'existe que si l'un des ports se replie (repli de débit) ;
+ * 3. le lien prend le plus haut débit restant dont le câble remplit les conditions (catégorie, longueur,
+ *    atténuation, NEXT, return loss) ;
+ * 4. si aucun ne les remplit : aucun lien si l'un des ports a le profil « no-link », sinon le plus bas
+ *    débit restant, signalé hors spécification.
  */
-export function resolvePhy(copper: Copper, a: CopperProfile, b: CopperProfile): PhyLink {
-  const crossover = isCrossover(copper);
+export function resolvePhy(model: CableModel, a: CopperProfile, b: CopperProfile): PhyLink {
+  const paths = pairPaths(model, 0);
+  const path = (pair: "1-2" | "3-6") => paths.find((item) => item.pair === pair);
+  const first = path("1-2");
+  const second = path("3-6");
+  const crossover = first?.farPair === "3-6";
   const autoMdix = a.autoMdix || b.autoMdix;
   const speeds = commonSpeeds(a, b);
   const maxSpeedMbps = speeds[0] ?? null;
   const base = { maxSpeedMbps, crossover, autoMdix };
-  if (maxSpeedMbps === null) return { ...base, status: "no-link", speedMbps: null, reason: "no-common-speed" };
-  if (!crossingResolved(copper, a, b)) return { ...base, status: "no-link", speedMbps: null, reason: "crossing" };
-  const supported = speeds.find((speed) => cableSupports(copper, speed));
-  if (supported !== undefined) return { ...base, status: supported === maxSpeedMbps ? "ok" : "limited", speedMbps: supported, reason: supported === maxSpeedMbps ? null : "cable" };
-  if (a.outOfSpec === "no-link" || b.outOfSpec === "no-link") return { ...base, status: "no-link", speedMbps: null, reason: "cable" };
-  return { ...base, status: "out-of-spec", speedMbps: speeds[speeds.length - 1] ?? maxSpeedMbps, reason: "cable" };
+  const none = (reason: PhyReason): PhyLink => ({ ...base, status: "no-link", speedMbps: null, reason });
+  if (maxSpeedMbps === null) return none("no-common-speed");
+  if (!first || !second || !first.intact || !second.intact) return none("pairs");
+  const landing = [first.farPair, second.farPair];
+  if (!landing.every((pair) => pair === "1-2" || pair === "3-6") || first.farPair === second.farPair) return none("wiring");
+  const crossings = (crossover ? 1 : 0) + (a.mdi === "mdi-x" ? 1 : 0) + (b.mdi === "mdi-x" ? 1 : 0);
+  if (!autoMdix && crossings % 2 === 0) return none("crossing");
+  const polarity = a.autoPolarity && b.autoPolarity;
+  if ((first.reversed || second.reversed) && !polarity) return none("polarity");
+
+  const fourPairs = paths.every((item) => item.intact && item.farPair !== null && (polarity || !item.reversed));
+  const fourPairSpeed = (speed: EthernetSpeed) => SPEED_REQUIREMENTS[speed].pairs === 4;
+  if (!fourPairs && fourPairSpeed(maxSpeedMbps) && !a.downshift && !b.downshift) return none("four-pairs");
+  const usable = fourPairs ? speeds : speeds.filter((speed) => !fourPairSpeed(speed));
+  const lowest = usable[usable.length - 1];
+  if (lowest === undefined) return none("four-pairs");
+
+  const failures = new Map(usable.map((speed) => [speed, qualityFailures(model, speed)]));
+  const supported = usable.find((speed) => failures.get(speed)?.length === 0);
+  if (supported !== undefined) {
+    if (supported === maxSpeedMbps) return { ...base, status: "ok", speedMbps: supported, reason: null };
+    return { ...base, status: "limited", speedMbps: supported, reason: fourPairs ? qualityReason(failures.get(maxSpeedMbps) ?? []) : "four-pairs" };
+  }
+  const reason = qualityReason(failures.get(lowest) ?? []);
+  if (a.outOfSpec === "no-link" || b.outOfSpec === "no-link") return none(reason);
+  return { ...base, status: "out-of-spec", speedMbps: lowest, reason };
 }

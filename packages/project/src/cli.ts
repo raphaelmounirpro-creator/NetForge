@@ -150,6 +150,8 @@ export type CliRequest =
   | { readonly kind: "show-cloud" }
   | { readonly kind: "show-wifi" }
   | { readonly kind: "show-poe" }
+  /** Diagnostic du câble par le PHY du port (réflectométrie, v35). */
+  | { readonly kind: "cable-test"; readonly portId: string }
   | { readonly kind: "wifi-connect"; readonly ssid: string; readonly passphrase: string | null; readonly identity: string | null; readonly password: string | null }
   | { readonly kind: "wifi-disconnect" }
   | { readonly kind: "wifi-accept" }
@@ -2028,6 +2030,24 @@ const COMMANDS: readonly CommandSpec[] = [
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-poe" } }),
+  },
+  {
+    id: "cable-test",
+    words: ["cable-test"],
+    syntax: "<port>",
+    modes: ALL_MODES,
+    devices: CONFIGURABLE_DEVICES,
+    required: ["port"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      const [portText = ""] = args;
+      const portId = portText.toLowerCase();
+      if (findPort(device.model, portId)?.medium !== "rj45") {
+        const ports = getModel(device.model).ports.filter((item) => item.medium === "rj45").map((item) => item.id);
+        return fail(mode, "cli.unknown-port", { port: portText, ports: ports.join(", ") });
+      }
+      return ok(mode, { request: { kind: "cable-test", portId } });
+    },
   },
   {
     id: "cable",

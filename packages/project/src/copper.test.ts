@@ -43,7 +43,7 @@ describe("Câblage cuivre : profils des ports", () => {
     expect(copperProfileOf("S-24X", "te4")).toMatchObject({ mdi: "mdi-x", autoMdix: true, speeds: [100, 1000, 10000] });
     expect(copperProfileOf("S-24X", "ge24")?.speeds).toEqual([10, 100, 1000]);
     expect(copperProfileOf("OLT-16", "pon1")).toBeNull();
-    expect(CATALOG_VERSION).toBe(9);
+    expect(CATALOG_VERSION).toBe(10);
   });
 
   it("règles du câble : croisement, catégories et longueurs exigées par chaque débit, blindage des catégories 7 et 7A", () => {
