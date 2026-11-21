@@ -1,10 +1,11 @@
-# Câblage cuivre : câbles, profils de ports, couche physique, défauts, testeur, brassage et vue physique
+# Câblage physique : cuivre, défauts, testeur, brassage, vue physique, modules SFP et fibre Ethernet
 
 Niveau : pédagogique simplifié.
 - **Tranche 1 de la phase 12** : câble à paires torsadées décrit dans le projet (catégorie, blindage, brochage, longueur réelle) et profil cuivre de chaque port RJ45. L'établissement du lien et son débit sont calculés une fois au démarrage de la simulation.
 - **Tranche 2** : défauts de paires injectés par le formateur, leur effet sur le lien selon le profil des ports, et un testeur de câble pédagogique.
 - **Tranche 3** : panneau de brassage et prise murale passifs, canal de bout en bout à travers eux, mesure du lien permanent ou du canal, étiquettes des câbles et des ports.
 - **Tranche 4** : vue physique (ville, bâtiment, étage, local, baie), placement des équipements, brassage visible ; longueurs issues des câbles, indépendantes de la vue logique.
+- **Tranche 5** : emplacements de modules SFP/SFP+, modules cuivre et optiques, fibre multimode pour les liens Ethernet optiques, incompatibilités module/fibre, remplacement à chaud selon le profil.
 
 Aucune part de hasard. Les mesures de transmission sont celles d'un **modèle NetForge**, ni normatives ni une certification.
 
@@ -52,6 +53,18 @@ Pages publiques consultées le 2026-11-20 (texte source téléchargé), qui cite
   - désignations des blindages (U/UTP, F/UTP, U/FTP, S/FTP…).
 - Wikipédia (anglais), « Cable tester » : un testeur vérifie que chaque liaison prévue existe (sinon « ouvert ») et qu'aucune liaison imprévue n'existe (« court-circuit ») ; un fil qui arrive au mauvais endroit est « mal câblé ». Les testeurs de signal mesurent aussi l'atténuation et la diaphonie.
 - Wikipédia (anglais), « Time-domain reflectometer » : la réflectométrie localise un défaut par le temps d'aller-retour de l'impulsion réfléchie et la vitesse de propagation.
+- Pages consultées le 2026-11-21 (texte source téléchargé) :
+  - Wikipédia (anglais), « Gigabit Ethernet » :
+    - 1000BASE-SX : multimode, 770 à 860 nm ; 220 m (62,5 µm, 160 MHz·km), 275 m (62,5 µm, 200 MHz·km), 500 m (50 µm, 400 MHz·km), 550 m (50 µm, 500 MHz·km) (IEEE 802.3, tableau 38-2) ;
+    - 1000BASE-LX : 1 270 à 1 355 nm ; 5 km en monomode ; 550 m sur les fibres multimodes courantes, avec un cordon de conditionnement au-delà de 300 m.
+  - Wikipédia (anglais), « 10 Gigabit Ethernet » :
+    - 10GBASE-SR : 850 nm ; 33 m (OM1), 82 m (OM2), 300 m (OM3), 400 m (OM4) ;
+    - 10GBASE-LR : 1 310 nm, monomode OS2, 10 km ;
+    - un lien peut avoir des formats de module différents à ses extrémités, pourvu que le type de port (par exemple 10GBASE-SR) soit identique.
+  - Wikipédia (anglais), « Small Form-factor Pluggable » :
+    - module enfichable à chaud (hot-pluggable) ;
+    - un module SFP 1000BASE-T ne fonctionne en général pas à 100 Mb/s.
+  - Wikipédia (anglais), « Multi-mode optical fiber » : classes OM1 à OM4 (ISO/IEC 11801, TIA-492-AAAD pour OM4), cœur de 62,5 µm (OM1) ou 50 µm.
 - Noyau Linux, documentation de l'interface ethtool netlink et outil `ethtool` (fichiers source téléchargés) :
   - le test de câble d'un PHY donne, par paire (A à D), un code OK, OPEN, SAME_SHORT (court-circuit dans la paire) ou CROSS_SHORT (avec une autre paire), et la distance du défaut ;
   - réglage `downshift` : « Link speed downshift after N failed 1000BASE-T auto-negotiation attempts. Downshift is useful where cable does not have the 4 pairs instance. » Le repli de débit est une fonction facultative du PHY.
@@ -205,6 +218,51 @@ Validation :
 
 Retirer un équipement retire son placement. **Migration v36 → v37** : vue physique vide ; catalogue 11 → 12 (hauteurs en baie).
 
+## Modules SFP et fibre Ethernet (format v38, catalogue 13)
+
+Emplacements de modules (port de support « sfp ») :
+- **S-24S** : switch à 24 ports gigabit et 4 emplacements SFP/SFP+ (sfp1 à sfp4), **remplaçables à chaud** ;
+- **R-300** : routeur à 2 ports gigabit et 2 emplacements (sfp0, sfp1), **non remplaçables à chaud** (choix du profil NetForge, pour rendre la différence observable).
+
+Modules (`device.modules`, par emplacement) :
+
+| Module | Type de port | Support | Fibres admises et portée |
+|---|---|---|---|
+| SFP-T | 1000BASE-T | RJ45 | câble cuivre ; 1 Gb/s seulement (aucun débit commun avec un port 10/100) |
+| SFP-SX | 1000BASE-SX, 850 nm | LC | OM1 275 m ; OM2, OM3, OM4 550 m |
+| SFP-LX | 1000BASE-LX, 1 310 nm | LC | monomode 5 km ; OM1 à OM4 550 m |
+| SFP+-SR | 10GBASE-SR, 850 nm | LC | OM1 33 m, OM2 82 m, OM3 300 m, OM4 400 m |
+| SFP+-LR | 10GBASE-LR, 1 310 nm | LC | monomode 10 km |
+
+- La portée OM3 et OM4 du 1000BASE-SX est celle de la fibre 50 µm à 500 MHz·km (550 m), valeur la plus prudente : les fabricants annoncent davantage, la norme citée non.
+- Le cordon de conditionnement du 1000BASE-LX en multimode n'est pas modélisé.
+
+Support effectif d'un emplacement : celui de son module (câble cuivre pour SFP-T, fibre pour un module optique). Règles :
+- un câble branché sur un emplacement vide est refusé (`module.missing`) ;
+- un module dont le support ne convient pas au câble branché est refusé (`link.incompatible-media`) ;
+- un module ne s'insère que dans un emplacement (`module.not-a-cage`).
+- Raccordement automatique : jarretière multimode **OM3** de 2 m entre deux modules qui n'admettent pas le monomode, fibre monomode par défaut sinon.
+
+**Fibres** : G.652.D et G.657.A2 (monomodes), et désormais **OM1 à OM4** (multimodes). Le multimode est réservé aux liens Ethernet entre modules : sur le réseau FTTH, dont le bilan suppose une fibre monomode, il est refusé (`link.multimode-ftth`).
+
+**Lien Ethernet optique** (établi par le moteur au démarrage) : les deux modules doivent être du même type de port. La fibre doit être admise par ce type et ne pas dépasser sa portée. Sinon, aucun lien, expliqué à 0 s :
+- `no-module` : emplacement vide ;
+- `module-mismatch` : par exemple SX d'un côté, LX de l'autre ;
+- `fiber-mode` : par exemple SX sur une fibre monomode ;
+- `fiber-reach` : par exemple 10GBASE-SR sur 100 m d'OM2.
+
+Au-delà de la portée, il n'y a aucun lien (profil NetForge, sans panne aléatoire). Le module cuivre SFP-T suit les règles du câble cuivre (tranches 1 à 3).
+
+**Remplacement à chaud** (vue Simulation, panneau d'exécution de l'équipement, section « Modules ») :
+- **S-24S** :
+  - le module se retire ou se remplace pendant la simulation ;
+  - seul ce port perd son lien, puis le rétablit d'après le nouveau module (ou l'explique s'il est incompatible) ;
+  - le reste du switch continue (`module.removed`, `module.inserted`).
+- **R-300** :
+  - aucun remplacement proposé pendant la simulation ; la commande est refusée (`command.not-hot-swappable`) ;
+  - l'équipement doit être arrêté : on change le module dans le projet (propriétés de l'emplacement), puis on réinitialise la simulation.
+- Un remplacement à chaud est un geste physique de la simulation, comme couper un câble : il ne modifie pas le projet.
+
 ## PoE (alternative A, modèle NetForge)
 
 La source (SC-24P) alimente par ses paires 1-2 et 3-6. L'alimentation est refusée (`poe.denied`, cause « pairs ») si :
@@ -334,7 +392,6 @@ En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : d
 - **Connecteurs** : la classe F (catégorie 7) suppose des connecteurs dédiés (GG45, TERA) que NetForge ne modélise pas ; un câble de catégorie 7 ou 7A est traité comme une catégorie 6A pour les débits.
 - **Hors de ces tranches** :
   - réparations par l'élève (refaire une terminaison, remplacer un cordon) et critères d'exercice sur le cuivre ;
-  - modules SFP et fibre Ethernet (tranche 5) ;
   - câbles coaxiaux et téléphoniques (phase 13) ;
   - liaisons série et câble console (à planifier).
 
@@ -383,6 +440,17 @@ En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : d
   - longueur indépendante du symbole et du placement ;
   - migration v36 → v37.
 - `apps/web/src/features/physical/format.test.ts` : chemins et placements en clair.
+- `packages/project/src/modules.test.ts` :
+  - emplacements, support et débit effectifs ;
+  - raccordement automatique et refus ;
+  - multimode refusé en FTTH ;
+  - migration v37 → v38.
+- `packages/engine/src/modules.test.ts` (scénario `moduleScenario`) :
+  - lien optique, ping et débit mesuré ;
+  - incompatibilités expliquées ;
+  - portées par type de fibre ;
+  - module SFP-T ;
+  - remplacement à chaud sur S-24S, refus sur R-300.
 - `apps/web/src/features/simulation/fingerprint.test.ts` : un défaut cuivre rend la simulation périmée, une panne optique non.
 - `apps/web/e2e/copper.spec.ts` :
   - aucun lien expliqué, câble croisé au formulaire, ping réussi, voyant à 100 Mb/s ;
@@ -404,3 +472,9 @@ En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : d
   - switch et panneau placés en baie, poste dans le local, poste refusé en baie ;
   - élévation et brassage de la baie ;
   - longueurs inchangées après déplacement du symbole.
+- `apps/web/e2e/modules.spec.ts` :
+  - module multimode sur fibre monomode : aucun lien expliqué ;
+  - fibre OM3 au formulaire et ping ;
+  - module retiré puis remis à chaud sur S-24S ;
+  - aucun remplacement proposé sur R-300 ;
+  - module réglé dans les propriétés, câble incompatible refusé.

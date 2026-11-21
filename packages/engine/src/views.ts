@@ -1,3 +1,4 @@
+import type { ModuleId } from "@netforge/project";
 import type { DeviceKind, FirewallAction, FirewallZone, SsidSecurity, WebCategory, WeekDay } from "@netforge/project";
 import type { PhyLink } from "./phy.js";
 import type { MacAddress } from "./mac.js";
@@ -553,6 +554,8 @@ export interface AccessPointView {
 }
 
 export interface DeviceView {
+  /** Modules insérés par emplacement (v38), après remplacements à chaud éventuels. */
+  readonly modules: Readonly<Record<string, ModuleId>>;
   readonly deviceId: string;
   readonly name: string;
   readonly kind: DeviceKind;

@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 37,
+  "schemaVersion": 38,
   "models": {
-    "catalog": 12
+    "catalog": 13
   },
   "metadata": {
     "id": "scenario-xgs-pon",
@@ -18,63 +18,72 @@
         "model": "OLT-XGS-8",
         "name": "OLT1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "odf1",
         "model": "ODF-12",
         "name": "ODF1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "cpl1",
         "model": "SPL-64",
         "name": "CPL1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "pto1",
         "model": "PTO",
         "name": "PTO1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "pto2",
         "model": "PTO",
         "name": "PTO2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "pto3",
         "model": "PTO",
         "name": "PTO3",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "ont1",
         "model": "ONT-10G",
         "name": "ONT1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "ont2",
         "model": "ONT-10G",
         "name": "ONT2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "ont3",
         "model": "ONT-1G",
         "name": "ONT3",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       }
     ],
     "links": [

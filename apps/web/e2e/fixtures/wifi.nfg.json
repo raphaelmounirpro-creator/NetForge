@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 37,
+  "schemaVersion": 38,
   "models": {
-    "catalog": 12
+    "catalog": 13
   },
   "metadata": {
     "id": "wifi",
@@ -18,63 +18,72 @@
         "model": "CLOUD-1",
         "name": "CLOUD",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "r2",
         "model": "R-200",
         "name": "R2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "r1",
         "model": "R-200",
         "name": "R1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "sw1",
         "model": "SC-24P",
         "name": "SW1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "ap1",
         "model": "AP-1",
         "name": "AP1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "pc1",
         "model": "PC",
         "name": "PC1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "lap1",
         "model": "LAPTOP-1",
         "name": "LAP1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "lap2",
         "model": "LAPTOP-1",
         "name": "LAP2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "srv",
         "model": "PC",
         "name": "SRV",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       }
     ],
     "links": [

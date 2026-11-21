@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 37,
+  "schemaVersion": 38,
   "models": {
-    "catalog": 12
+    "catalog": 13
   },
   "metadata": {
     "id": "cloud",
@@ -18,49 +18,56 @@
         "model": "CLOUD-1",
         "name": "CLOUD",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "r2",
         "model": "R-200",
         "name": "R2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "fw1",
         "model": "NG-100",
         "name": "FW1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "sw1",
         "model": "SC-24P",
         "name": "SW1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "pc1",
         "model": "PC",
         "name": "PC1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "pc2",
         "model": "PC",
         "name": "PC2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "pc3",
         "model": "PC",
         "name": "PC3",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       }
     ],
     "links": [

@@ -68,8 +68,11 @@ export const DEFAULT_COPPER: Copper = { category: "6", shielding: "U/UTP", ends:
  * - cordon de 2 m, non blindé, modifiable ensuite.
  */
 export function automaticCopper(modelA: DeviceModelId, portA: string, modelB: DeviceModelId, portB: string): Copper {
-  const a = copperProfileOf(modelA, portA);
-  const b = copperProfileOf(modelB, portB);
+  return automaticCopperFor(copperProfileOf(modelA, portA), copperProfileOf(modelB, portB));
+}
+
+/** Même choix à partir des profils effectifs (module cuivre d'un emplacement compris). */
+export function automaticCopperFor(a: CopperProfile | null, b: CopperProfile | null): Copper {
   if (!a || !b) return { ...DEFAULT_COPPER, ends: [...DEFAULT_COPPER.ends] };
   const crossover = !a.autoMdix && !b.autoMdix && a.mdi === b.mdi;
   const top = commonSpeeds(a, b)[0];

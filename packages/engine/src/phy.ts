@@ -1,4 +1,4 @@
-import { SPEED_REQUIREMENTS, commonSpeeds, type CopperProfile, type EthernetSpeed } from "@netforge/project";
+import { SPEED_REQUIREMENTS, commonSpeeds, type CopperProfile, type EthernetSpeed, type Fiber, type ModuleSpec } from "@netforge/project";
 import { qualityFailures, type QualityFailure } from "./cable-test.js";
 import { pairPaths, type CableModel } from "./wiring.js";
 
@@ -23,9 +23,25 @@ export type PhyStatus = "ok" | "limited" | "out-of-spec" | "no-link";
  * - polarity : paire inversée, sans correction de polarité aux deux ports ;
  * - four-pairs : paires 4-5 ou 7-8 inutilisables pour un débit à quatre paires ;
  * - next, return-loss : diaphonie ou réflexions hors des limites du débit ;
- * - incomplete (v36) : chaîne de câbles interrompue sur un panneau ou une prise sans continuité.
+ * - incomplete (v36) : chaîne de câbles interrompue sur un panneau ou une prise sans continuité ;
+ * - no-module (v38) : emplacement SFP vide ; module-mismatch : modules de types différents aux deux bouts ;
+ *   fiber-mode : fibre non admise par le module (multimode/monomode) ; fiber-reach : fibre plus longue que sa portée.
  */
-export type PhyReason = "crossing" | "no-common-speed" | "cable" | "pairs" | "wiring" | "polarity" | "four-pairs" | "next" | "return-loss" | "incomplete";
+export type PhyReason =
+  | "crossing"
+  | "no-common-speed"
+  | "cable"
+  | "pairs"
+  | "wiring"
+  | "polarity"
+  | "four-pairs"
+  | "next"
+  | "return-loss"
+  | "incomplete"
+  | "no-module"
+  | "module-mismatch"
+  | "fiber-mode"
+  | "fiber-reach";
 
 export interface PhyLink {
   readonly status: PhyStatus;
@@ -100,4 +116,20 @@ export function resolvePhy(model: CableModel, a: CopperProfile, b: CopperProfile
   const reason = qualityReason(failures.get(lowest) ?? []);
   if (a.outOfSpec === "no-link" || b.outOfSpec === "no-link") return none(reason);
   return { ...base, status: "out-of-spec", speedMbps: lowest, reason };
+}
+
+/**
+ * Lien Ethernet optique entre deux modules (v38), établi au démarrage ou au
+ * remplacement d'un module : les deux modules doivent être du même type de port
+ * optique (même norme, même longueur d'onde), la fibre admise par ce type et
+ * pas plus longue que sa portée. Sinon, aucun lien, cause expliquée.
+ */
+export function resolveOpticalPhy(a: ModuleSpec | null, b: ModuleSpec | null, fiber: Fiber): PhyLink {
+  const none = (reason: PhyReason, max: EthernetSpeed | null = null): PhyLink => ({ status: "no-link", speedMbps: null, maxSpeedMbps: max, reason, crossover: false, autoMdix: false });
+  if (a?.kind !== "optical" || b?.kind !== "optical") return none("no-module");
+  if (a.standard !== b.standard) return none("module-mismatch");
+  const reach = a.reachM[fiber.type];
+  if (reach === undefined) return none("fiber-mode", a.speedMbps);
+  if (fiber.length > reach) return none("fiber-reach", a.speedMbps);
+  return { status: "ok", speedMbps: a.speedMbps, maxSpeedMbps: a.speedMbps, reason: null, crossover: false, autoMdix: false };
 }

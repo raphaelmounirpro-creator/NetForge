@@ -25,7 +25,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 12 — Cuivre et câblage physique
 
-**État : en cours.** Phase 11 validée par le propriétaire le 2026-11-20 (« lance la 12 »). Tranche 1 (câbles cuivre et couche physique) terminée et vérifiée le 2026-11-20 ; découpage et choix : D-083. Tranche 2 (défauts de paires et testeur) terminée et vérifiée le 2026-11-21, valeurs du testeur selon un modèle pédagogique NetForge (choix du propriétaire, « 2 modèle pédagogique ») ; choix : D-084. Tranche 3 (panneaux, prises, étiquetage et brassage) terminée et vérifiée le 2026-11-21 ; choix : D-085. Tranche 4 (vue physique) terminée et vérifiée le 2026-11-21 ; choix : D-086.
+**État : en cours.** Phase 11 validée par le propriétaire le 2026-11-20 (« lance la 12 »). Tranche 1 (câbles cuivre et couche physique) terminée et vérifiée le 2026-11-20 ; découpage et choix : D-083. Tranche 2 (défauts de paires et testeur) terminée et vérifiée le 2026-11-21, valeurs du testeur selon un modèle pédagogique NetForge (choix du propriétaire, « 2 modèle pédagogique ») ; choix : D-084. Tranche 3 (panneaux, prises, étiquetage et brassage) terminée et vérifiée le 2026-11-21 ; choix : D-085. Tranche 4 (vue physique) terminée et vérifiée le 2026-11-21 ; choix : D-086. Tranche 5 (modules SFP et fibre Ethernet) terminée et vérifiée le 2026-11-21 ; choix : D-087. **Toutes les tranches de la phase 12 sont livrées ; phase en attente de validation du propriétaire.**
 
 ### Périmètre retenu
 
@@ -77,7 +77,7 @@ La ligne « phase 12 » de la feuille de route (A-EQ-02 à A-EQ-04, CU-01, CU-02
 | Défauts et testeur | Chaque défaut de paire détecté par le testeur avec sa position ; effet sur le lien conforme au profil ; verdict expliqué, mention « pas une certification » | atteint : `engine/cabling.test.ts` (réflectométrie et schéma de câblage depuis chaque extrémité, effet de chaque défaut selon le profil avec repli mesuré sur la trace, PoE, verdicts et mesures recalculés, diagnostic du port), `project/cable-faults.test.ts` (paramètres, refus, doublons, migration v34 → v35, `cable-test`), `i18n/cabling.test.ts`, `fingerprint.test.ts`, `cabling.spec.ts` ; [fiche](protocols/cuivre.md) |
 | Panneaux et brassage | Ping de bout en bout à travers prise, lien permanent, panneau et cordon ; mesure du lien permanent et du canal ; étiquettes visibles | atteint : `engine/patching.test.ts` (canal de bout en bout, ping et débit mesuré, coupure d'un câble de la chaîne, longueur du canal, défaut du lien permanent localisé depuis chaque port, lien permanent croisé, mesure du lien permanent et du canal), `project/patching.test.ts` (modèles, raccordement automatique, chaîne, boucle à travers un panneau, étiquettes, migration v35 → v36), `i18n/cabling.test.ts`, `patching.spec.ts` ; [fiche](protocols/cuivre.md) |
 | Vue physique | Équipement placé dans une baie ; longueur d'un câble inchangée quand on déplace les symboles en vue logique | atteint : `project/physical.test.ts` (lieux, baie, placements, refus, longueur indépendante du symbole et du placement, migration v36 → v37), `physical/format.test.ts`, `physical.spec.ts` (placement en baie et dans le local, élévation, brassage, longueurs inchangées après déplacement au clavier du symbole) ; [fiche](protocols/cuivre.md) |
-| Modules | Module optique incompatible avec la fibre : aucun lien, explication ; remplacement à chaud selon le profil | à faire |
+| Modules | Module optique incompatible avec la fibre : aucun lien, explication ; remplacement à chaud selon le profil | atteint : `engine/modules.test.ts` (lien optique et débit mesuré, incompatibilités fibre/module/portée expliquées, portées par type de fibre, SFP-T, remplacement à chaud sur S-24S, refus sur R-300), `project/modules.test.ts` (support effectif, raccordement, refus, multimode refusé en FTTH, migration v37 → v38), `i18n/cabling.test.ts`, `fingerprint.test.ts`, `modules.spec.ts` ; [fiche](protocols/cuivre.md) |
 
 ## Phase 11 — Cloud Manager simulé : validée par le propriétaire (2026-11-20)
 
@@ -124,6 +124,19 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 | Diagnostic et rôles | Ping depuis un équipement géré et état de ses ports dans le Cloud Manager ; rôle en lecture seule sans modification possible | atteint : `engine/cloud-operations.test.ts` (ping depuis SW1 et le contrôleur, refus pour un routeur, ports rapportés), `project/operators.test.ts` (règle d'édition, dernier administrateur, console), `wifi.spec.ts` (formulaires désactivés en lecture seule, ping depuis SW1 et ports dans le Cloud Manager) ; [fiche](protocols/cloud-manager.md) |
 | Plusieurs sites | Modèle appliqué à deux sites ; carte et topologie cohérentes | atteint : `engine/cloud-sites.test.ts` (SSID du modèle diffusés dans deux sites, association), `project/templates.test.ts`, `wifi.spec.ts` (modèle créé et lié, carte et topologie, état en ligne après simulation) ; [fiche](protocols/cloud-manager.md) |
 | VPN intersites | VPN intersites établi automatiquement entre les pare-feux des sites et traversé | atteint : `engine/cloud-sites.test.ts` (tunnels établis seuls, ping par ESP sans NAT, politiques automatiques, hors maillage injoignable), `project/site-vpn.test.ts`, `cloud.spec.ts` (ping traversant le tunnel, état « établi » dans le Cloud Manager et sur la carte) ; [fiche](protocols/cloud-manager.md) |
+
+### Vérifications de la tranche modules SFP et fibre Ethernet (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 4 commitée (`78a7f69`), non poussée.
+- Sources consultées le 2026-11-21 (texte source téléchargé) : pages Wikipédia « Gigabit Ethernet », « Small Form-factor Pluggable », « Multi-mode optical fiber » ; « 10 Gigabit Ethernet » consultée le 2026-11-20 ; détail dans [protocols/cuivre.md](protocols/cuivre.md).
+- Défaut trouvé par le parcours navigateur et corrigé : changer la fibre d'un lien Ethernet optique ne rendait pas la simulation périmée (empreinte sans les fibres) ; l'empreinte inclut désormais les fibres entre équipements Ethernet (test).
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **926 tests (projet 321, moteur 385, client 165, API 53, contrats 2)** ;
+  - paquet principal 1 904,25 kB (532,69 kB gzip).
+- Parcours navigateur : `E2E_PORT=5180 PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e --workers=2` : **80 parcours sur 81** réussis en série complète, dont les 2 de `modules.spec.ts` ; l'échec, le tout premier parcours (`apps.spec.ts`), attendait la page des projets au démarrage à froid du serveur de développement ; relancé : **2 parcours sur 2**.
+- Inspection visuelle réelle (Edge, 1 440 px) : modules d'un emplacement dans les propriétés, section « Modules » du panneau d'exécution (S-24S : remplacement ; R-300 : explication), ping de bout en bout par la fibre ; titre de la section harmonisé avec les autres après inspection.
+- Format **v38**, catalogue **13**, moteur **0.35.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche vue physique (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 37,
+  "schemaVersion": 38,
   "models": {
-    "catalog": 12
+    "catalog": 13
   },
   "metadata": {
     "id": "scenario-loop",
@@ -18,28 +18,32 @@
         "model": "PC",
         "name": "PC1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "sw1",
         "model": "S-24",
         "name": "SW1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "pc2",
         "model": "PC",
         "name": "PC2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "sw2",
         "model": "S-24",
         "name": "SW2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       }
     ],
     "links": [

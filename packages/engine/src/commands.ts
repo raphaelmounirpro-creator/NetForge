@@ -1,3 +1,4 @@
+import type { ModuleId } from "@netforge/project";
 import type { TraceParams } from "./trace.js";
 
 /**
@@ -19,6 +20,16 @@ export type SimCommand =
       readonly type: "set-link";
       readonly linkId: string;
       readonly up: boolean;
+    }
+  | {
+      /**
+       * Remplacement à chaud (v38) : insère un module dans un emplacement SFP, ou le retire (null).
+       * Admis seulement si les emplacements du modèle se remplacent à chaud.
+       */
+      readonly type: "set-module";
+      readonly deviceId: string;
+      readonly portId: string;
+      readonly module: ModuleId | null;
     }
   | {
       /** Vide une table apprise : cache ARP (PC, routeur) ou table MAC (switch). */
@@ -93,6 +104,8 @@ export const COMMAND_ERROR_CODES = [
   "command.invalid-destination",
   "command.invalid-count",
   "command.unknown-link",
+  "command.not-a-cage",
+  "command.not-hot-swappable",
   "command.wrong-table",
   "command.not-dhcp-client",
   "command.invalid-name",

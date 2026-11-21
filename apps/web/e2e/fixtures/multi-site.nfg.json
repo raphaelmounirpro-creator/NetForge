@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 37,
+  "schemaVersion": 38,
   "models": {
-    "catalog": 12
+    "catalog": 13
   },
   "metadata": {
     "id": "multi-site",
@@ -18,56 +18,64 @@
         "model": "R-200",
         "name": "INET",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "fw1",
         "model": "NG-100",
         "name": "FW1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "fw2",
         "model": "NG-100",
         "name": "FW2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "cloud",
         "model": "CLOUD-1",
         "name": "CLOUD",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "sw1",
         "model": "SC-24P",
         "name": "SW1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "pc1",
         "model": "PC",
         "name": "PC1",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "sw2",
         "model": "SC-24P",
         "name": "SW2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       },
       {
         "id": "pc2",
         "model": "PC",
         "name": "PC2",
         "location": null,
-        "portLabels": {}
+        "portLabels": {},
+        "modules": {}
       }
     ],
     "links": [

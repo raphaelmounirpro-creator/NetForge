@@ -1,4 +1,4 @@
-import { connectPorts, findPort, freePorts, type NfgDocument } from "@netforge/project";
+import { connectPorts, effectiveMedium, freePorts, type NfgDocument } from "@netforge/project";
 import { useId, useState, type SubmitEvent } from "react";
 import { Button } from "../../../components/ui/Button";
 import { formatIssue, messages } from "../../../i18n";
@@ -26,10 +26,11 @@ export function ConnectForm({ projectId, doc, deviceId, disabled }: ConnectFormP
   const local = doc.topology.devices.find((device) => device.id === deviceId);
   const chosen = localPorts.includes(localPort) ? localPort : localPorts[0];
   // Seuls les ports de même support que le port local sont proposés (cuivre ↔ cuivre, fibre ↔ fibre).
-  const medium = local && chosen ? findPort(local.model, chosen)?.medium : undefined;
+  // Support effectif : celui du module inséré pour un emplacement SFP.
+  const medium = local && chosen ? effectiveMedium(local, chosen) : null;
   const remote = doc.topology.devices
     .filter((device) => device.id !== deviceId)
-    .map((device) => ({ device, ports: freePorts(doc, device.id).filter((port) => findPort(device.model, port)?.medium === medium) }))
+    .map((device) => ({ device, ports: medium === null ? [] : freePorts(doc, device.id).filter((port) => effectiveMedium(device, port) === medium) }))
     .filter((entry) => entry.ports.length > 0);
 
   if (localPorts.length === 0) return null;

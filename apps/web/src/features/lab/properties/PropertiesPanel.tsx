@@ -27,7 +27,9 @@ import {
   passThroughPort,
   setLinkLabel,
   setPortLabel,
+  effectiveMedium,
 } from "@netforge/project";
+import { ModuleForm } from "./ModuleForm";
 import { useMemo, useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { Notice } from "../../../components/ui/Notice";
@@ -281,7 +283,13 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                   )}
                 </div>
                 {port.medium === "wifi" && <p className="mt-2 text-xs text-text-muted">{t.wirelessPort}</p>}
-                {isCopperMedium(port.medium) && (
+                {port.medium === "sfp" && (
+                  <div className="mt-2 flex flex-col gap-1">
+                    <span className="text-xs text-text-muted">{t.cagePort}</span>
+                    <ModuleForm key={`${port.id}:${device.modules[port.id] ?? "-"}`} projectId={projectId} deviceId={device.id} portId={port.id} current={device.modules[port.id] ?? null} disabled={!editable} />
+                  </div>
+                )}
+                {isCopperMedium(effectiveMedium(device, port.id) ?? port.medium) && (
                   <div className="mt-2">
                     <SingleFieldForm
                       key={`${port.id}:label:${device.portLabels[port.id] ?? ""}`}

@@ -1,5 +1,5 @@
 import type { PhyLink, TraceParams } from "@netforge/engine";
-import { SPEED_REQUIREMENTS, type CopperCategory, type DeviceModelSpec, type EthernetSpeed } from "@netforge/project";
+import { isModuleId, MODULES, SPEED_REQUIREMENTS, type CopperCategory, type DeviceModelSpec, type EthernetSpeed } from "@netforge/project";
 import { fill, messages } from "./index";
 
 /** Textes du câblage cuivre : débits, causes d'un lien absent ou limité, voyants, ports d'un modèle. */
@@ -27,7 +27,18 @@ function reasonKey(params: TraceParams): keyof typeof c.reasons | null {
   const reason = params["reason"];
   const variant = params["speedMbps"] === null ? "no-link" : "limited";
   if (reason === "crossing") return params["crossover"] === true ? "crossing-crossed" : "crossing-straight";
-  if (reason === "no-common-speed" || reason === "pairs" || reason === "wiring" || reason === "polarity" || reason === "incomplete") return reason;
+  if (
+    reason === "no-common-speed" ||
+    reason === "pairs" ||
+    reason === "wiring" ||
+    reason === "polarity" ||
+    reason === "incomplete" ||
+    reason === "no-module" ||
+    reason === "module-mismatch" ||
+    reason === "fiber-mode" ||
+    reason === "fiber-reach"
+  )
+    return reason;
   if (reason === "cable" || reason === "four-pairs" || reason === "next" || reason === "return-loss") return `${reason}-${variant}`;
   return null;
 }
@@ -37,6 +48,25 @@ function outOfSpecValues(params: TraceParams, cable: string): Record<string, str
   const reason = params["reason"];
   if (reason === "next" || reason === "return-loss") return { outOfSpecText: c.outOfSpec[reason], outOfSpecTechnical: c.outOfSpecTechnical[reason] };
   return { outOfSpecText: cable, outOfSpecTechnical: fill(c.outOfSpecTechnical.cable, { cable }) };
+}
+
+/** Modules d'un lien optique (v38) : nom, norme, longueur d'onde, type de fibre et portée. */
+function moduleFields(params: TraceParams): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const [key, prefix] of [
+    ["module", ""],
+    ["otherModule", "other"],
+  ] as const) {
+    const value = params[key];
+    if (typeof value !== "string" || !isModuleId(value)) continue;
+    const spec = MODULES[value];
+    fields[prefix === "" ? "moduleText" : "otherModuleText"] = messages.modules[value];
+    fields[prefix === "" ? "standard" : "otherStandard"] = spec.standard;
+    if (prefix === "" && spec.kind === "optical") fields["wavelength"] = String(spec.wavelengthNm).replace(/\B(?=(\d{3})+$)/, " ");
+  }
+  if (typeof params["fiberType"] === "string") fields["fiberType"] = params["fiberType"];
+  if (typeof params["reachM"] === "number") fields["reach"] = String(params["reachM"]);
+  return fields;
 }
 
 /** Valeurs des gabarits « phy.* » : débits, câble et cause (débutant et technique). */
@@ -55,7 +85,13 @@ export function phyValues(params: TraceParams): Record<string, string> {
   Object.assign(values, outOfSpecValues(params, values["cableText"]));
   const key = reasonKey(params);
   if (key === null) return values;
-  const fields = { cable: values["cableText"], max: values["maxSpeedText"] ?? "", category: typeof category === "string" ? category : "", length: typeof length === "number" ? String(length).replace(".", ",") : "" };
+  const fields = {
+    cable: values["cableText"],
+    max: values["maxSpeedText"] ?? "",
+    category: typeof category === "string" ? category : "",
+    length: typeof length === "number" ? String(length).replace(".", ",") : "",
+    ...moduleFields(params),
+  };
   values["reasonText"] = fill(c.reasons[key], fields);
   if (key === "cable-limited" && isSpeed(max) && typeof category === "string") {
     const maxLength = SPEED_REQUIREMENTS[max].maxLengthM[category as CopperCategory];

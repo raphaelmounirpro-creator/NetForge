@@ -2,7 +2,7 @@
 // scénarios versionnés du moteur. Usage : pnpm build:packages, puis
 // node apps/web/e2e/fixtures/generate.mjs (un test unitaire vérifie la synchronisation).
 import { writeFileSync } from "node:fs";
-import { appsScenario, bgpScenario, dhcpScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, remoteAccessScenario, haScenario, domainsScenario, cloudScenario, wifiScenario, multiSiteScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario, copperScenario, cableFaultScenario, patchingScenario } from "@netforge/engine";
+import { appsScenario, bgpScenario, dhcpScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, remoteAccessScenario, haScenario, domainsScenario, cloudScenario, wifiScenario, multiSiteScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario, copperScenario, cableFaultScenario, patchingScenario, moduleScenario } from "@netforge/engine";
 import { serializeNfg } from "@netforge/project";
 
 const fixtures = {
@@ -38,6 +38,8 @@ const fixtures = {
   // Défauts de paires : paire marron ouverte à 12 m sur l1 (repli à 100 Mb/s du poste), paire bleue ouverte à 30 m sur l2 (aucun lien entre switches sans repli).
   // Brassage : cordon, panneau, lien permanent étiqueté, prise, cordon ; PC3 sur une prise non raccordée.
   "patching.nfg.json": patchingScenario(),
+  // Modules : SFP-SX aux deux bouts d'une fibre monomode G.652.D (aucun lien : fibre non admise).
+  "modules.nfg.json": moduleScenario({ fiber: { type: "G.652.D" } }),
   "cable-faults.nfg.json": cableFaultScenario([
     { id: "defaut-1", kind: "pair-open", linkId: "l1", pair: "brown", positionM: 12 },
     { id: "defaut-2", kind: "pair-open", linkId: "l2", pair: "blue", positionM: 30 },

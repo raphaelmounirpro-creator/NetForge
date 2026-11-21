@@ -87,7 +87,7 @@ describe("migration du format version 1 → version courante", () => {
     });
     // Tous les liens d'une version antérieure sont en cuivre : aucune propriété de fibre, câble par défaut (v34) ; aucune implantation (v16) ; aucune étiquette (v36).
     expect(result.document.topology).toEqual({
-      devices: versionOne.topology.devices.map((device) => ({ ...device, location: null, portLabels: {} })),
+      devices: versionOne.topology.devices.map((device) => ({ ...device, location: null, portLabels: {}, modules: {} })),
       links: versionOne.topology.links.map((link) => ({ ...link, fiber: null, copper: { category: "6", shielding: "U/UTP", ends: ["T568B", "T568B"], length: 2 }, label: null })),
     });
     expect(result.document.layout).toEqual({ ...versionOne.layout, annotations: [] });

@@ -644,3 +644,25 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - unités libres consécutives regroupées pour garder l'élévation lisible.
 - **Implantation v16 conservée** : la rue, l'immeuble et le logement d'un équipement restent une donnée distincte, propre au FTTH (adresse de l'abonné).
 - **Versions** : format v37 (migration : vue physique vide), catalogue 12, moteur inchangé (0.34.0), correcteur v15 et exercices v5 inchangés.
+
+## D-087 — Modules SFP, fibre Ethernet multimode et remplacement à chaud par profil, format v38
+
+- **Emplacement = port de support « sfp »** ; son support effectif est celui du module inséré (`effectiveMedium`, paquet project), partagé par les commandes, la validation, la console et le moteur. Les modules sont rangés par équipement (`device.modules`), avec la topologie.
+- **Catalogue des modules** : cinq modules, portées par type de fibre issues des pages Wikipédia citant IEEE 802.3, consultées le 2026-11-21.
+  - Valeur la plus prudente quand la norme citée s'arrête (SX en OM3 et OM4 : 550 m).
+  - Cordon de conditionnement non modélisé.
+- **Lien optique** : même type de port aux deux bouts, fibre admise, portée tenue ; sinon aucun lien, cause expliquée, jamais de panne aléatoire.
+- **Fibres multimodes OM1 à OM4** ajoutées aux types de fibre : réservées aux liens Ethernet. Le bilan FTTH, qui suppose une fibre monomode, les refuse. L'empreinte de la simulation inclut désormais les fibres entre équipements Ethernet (un changement de fibre rend la simulation périmée), toujours pas celles du réseau FTTH (D-036).
+- **Remplacement à chaud selon le profil** (spécification : ne pas imposer l'arrêt à un module remplaçable à chaud) :
+  - S-24S : la commande d'exécution `set-module` est admise, et seul le port concerné change d'état ;
+  - R-300 : la commande est refusée, et la marche à suivre (modifier le projet, réinitialiser) est affichée ;
+  - geste de simulation, sans modification du projet, comme la coupure d'un câble.
+- **Versions** :
+  - format v38 (migration : aucun module) ;
+  - catalogue 13 (S-24S et R-300 ajoutés, aucun modèle modifié) ;
+  - moteur 0.35.0 ;
+  - correcteur v15 et exercices v5 inchangés.
+- **Reporté** :
+  - modules série (avec les liaisons série) ;
+  - bilan de puissance optique des modules Ethernet (puissances d'émission, sensibilités) ;
+  - modules d'autres formats.

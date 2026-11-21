@@ -1,3 +1,4 @@
+import type { ModuleId } from "@netforge/project";
 import type { PlaybackSpeed } from "@netforge/engine";
 import { fill, messages } from "../../i18n";
 import { useLabStore } from "../lab/store";
@@ -21,6 +22,8 @@ export interface SimulationController {
   finish: () => Promise<Reply>;
   ping: (deviceId: string, destination: string, count: number) => Promise<Reply>;
   setLink: (linkId: string, up: boolean) => Promise<Reply>;
+  /** Remplacement à chaud d'un module (null : le retirer). */
+  setModule: (deviceId: string, portId: string, module: ModuleId | null) => Promise<Reply>;
   clearTable: (deviceId: string, table: "arp" | "mac") => Promise<Reply>;
   dhcp: (deviceId: string, action: "renew" | "release") => Promise<Reply>;
   nslookup: (deviceId: string, name: string) => Promise<Reply>;
@@ -89,6 +92,7 @@ export function createSimulationController(createWorker: () => WorkerPort): Simu
     ping: (deviceId, destination, count) =>
       whenLoaded(() => client.request({ type: "command", command: { type: "ping", deviceId, destination, count } })),
     setLink: (linkId, up) => whenLoaded(() => client.request({ type: "command", command: { type: "set-link", linkId, up } })),
+    setModule: (deviceId, portId, module) => whenLoaded(() => client.request({ type: "command", command: { type: "set-module", deviceId, portId, module } })),
     clearTable: (deviceId, table) => whenLoaded(() => client.request({ type: "command", command: { type: "clear-table", deviceId, table } })),
     dhcp: (deviceId, action) => whenLoaded(() => client.request({ type: "command", command: { type: "dhcp", deviceId, action } })),
     nslookup: (deviceId, name) => whenLoaded(() => client.request({ type: "command", command: { type: "nslookup", deviceId, name } })),

@@ -1,4 +1,4 @@
-import { ftthScenario, lanScenario, wifiScenario } from "@netforge/engine";
+import { ftthScenario, lanScenario, moduleScenario, wifiScenario } from "@netforge/engine";
 import { addDevice, addFault, connectPorts, setCloudSite, setFiber, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { networkFingerprint } from "./fingerprint";
@@ -23,6 +23,12 @@ describe("empreinte du réseau simulé", () => {
     const lan = lanScenario();
     const faulty = ok(addFault(lan, { id: "d1", kind: "pair-open", target: { kind: "link", linkId: "l1" }, extraLoss: null, pair: "brown", positionM: 1 }));
     expect(networkFingerprint(faulty)).not.toBe(networkFingerprint(lan));
+  });
+
+  it("change avec la fibre d'un lien Ethernet optique entre deux modules", () => {
+    const modules = moduleScenario();
+    const changed = ok(setFiber(modules, { linkId: "l2", fiber: { length: 300, type: "OM4", cable: "short" } }));
+    expect(networkFingerprint(changed)).not.toBe(networkFingerprint(modules));
   });
 
   it("change dès qu'un équipement IP est ajouté", () => {

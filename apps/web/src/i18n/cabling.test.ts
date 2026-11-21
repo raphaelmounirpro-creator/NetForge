@@ -1,4 +1,4 @@
-import { cableFaultScenario, copperScenario, createSimulation, patchingScenario, testCable, wifiScenario, type CableFaultSpec, type TestProfileId, type TraceEntry } from "@netforge/engine";
+import { cableFaultScenario, copperScenario, createSimulation, moduleScenario, patchingScenario, testCable, wifiScenario, type CableFaultSpec, type TestProfileId, type TraceEntry } from "@netforge/engine";
 import { addFault, COPPER_FAULT_KINDS, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { cableTestLines, checkCells, copperFaultText, findingText, hypothesesLines, portText, tdrText, wiremapStatus } from "./cabling";
@@ -207,5 +207,47 @@ describe("Brassage : textes", () => {
     const length = permanent.checks.find((check) => check.id === "length");
     if (!length) throw new Error("contrôle absent");
     expect(checkCells(length, permanent)).toEqual({ measured: "95 m", limit: "≤ 90 m", result: "✕ échec" });
+  });
+});
+
+describe("Modules : textes", () => {
+  const noLink = (options: Parameters<typeof moduleScenario>[0], level: "beginner" | "technical" = "beginner") => {
+    const { trace, names } = run(moduleScenario(options));
+    const entry = trace.find((item) => item.code === "phy.no-link" && item.params["linkId"] === "l2");
+    return entry ? formatTrace(entry, names, level) : "";
+  };
+
+  it("incompatibilités d'un lien optique expliquées aux deux niveaux : fibre, modules, portée", () => {
+    expect(noLink({ fiber: { type: "G.652.D" } })).toBe("Aucun lien sur le câble SW1 sfp1 ↔ SW2 sfp1 : SFP-SX (1000BASE-SX, multimode 850 nm) n'admet pas une fibre G.652.D.");
+    expect(noLink({ fiber: { type: "G.652.D" } }, "technical")).toContain("1000BASE-SX (850 nm) n'est spécifié que pour certains types de fibre");
+    expect(noLink({ moduleA: "SFP-SX", moduleB: "SFP-LX" })).toBe(
+      "Aucun lien sur le câble SW1 sfp1 ↔ SW2 sfp1 : modules de types différents aux deux extrémités (SFP-SX (1000BASE-SX, multimode 850 nm) et SFP-LX (1000BASE-LX, 1 310 nm)).",
+    );
+    expect(noLink({ moduleA: "SFP+-SR", fiber: { type: "OM2", length: 100 } })).toBe(
+      "Aucun lien sur le câble SW1 sfp1 ↔ SW2 sfp1 : fibre OM2 de 100 m, au-delà de la portée de SFP+-SR (10GBASE-SR, multimode 850 nm) (82 m).",
+    );
+    for (const options of [{ fiber: { type: "G.652.D" as const } }, { moduleA: "SFP-SX" as const, moduleB: "SFP-LX" as const }, { moduleA: "SFP+-SR" as const, fiber: { type: "OM2" as const, length: 100 } }]) {
+      expect(noLink(options, "technical")).not.toMatch(/\{\w+\}|undefined|NaN/);
+    }
+  });
+
+  it("remplacement à chaud : retrait et insertion expliqués", () => {
+    const created = createSimulation(moduleScenario());
+    if (!created.ok) throw new Error("document refusé");
+    const sim = created.simulation;
+    sim.run({ stopWhenIdle: true, maxEvents: 200_000 });
+    const trace: TraceEntry[] = [];
+    for (const module of [null, "SFP-SX"] as const) {
+      if (!sim.enqueue({ type: "set-module", deviceId: "sw2", portId: "sfp1", module }).ok) throw new Error("commande refusée");
+      trace.push(...sim.run({ stopWhenIdle: true, maxEvents: 200_000 }).trace);
+    }
+    const names = buildNameIndex(sim.snapshot().devices);
+    const text = (code: string, level: "beginner" | "technical" = "beginner") => {
+      const entry = trace.find((item) => item.code === code);
+      return entry ? formatTrace(entry, names, level) : "";
+    };
+    expect(text("module.removed")).toBe("Module SFP-SX (1000BASE-SX, multimode 850 nm) retiré à chaud de SW2 sfp1 : ce port perd son lien.");
+    expect(text("module.inserted")).toBe("Module SFP-SX (1000BASE-SX, multimode 850 nm) inséré à chaud dans SW2 sfp1.");
+    expect(text("module.inserted", "technical")).toContain("le reste de l'équipement continue sans interruption");
   });
 });

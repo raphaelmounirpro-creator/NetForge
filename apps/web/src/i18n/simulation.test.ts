@@ -730,7 +730,7 @@ describe("formats", () => {
 
   it("explique chaque refus de commande", () => {
     for (const code of COMMAND_ERROR_CODES) {
-      expect(formatCommandError(code, { max: 20, deviceName: "SW1", destination: "x", name: "x", reason: "format", table: "arp", url: "x", ssid: "x" })).not.toMatch(/\{\w+\}/);
+      expect(formatCommandError(code, { max: 20, deviceName: "SW1", destination: "x", name: "x", reason: "format", table: "arp", url: "x", ssid: "x", portId: "sfp1" })).not.toMatch(/\{\w+\}/);
     }
     expect(formatCommandError("command.invalid-destination", { destination: "224.0.0.1", reason: "multicast" })).toBe(
       "« 224.0.0.1 » n'est pas une destination valide : plage multicast 224.0.0.0/4.",

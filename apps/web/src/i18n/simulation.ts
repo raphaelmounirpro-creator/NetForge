@@ -1,3 +1,4 @@
+import { isModuleId } from "@netforge/project";
 import {
   BROADCAST_MAC,
   frameBytes,
@@ -128,6 +129,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
       return "cloud";
     case "poe":
     case "phy":
+    case "module":
       return "link";
     case "wifi":
       return "wifi";
@@ -445,6 +447,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code.startsWith("wifi.") || entry.code.startsWith("command.wifi-")) Object.assign(values, wifiValues(params, entry.code));
   if (entry.code.startsWith("poe.")) Object.assign(values, poeValues(params, names));
   if (entry.code.startsWith("phy.")) Object.assign(values, phyValues(params));
+  if (entry.code.startsWith("module.") && typeof params["module"] === "string" && isModuleId(params["module"])) values["moduleText"] = messages.modules[params["module"]];
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
   }

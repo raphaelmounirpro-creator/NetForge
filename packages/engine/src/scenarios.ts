@@ -13,6 +13,8 @@ import {
   setCopper,
   setLinkLabel,
   setPortLabel,
+  setModule,
+  type ModuleId,
   setInterfaceIpv4,
   setListeningPort,
   setFirewallAddress,
@@ -855,6 +857,12 @@ export class ScenarioBuilder {
     return this;
   }
 
+  /** Module inséré dans un emplacement SFP (v38). */
+  module(deviceId: string, portId: string, module: ModuleId): this {
+    this.doc = ok(setModule(this.doc, { deviceId, portId, module }));
+    return this;
+  }
+
   /** Étiquette du dernier câble créé (v36). */
   label(label: string): this {
     this.doc = ok(setLinkLabel(this.doc, { linkId: `l${String(this.linkCount)}`, label }));
@@ -1142,6 +1150,37 @@ export function cableFaultScenario(faults: readonly CableFaultSpec[] = []): NfgD
     .ip("pc2", "eth0", "192.168.30.2/24");
   for (const fault of faults) builder.copperFault(fault);
   return builder.build();
+}
+
+/**
+ * Modules et fibre Ethernet (phase 12, tranche 5) :
+ * PC1 (192.168.50.1/24) — l1 — ge1 SW1 (S-24S) sfp1 — l2 (fibre) — sfp1 SW2 (S-24S) ge1 — l3 — PC2 (192.168.50.2/24) ;
+ * R1 (R-300, emplacements sans remplacement à chaud) sfp0 (module SFP-T) — l4 (cuivre) — ge2 SW1 ;
+ * PC3 (PC-100, 192.168.50.3/24) — l5 — sfp1 R1 (module SFP-T).
+ * Par défaut : modules SFP-SX aux deux bouts de l2, fibre OM3 de 300 m.
+ */
+export function moduleScenario(options: { moduleA?: ModuleId; moduleB?: ModuleId; fiber?: Partial<Fiber> } = {}): NfgDocument {
+  return new ScenarioBuilder("modules", "Modules et fibre")
+    .device("pc1", "PC", 100, 200)
+    .device("sw1", "S-24S", 300, 200)
+    .device("sw2", "S-24S", 500, 200)
+    .device("pc2", "PC", 700, 200)
+    .device("r1", "R-300", 300, 400)
+    .device("pc3", "PC-100", 100, 400)
+    .module("sw1", "sfp1", options.moduleA ?? "SFP-SX")
+    .module("sw2", "sfp1", options.moduleB ?? options.moduleA ?? "SFP-SX")
+    .module("r1", "sfp0", "SFP-T")
+    .module("r1", "sfp1", "SFP-T")
+    .link("pc1", "eth0", "sw1", "ge1")
+    .link("sw1", "sfp1", "sw2", "sfp1")
+    .fiber(options.fiber?.length ?? 300, options.fiber?.type ?? "OM3", options.fiber?.cable ?? "short")
+    .link("pc2", "eth0", "sw2", "ge1")
+    .link("r1", "sfp0", "sw1", "ge2")
+    .link("pc3", "eth0", "r1", "sfp1")
+    .ip("pc1", "eth0", "192.168.50.1/24")
+    .ip("pc2", "eth0", "192.168.50.2/24")
+    .ip("pc3", "eth0", "192.168.50.3/24")
+    .build();
 }
 
 /**

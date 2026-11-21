@@ -22,7 +22,8 @@ import {
 } from "./firewall.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
 import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
-import { automaticCopper, shieldingAllowed } from "./copper.js";
+import { automaticCopperFor, shieldingAllowed } from "./copper.js";
+import { effectiveCopperProfile, effectiveMedium, isCage, MODULES, type ModuleId } from "./modules.js";
 import { PHYSICAL_LIMITS, PLACE_NAME_PATTERN, type PlaceKind } from "./physical.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
@@ -157,7 +158,7 @@ export function addDevice(
   }
   const name = params.name ?? nextDeviceName(doc, getModel(params.model).namePrefix);
   if (!DEVICE_NAME_PATTERN.test(name)) return fail(error("device.invalid-name", { name }));
-  const device: Device = { id: params.id, model: params.model, name, location: null, portLabels: {} };
+  const device: Device = { id: params.id, model: params.model, name, location: null, portLabels: {}, modules: {} };
   // Un switch neuf a STP activé (comme un équipement réel sorti d'usine) ;
   // un ONT neuf porte un numéro de série d'usine, distinct de ceux du projet.
   const kind = getModel(params.model).kind;
@@ -301,10 +302,11 @@ export function connectPorts(
   if (!deviceB) return deviceNotFound(params.b.deviceId);
   // Une fibre reçoit des propriétés par défaut (jarretière intérieure de 2 m), un câble cuivre le câble
   // choisi automatiquement d'après les deux ports ; les deux restent modifiables ensuite.
-  const mediumA = findPort(deviceA.model, params.a.portId)?.medium;
-  const mediumB = findPort(deviceB.model, params.b.portId)?.medium;
+  // Support effectif : celui du module inséré pour un emplacement SFP (v38).
+  const mediumA = effectiveMedium(deviceA, params.a.portId);
+  const mediumB = effectiveMedium(deviceB, params.b.portId);
   const fiberLink = mediumA === "fiber" && mediumB === "fiber";
-  const copperLink = mediumA !== undefined && mediumA === mediumB && isCopperMedium(mediumA);
+  const copperLink = mediumA !== null && mediumA === mediumB && isCopperMedium(mediumA);
   return commit(doc, {
     ...doc,
     topology: {
@@ -314,8 +316,8 @@ export function connectPorts(
         {
           id: params.linkId,
           endpoints: [params.a, params.b],
-          fiber: fiberLink ? { ...DEFAULT_FIBER } : null,
-          copper: copperLink ? automaticCopper(deviceA.model, params.a.portId, deviceB.model, params.b.portId) : null,
+          fiber: fiberLink ? automaticFiber(deviceA, params.a.portId, deviceB, params.b.portId) : null,
+          copper: copperLink ? automaticCopperFor(effectiveCopperProfile(deviceA, params.a.portId), effectiveCopperProfile(deviceB, params.b.portId)) : null,
           label: null,
         },
       ],
@@ -325,6 +327,13 @@ export function connectPorts(
 
 /** Fibre par défaut d'un nouveau lien optique : jarretière intérieure G.657.A2 de 2 m. */
 export const DEFAULT_FIBER: Fiber = { length: 2, type: "G.657.A2", cable: "short" };
+
+/** Fibre d'un nouveau lien : jarretière multimode OM3 entre deux modules qui n'admettent pas le monomode, fibre par défaut sinon. */
+function automaticFiber(deviceA: Device, portA: string, deviceB: Device, portB: string): Fiber {
+  const modules = [deviceA.modules[portA], deviceB.modules[portB]].map((id) => (id === undefined ? undefined : MODULES[id]));
+  const multimodeOnly = modules.every((spec) => spec?.kind === "optical" && spec.reachM["G.657.A2"] === undefined);
+  return multimodeOnly ? { ...DEFAULT_FIBER, type: "OM3" } : { ...DEFAULT_FIBER };
+}
 
 /**
  * Relie deux équipements par leurs premiers ports libres.
@@ -385,9 +394,10 @@ function bestPortPair(doc: NfgDocument, deviceA: Device, freeA: readonly string[
   let best: { pair: [string, string]; score: number } | null = null;
   for (const portA of freeA) {
     const specA = findPort(deviceA.model, portA);
+    const mediumA = effectiveMedium(deviceA, portA);
     for (const portB of freeB) {
       const specB = findPort(deviceB.model, portB);
-      if (!specA || !specB || specA.medium !== specB.medium || specA.medium === "wifi") continue;
+      if (!specA || !specB || mediumA === null || mediumA !== effectiveMedium(deviceB, portB) || mediumA === "wifi") continue;
       const score =
         (continuesA.get(portA) === true ? 2 : 0) + (continuesB.get(portB) === true ? 2 : 0) + ((specA.connector === null) === (specB.connector === null) ? 1 : 0);
       if (!best || score > best.score) best = { pair: [portA, portB], score };
@@ -1979,4 +1989,20 @@ export function placeDevice(doc: NfgDocument, params: { deviceId: string; placem
   if (!findDevice(doc, params.deviceId)) return deviceNotFound(params.deviceId);
   const { [params.deviceId]: _previous, ...others } = doc.physical.placements;
   return commit(doc, withPhysical(doc, { placements: params.placement === null ? others : { ...others, [params.deviceId]: { ...params.placement } } }));
+}
+
+// ---------------------------------------------------------------- Modules (v38)
+
+/**
+ * Insère un module dans un emplacement SFP, ou l'en retire (null). Le câble
+ * branché doit rester compatible (module cuivre : câble cuivre, module
+ * optique : fibre) : la validation refuse sinon.
+ */
+export function setModule(doc: NfgDocument, params: { deviceId: string; portId: string; module: ModuleId | null }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (!isCage(device, params.portId)) return fail(error("module.not-a-cage", { deviceName: device.name, portId: params.portId }));
+  const { [params.portId]: _previous, ...others } = device.modules;
+  const modules = params.module === null ? others : { ...others, [params.portId]: params.module };
+  return commit(doc, { ...doc, topology: { ...doc.topology, devices: doc.topology.devices.map((item) => (item.id === device.id ? { ...item, modules } : item)) } });
 }

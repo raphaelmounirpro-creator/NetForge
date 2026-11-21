@@ -11,6 +11,7 @@ import { accessPointClientLines, accessPointSsidLines, wifiClientLine } from "..
 import { poeLines } from "../../i18n/poe";
 import { useLabStore, type Selection } from "../lab/store";
 import { simulation } from "./services";
+import { ModuleSwap } from "./ModuleSwap";
 import type { SimulationSession } from "./store";
 
 const t = messages.simulation.runtime;
@@ -533,7 +534,10 @@ export function RuntimePanel({
       {!session ? (
         <p className="text-sm text-text-muted">{t.notLoaded}</p>
       ) : device ? (
-        <DeviceRuntime device={device} names={names} disabled={disabled} />
+        <div className="flex flex-col gap-5">
+          <DeviceRuntime device={device} names={names} disabled={disabled} />
+          <ModuleSwap projectId={projectId} device={device} disabled={disabled} />
+        </div>
       ) : selection?.kind === "link" && linkUp !== undefined ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-text">

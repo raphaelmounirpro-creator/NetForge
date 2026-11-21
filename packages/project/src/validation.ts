@@ -1,6 +1,7 @@
-import { findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
+import { findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForwarding, isManagedModel, isOptical, type DeviceModelId } from "./catalog.js";
 import { copperChain, copperFaultKey, faultParametersValid, isCopperFault, shieldingAllowed } from "./copper.js";
 import { checkPhysical } from "./physical.js";
+import { effectiveMedium, isCage, isMultimode } from "./modules.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
@@ -521,10 +522,15 @@ function intendedSwitchport(doc: NfgDocument, deviceId: string, portId: string):
 function checkMedia(link: Link, devices: ReadonlyMap<string, Device>): Issue[] {
   const ends = link.endpoints.map((end) => {
     const device = devices.get(end.deviceId);
-    return device ? { device, port: findPort(device.model, end.portId) } : null;
+    const spec = device ? findPort(device.model, end.portId) : undefined;
+    // Emplacement SFP (v38) : support du module inséré.
+    const medium = device && spec ? effectiveMedium(device, spec.id) : null;
+    return device && spec ? { device, port: { ...spec, medium: medium ?? spec.medium } } : null;
   });
   const [a, b] = ends;
   if (!a?.port || !b?.port) return [];
+  const empty = [a, b].find((end) => end.port.medium === "sfp");
+  if (empty) return [error("module.missing", { linkId: link.id, deviceName: empty.device.name, portId: empty.port.id })];
   if (a.port.medium === "wifi" || b.port.medium === "wifi") {
     // Une interface sans fil s'associe à un SSID pendant la simulation ; elle ne se câble pas.
     const wireless = a.port.medium === "wifi" ? { device: a.device, port: a.port } : { device: b.device, port: b.port };
@@ -546,6 +552,10 @@ function checkMedia(link: Link, devices: ReadonlyMap<string, Device>): Issue[] {
   if (a.port.medium !== "fiber" && link.fiber !== null) return [error("link.fiber-unexpected", { linkId: link.id })];
   if (isCopperMedium(a.port.medium) && link.copper === null) return [error("link.copper-missing", { linkId: link.id })];
   if (!isCopperMedium(a.port.medium) && link.copper !== null) return [error("link.copper-unexpected", { linkId: link.id })];
+  if (link.fiber && isMultimode(link.fiber.type) && isOptical(getModel(a.device.model).kind) && isOptical(getModel(b.device.model).kind)) {
+    // Le bilan FTTH suppose une fibre monomode : le multimode est réservé aux liens Ethernet optiques.
+    return [error("link.multimode-ftth", { linkId: link.id, type: link.fiber.type })];
+  }
   if (link.copper && !shieldingAllowed(link.copper.category, link.copper.shielding)) {
     return [error("link.copper-shielding", { category: link.copper.category, shielding: link.copper.shielding })];
   }
@@ -625,6 +635,9 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
     }
     for (const portId of Object.keys(device.portLabels)) {
       if (!findPort(device.model, portId)) issues.push(error("label.unknown-port", { deviceName: device.name, portId }));
+    }
+    for (const portId of Object.keys(device.modules)) {
+      if (!isCage(device, portId)) issues.push(error("module.not-a-cage", { deviceName: device.name, portId }));
     }
     devices.set(device.id, device);
     const key = device.name.toLowerCase();

@@ -15,6 +15,7 @@ import { STP_PRIORITY_MAX, STP_PRIORITY_STEP } from "./stp.js";
 import { VLAN_MAX, VLAN_MIN } from "./vlan.js";
 import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp.js";
 import { PHYSICAL_LIMITS, PLACE_KINDS, PLACE_NAME_PATTERN } from "./physical.js";
+import { MODULE_IDS } from "./modules.js";
 
 /**
  * Format d'échange .nfg.json, version 16 (v2 : routes statiques ; v3 : annotations ;
@@ -30,7 +31,7 @@ import { PHYSICAL_LIMITS, PLACE_KINDS, PLACE_NAME_PATTERN } from "./physical.js"
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 37;
+export const CURRENT_SCHEMA_VERSION = 38;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -390,6 +391,8 @@ const deviceSchema = z.strictObject({
     .nullable(),
   /** Étiquettes des ports (v36), par identifiant de port : repérage de l'installation, sans effet sur le réseau. */
   portLabels: z.record(portIdSchema, labelSchema),
+  /** Modules insérés (v38), par emplacement : SFP cuivre ou optique. */
+  modules: z.record(portIdSchema, z.enum(MODULE_IDS)),
 });
 
 const endpointSchema = z.strictObject({
@@ -397,7 +400,8 @@ const endpointSchema = z.strictObject({
   portId: portIdSchema,
 });
 
-export const FIBER_TYPES = ["G.652.D", "G.657.A2"] as const;
+/** Fibres monomodes (G.652.D, G.657.A2) et multimodes OM1 à OM4 (v38, liens Ethernet optiques seulement). */
+export const FIBER_TYPES = ["G.652.D", "G.657.A2", "OM1", "OM2", "OM3", "OM4"] as const;
 export const FIBER_CABLES = ["distribution", "short"] as const;
 
 /**
@@ -614,6 +618,7 @@ export type StaticRoute = DeviceConfig["staticRoutes"][number];
 export type Position = NfgDocument["layout"]["devices"][string];
 export type Annotation = NfgDocument["layout"]["annotations"][number];
 export type Fiber = NonNullable<Link["fiber"]>;
+export type FiberType = Fiber["type"];
 export type Copper = NonNullable<Link["copper"]>;
 export type CopperCategory = Copper["category"];
 export type CopperShielding = Copper["shielding"];

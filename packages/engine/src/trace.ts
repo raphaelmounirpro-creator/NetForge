@@ -27,6 +27,8 @@ export const TRACE_CODES = [
   "phy.no-link",
   "phy.limited",
   "phy.out-of-spec",
+  "module.inserted",
+  "module.removed",
   // Commutation
   "switch.learn",
   "switch.move",

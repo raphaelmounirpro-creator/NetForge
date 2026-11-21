@@ -1,5 +1,13 @@
 import { powerPairsIntact } from "./wiring.js";
 import { INCOMPLETE_PHY } from "./phy.js";
+import { phyOfLink } from "./network.js";
+import { MODULES, findPort, getModel, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
+
+/** Portée d'un module sur un type de fibre (m), ou undefined s'il ne l'admet pas. */
+const moduleReach = (module: ModuleId, type: FiberType): number | undefined => {
+  const spec = MODULES[module];
+  return spec.kind === "optical" ? spec.reachM[type] : undefined;
+};
 import {
   addressInSet,
   carriesVlan,
@@ -1309,6 +1317,15 @@ export class Simulation {
 
     const device = this.network.devices.get(command.deviceId);
     if (!device) return reject("command.unknown-device", { deviceId: command.deviceId });
+    if (command.type === "set-module") {
+      // Remplacement à chaud (v38) : seulement sur un emplacement d'un modèle qui l'admet.
+      if (findPort(device.model as DeviceModelId, command.portId)?.medium !== "sfp") return reject("command.not-a-cage", { deviceName: device.name, portId: command.portId });
+      if (getModel(device.model as DeviceModelId).cages?.hotSwap !== true) return reject("command.not-hot-swappable", { deviceName: device.name, portId: command.portId });
+      const normalized: SimCommand = { type: "set-module", deviceId: device.id, portId: command.portId, module: command.module };
+      this.schedule(this.clock, { type: "command", command: normalized, sessionId: null });
+      this.log.push({ time: this.clock, command: normalized });
+      return { ok: true, sessionId: null };
+    }
     if (command.type === "clear-table") {
       // Un switch n'a qu'une table MAC ; un PC ou un routeur, qu'un cache ARP.
       if ((command.table === "mac") !== isBridge(device.kind)) {
@@ -2309,27 +2326,7 @@ export class Simulation {
 
   /** État initial de la couche physique, expliqué à 0 s : câbles sans lien, à débit limité ou hors spécification. */
   private onPhyStart(): void {
-    for (const link of this.network.links.values()) {
-      const { phy } = link;
-      if (phy.status === "ok") continue;
-      const [a, b] = link.ends;
-      const device = this.device(a.deviceId);
-      const params = {
-        linkId: link.id,
-        deviceName: device.name,
-        portId: a.portId,
-        otherDeviceName: this.device(b.deviceId).name,
-        otherPortId: b.portId,
-        speedMbps: phy.speedMbps,
-        maxSpeedMbps: phy.maxSpeedMbps,
-        reason: phy.reason,
-        crossover: phy.crossover,
-        category: link.copper?.category ?? null,
-        lengthM: link.copper?.length ?? null,
-      };
-      const code = phy.status === "no-link" ? "phy.no-link" : phy.status === "limited" ? "phy.limited" : "phy.out-of-spec";
-      this.emit(code, params, { device, port: device.portById.get(a.portId) });
-    }
+    for (const link of this.network.links.values()) if (link.phy.status !== "ok") this.emitPhy(link);
     // Chaîne interrompue sur un panneau ou une prise (v36) : le port actif n'a aucun lien.
     for (const chain of this.network.incomplete) {
       const device = this.device(chain.start.deviceId);
@@ -2348,6 +2345,64 @@ export class Simulation {
       };
       this.emit("phy.no-link", params, { device, port: device.portById.get(chain.start.portId) });
     }
+  }
+
+  /** Explication d'une couche physique limitée, hors spécification ou absente (câble cuivre ou fibre entre modules). */
+  private emitPhy(link: RuntimeLink): void {
+    const { phy } = link;
+    const [a, b] = link.ends;
+    const device = this.device(a.deviceId);
+    const moduleA = this.network.modules.get(`${a.deviceId}/${a.portId}`) ?? null;
+    const moduleB = this.network.modules.get(`${b.deviceId}/${b.portId}`) ?? null;
+    const params = {
+      linkId: link.id,
+      deviceName: device.name,
+      portId: a.portId,
+      otherDeviceName: this.device(b.deviceId).name,
+      otherPortId: b.portId,
+      speedMbps: phy.speedMbps,
+      maxSpeedMbps: phy.maxSpeedMbps,
+      reason: phy.reason,
+      crossover: phy.crossover,
+      category: link.copper?.category ?? null,
+      lengthM: link.copper?.length ?? link.fiber?.length ?? null,
+      fiberType: link.fiber?.type ?? null,
+      module: moduleA,
+      otherModule: moduleB,
+      reachM: moduleA !== null && link.fiber ? (moduleReach(moduleA, link.fiber.type) ?? null) : null,
+    };
+    const code = phy.status === "no-link" ? "phy.no-link" : phy.status === "limited" ? "phy.limited" : "phy.out-of-spec";
+    this.emit(code, params, { device, port: device.portById.get(a.portId) });
+  }
+
+  /**
+   * Remplacement à chaud d'un module (v38) : le port perd son lien, puis le
+   * rétablit avec le nouveau module si la couche physique le permet ; rien
+   * d'autre ne s'arrête sur l'équipement.
+   */
+  private setModule(deviceId: string, portId: string, module: ModuleId | null): void {
+    const key = `${deviceId}/${portId}`;
+    const previous = this.network.modules.get(key) ?? null;
+    if (previous === module) return;
+    if (module === null) this.network.modules.delete(key);
+    else this.network.modules.set(key, module);
+    const device = this.device(deviceId);
+    this.emit(module === null ? "module.removed" : "module.inserted", { deviceName: device.name, portId, module: module ?? previous, previous }, { device, port: device.portById.get(portId) });
+    this.dirtyDevices.add(deviceId);
+    const port = device.portById.get(portId);
+    const link = port?.linkId ? this.network.links.get(port.linkId) : undefined;
+    if (!link) return;
+    const carried = carries(link);
+    link.phy = phyOfLink(link, (id) => this.network.devices.get(id)?.model as DeviceModelId | undefined, this.network.modules);
+    for (const end of link.ends) {
+      const own = this.device(end.deviceId).portById.get(end.portId);
+      if (own && link.phy.speedMbps !== null) own.speedMbps = link.phy.speedMbps;
+      this.dirtyDevices.add(end.deviceId);
+    }
+    for (const segment of link.segments) this.dirtyLinks.add(segment);
+    if (link.phy.status !== "ok") this.emitPhy(link);
+    if (carries(link) !== carried) this.linkStateChanged(link, carries(link));
+    this.updatePower(null);
   }
 
   /** État initial, expliqué à 0 s : équipements alimentés ou restés éteints. */
@@ -3775,6 +3830,10 @@ export class Simulation {
   private applyCommand(command: SimCommand, sessionId: string | null): void {
     if (command.type === "set-link") {
       this.setLink(command.linkId, command.up);
+      return;
+    }
+    if (command.type === "set-module") {
+      this.setModule(command.deviceId, command.portId, command.module);
       return;
     }
     if (command.type === "clear-table") {
@@ -8365,6 +8424,7 @@ export class Simulation {
     const aging = this.parameters.macAgingTime;
     const lifetime = this.arpLifetime(device);
     return {
+      modules: Object.fromEntries([...this.network.modules].filter(([key]) => key.startsWith(`${device.id}/`)).map(([key, module]) => [key.slice(device.id.length + 1), module])),
       sockets: this.socketsOf(device),
       firewall: this.firewallView(device),
       poe: this.poeView(device),

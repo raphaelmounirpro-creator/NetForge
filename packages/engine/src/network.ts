@@ -16,6 +16,9 @@ import {
   type FirewallZone,
   type ServiceSet,
   copperChain,
+  MODULES,
+  type Fiber,
+  type ModuleId,
   isOptical,
   isPassiveCopper,
   networkAddress,
@@ -43,7 +46,7 @@ import {
   type WebCategory,
 } from "@netforge/project";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
-import { resolvePhy, unprofiledPhy, type PhyLink } from "./phy.js";
+import { resolveOpticalPhy, resolvePhy, unprofiledPhy, type PhyLink } from "./phy.js";
 import { chainCableModel, type CableModel } from "./wiring.js";
 import type { SimTime } from "./time.js";
 
@@ -66,7 +69,7 @@ export interface RuntimePort {
   readonly deviceId: string;
   readonly portId: string;
   readonly mac: MacAddress;
-  readonly speedMbps: number;
+  speedMbps: number;
   /** Adresse configurée, ou obtenue par DHCP pendant la simulation (port en DHCP). */
   ipv4: RuntimeAddress | null;
   /** Adressage automatique (PC) : l'adresse vient d'un bail DHCP. */
@@ -126,8 +129,10 @@ export interface RuntimeLink {
   readonly ends: readonly [PortRef, PortRef];
   /** Faux après une coupure injectée pendant la simulation. */
   up: boolean;
-  /** Couche physique établie au démarrage (câble cuivre et profils des ports, v34). */
-  readonly phy: PhyLink;
+  /** Couche physique établie au démarrage (câble cuivre et profils des ports, v34), rétablie au remplacement d'un module (v38). */
+  phy: PhyLink;
+  /** Fibre d'un lien Ethernet optique entre deux modules (v38) ; null pour un câble cuivre. */
+  readonly fiber: Fiber | null;
   /** Câble cuivre décrit dans le projet (null sans profil cuivre) ; pour une chaîne, catégorie la moins performante et longueur totale. */
   readonly copper: Copper | null;
   /** Câble cuivre au niveau des conducteurs, avec ses défauts (v35) ; null pour une fibre. */
@@ -280,6 +285,8 @@ export interface RuntimeNetwork {
   /** Équipements dans l'ordre de leur identifiant (ordre stable, indépendant du document). */
   readonly devices: ReadonlyMap<string, RuntimeDevice>;
   readonly links: ReadonlyMap<string, RuntimeLink>;
+  /** Modules insérés, par « équipement/port » (v38) ; modifiés par un remplacement à chaud. */
+  readonly modules: Map<string, ModuleId>;
   /** Lien d'exécution de chaque câble cuivre du document qui en fait partie (v36). */
   readonly linkOfSegment: ReadonlyMap<string, string>;
   /** Câbles cuivre qui ne forment aucun lien entre deux ports actifs, et chaînes incomplètes issues d'un port actif. */
@@ -323,6 +330,30 @@ export function runtimeAddress(address: string, prefixLength: number): RuntimeAd
 
 const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/**
+ * Couche physique d'un lien d'après ses extrémités et les modules insérés : fibre entre deux modules
+ * optiques, câble cuivre entre deux profils (port RJ45, ou module cuivre d'un emplacement).
+ */
+export function phyOfLink(
+  link: { readonly ends: readonly [PortRef, PortRef]; readonly cable: CableModel | null; readonly fiber: Fiber | null },
+  modelOf: (deviceId: string) => DeviceModelId | undefined,
+  modules: ReadonlyMap<string, ModuleId>,
+): PhyLink {
+  const ends = link.ends.map((end) => {
+    const model = modelOf(end.deviceId);
+    const spec = model ? findPort(model, end.portId) : undefined;
+    const module = modules.get(`${end.deviceId}/${end.portId}`);
+    return { spec, cage: spec?.medium === "sfp", module: module === undefined ? null : MODULES[module] };
+  });
+  const [a, b] = ends;
+  if (!a || !b) return unprofiledPhy(0);
+  if (link.fiber) return resolveOpticalPhy(a.module, b.module, link.fiber);
+  const profile = (end: typeof a) => (end.cage ? (end.module?.kind === "copper" ? end.module.copper : null) : (end.spec?.copper ?? null));
+  if ((a.cage && !profile(a)) || (b.cage && !profile(b))) return { status: "no-link", speedMbps: null, maxSpeedMbps: null, reason: "no-module", crossover: false, autoMdix: false };
+  const [profileA, profileB] = [profile(a), profile(b)];
+  return link.cable && profileA && profileB ? resolvePhy(link.cable, profileA, profileB) : unprofiledPhy(Math.min(a.spec?.speedMbps ?? 0, b.spec?.speedMbps ?? 0));
+}
+
 export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
   // Le réseau optique (OLT, coupleurs, ONT…) ne transporte pas de trames simulées :
   // il est analysé par le bilan optique (optics.ts). Les câbles fibre ne relient
@@ -339,8 +370,11 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
   const looseSegments: string[] = [];
   const incomplete: IncompleteChain[] = [];
   const assigned = new Set<string>();
+  const modules = new Map<string, ModuleId>();
+  for (const device of ethernetDevices) for (const [portId, module] of Object.entries(device.modules)) modules.set(`${device.id}/${portId}`, module);
   // Parcours par identifiant croissant : une chaîne est trouvée depuis son câble de plus petit identifiant, qui la nomme.
-  for (const link of [...doc.topology.links].filter((item) => item.fiber === null).sort(byId)) {
+  // Fibres : seules celles entre deux équipements Ethernet (modules SFP, v38) ; le réseau FTTH est analysé à part.
+  for (const link of [...doc.topology.links].filter((item) => item.fiber === null || item.endpoints.every((end) => ethernetIds.has(end.deviceId))).sort(byId)) {
     if (assigned.has(link.id)) continue;
     const chain = link.copper ? copperChain(doc, link.id) : null;
     const segments = chain ? chain.segments.map((segment) => segment.link.id) : [link.id];
@@ -357,18 +391,13 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       }
       continue;
     }
-    const modelA = modelOf.get(a.deviceId);
-    const modelB = modelOf.get(b.deviceId);
-    const specA = modelA ? findPort(modelA, a.portId) : undefined;
-    const specB = modelB ? findPort(modelB, b.portId) : undefined;
     const cable = chain ? chainCableModel(doc, chain) : null;
-    const phy =
-      cable && specA?.copper && specB?.copper ? resolvePhy(cable, specA.copper, specB.copper) : unprofiledPhy(Math.min(specA?.speedMbps ?? 0, specB?.speedMbps ?? 0));
+    const phy = phyOfLink({ ends: [a, b], cable, fiber: link.fiber }, (deviceId) => modelOf.get(deviceId), modules);
     if (phy.speedMbps !== null) {
       negotiated.set(`${a.deviceId}/${a.portId}`, phy.speedMbps);
       negotiated.set(`${b.deviceId}/${b.portId}`, phy.speedMbps);
     }
-    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true, phy, copper: cable ? cable.copper : link.copper, cable, segments, down: new Set() });
+    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true, phy, copper: cable ? cable.copper : link.copper, cable, fiber: link.fiber, segments, down: new Set() });
     for (const id of segments) linkOfSegment.set(id, link.id);
     linkOfPort.set(`${a.deviceId}/${a.portId}`, link.id);
     linkOfPort.set(`${b.deviceId}/${b.portId}`, link.id);
@@ -546,7 +575,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       }
     : null;
   const positions = new Map(Object.entries(doc.layout.devices).map(([id, position]) => [id, { x: position.x, y: position.y }] as const));
-  return { devices, links, linkOfSegment, looseSegments: looseSegments.sort(), incomplete, cloud, positions };
+  return { devices, links, modules, linkOfSegment, looseSegments: looseSegments.sort(), incomplete, cloud, positions };
 }
 
 /** Identifiant de politique des règles du VPN intersites automatique (hors de la plage des politiques saisies). */

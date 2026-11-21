@@ -1,7 +1,8 @@
 import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
+import { effectiveMedium } from "./modules.js";
 import type { Application, WebCategory } from "./security.js";
 import { DEFAULT_FIREWALL_CLOCK, SDWAN_DEFAULTS, FIREWALL_LIMITS, formatClockTime, isFirewallZone, isWeekDay, parseClockTime, parsePortRange } from "./firewall.js";
-import { findPort, getModel, isManagedModel, type DeviceKind } from "./catalog.js";
+import { getModel, isManagedModel, type DeviceKind } from "./catalog.js";
 import { MANAGEMENT_INTERFACE } from "./cloud.js";
 import {
   addStaticRoute,
@@ -2042,8 +2043,8 @@ const COMMANDS: readonly CommandSpec[] = [
     run: ({ device, mode, args }) => {
       const [portText = ""] = args;
       const portId = portText.toLowerCase();
-      if (findPort(device.model, portId)?.medium !== "rj45") {
-        const ports = getModel(device.model).ports.filter((item) => item.medium === "rj45").map((item) => item.id);
+      if (effectiveMedium(device, portId) !== "rj45") {
+        const ports = getModel(device.model).ports.filter((item) => effectiveMedium(device, item.id) === "rj45").map((item) => item.id);
         return fail(mode, "cli.unknown-port", { port: portText, ports: ports.join(", ") });
       }
       return ok(mode, { request: { kind: "cable-test", portId } });
@@ -2060,9 +2061,8 @@ const COMMANDS: readonly CommandSpec[] = [
     run: ({ device, mode, args }) => {
       const [portText = "", categoryText = "", shieldingText = "", localText = "", remoteText = "", lengthText = ""] = args;
       const portId = portText.toLowerCase();
-      const port = findPort(device.model, portId);
-      if (port?.medium !== "rj45") {
-        const ports = getModel(device.model).ports.filter((item) => item.medium === "rj45").map((item) => item.id);
+      if (effectiveMedium(device, portId) !== "rj45") {
+        const ports = getModel(device.model).ports.filter((item) => effectiveMedium(device, item.id) === "rj45").map((item) => item.id);
         return fail(mode, "cli.unknown-port", { port: portText, ports: ports.join(", ") });
       }
       const category = COPPER_CATEGORIES.find((item) => item.toLowerCase() === categoryText.toLowerCase());

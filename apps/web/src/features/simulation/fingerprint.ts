@@ -25,7 +25,8 @@ export function networkFingerprint(doc: NfgDocument): string {
   const ids = new Set(devices.map((device) => device.id));
   return canonical({
     devices,
-    links: doc.topology.links.filter((link) => link.fiber === null),
+    // Fibres : seules celles entre deux équipements Ethernet (modules SFP, v38) sont simulées.
+    links: doc.topology.links.filter((link) => link.fiber === null || link.endpoints.every((end) => ids.has(end.deviceId))),
     cableFaults: doc.faults.filter((fault) => isCopperFault(fault.kind)),
     configurations: Object.fromEntries(Object.entries(doc.configurations).filter(([id]) => ids.has(id))),
     cloud: doc.cloud,

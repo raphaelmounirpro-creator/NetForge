@@ -1,3 +1,4 @@
+import { MODULE_IDS } from "@netforge/project";
 import type { Issue } from "@netforge/project";
 import { z } from "zod";
 import type { CommandErrorCode } from "./commands.js";
@@ -31,6 +32,7 @@ export const simCommandSchema = z.discriminatedUnion("type", [
     count: z.int().min(1).max(20).optional(),
   }),
   z.strictObject({ type: z.literal("set-link"), linkId: identifier, up: z.boolean() }),
+  z.strictObject({ type: z.literal("set-module"), deviceId: identifier, portId: identifier, module: z.enum(MODULE_IDS).nullable() }),
   z.strictObject({ type: z.literal("clear-table"), deviceId: identifier, table: z.enum(["arp", "mac"]) }),
   z.strictObject({ type: z.literal("dhcp"), deviceId: identifier, action: z.enum(["renew", "release"]) }),
   z.strictObject({ type: z.literal("nslookup"), deviceId: identifier, name: z.string().max(256) }),

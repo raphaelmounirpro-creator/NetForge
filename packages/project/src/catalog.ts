@@ -18,8 +18,10 @@
  * modèle existant modifié).
  * Version 12 : hauteur en baie (unités) des modèles montables, pour la vue physique ; sans effet sur
  * le réseau.
+ * Version 13 : emplacements de modules SFP/SFP+ ; switch S-24S (remplacement à chaud) et routeur R-300
+ * (sans remplacement à chaud) ajoutés, aucun modèle existant modifié.
  */
-export const CATALOG_VERSION = 12;
+export const CATALOG_VERSION = 13;
 
 export type DeviceKind =
   | "pc"
@@ -42,8 +44,9 @@ export type DeviceKind =
  * Connectique physique : un câble ne relie que deux ports de même support ; une interface sans fil
  * (« wifi ») ne se câble jamais. « idc » (v11) : raccordement arrière d'un panneau ou d'une prise,
  * où le câble d'installation est serti (connecteur autodénudant) ; il ne reçoit jamais de cordon.
+ * « sfp » (v13) : emplacement de module ; son support effectif est celui du module inséré.
  */
-export type PortMedium = "rj45" | "fiber" | "wifi" | "idc";
+export type PortMedium = "rj45" | "fiber" | "wifi" | "idc" | "sfp";
 
 /** Connecteur optique : format (SC, LC) et polissage (APC angle, UPC droit). */
 export type FiberConnector = "SC/APC" | "SC/UPC" | "LC/APC" | "LC/UPC";
@@ -135,6 +138,11 @@ export interface DeviceModelSpec {
   firmware?: { readonly factory: string; readonly available: readonly string[] };
   /** Montable en baie (v12) : hauteur en unités (1 U = 44,45 mm) ; absent pour un poste, une prise, un point d'accès… */
   rackUnits?: number;
+  /**
+   * Emplacements de modules SFP/SFP+ (v13) : profil commun aux emplacements du modèle. Remplacement à
+   * chaud : un module s'insère ou se retire pendant le fonctionnement ; sinon, l'équipement doit être arrêté.
+   */
+  cages?: { readonly hotSwap: boolean };
 }
 
 /** Versions fictives des micrologiciels NetForge (aucun micrologiciel réel). */
@@ -198,6 +206,11 @@ function copperPassive(kind: "patch-panel" | "outlet", namePrefix: string, count
   };
 }
 
+/** Emplacements de modules : sans débit propre, celui du module inséré s'applique. */
+function cagePorts(prefix: string, from: number, to: number): PortSpec[] {
+  return Array.from({ length: to - from + 1 }, (_, index) => ({ id: `${prefix}${String(from + index)}`, medium: "sfp" as const, speedMbps: 0, connector: null }));
+}
+
 function fiberPorts(prefix: string, count: number, connector: FiberConnector | null): PortSpec[] {
   return Array.from({ length: count }, (_, index) => ({ id: `${prefix}${String(index + 1)}`, medium: "fiber" as const, speedMbps: 0, connector }));
 }
@@ -244,10 +257,26 @@ export const DEVICE_MODELS = {
     ports: [...rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), ...rj45Ports("te", 1, 4, COPPER_PROFILES.tenGigabitSwitch)],
     rackUnits: 1,
   },
+  "S-24S": {
+    kind: "switch",
+    namePrefix: "SW",
+    ipCapable: false,
+    ports: [...rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), ...cagePorts("sfp", 1, 4)],
+    rackUnits: 1,
+    cages: { hotSwap: true },
+  },
   "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE, rackUnits: 1 },
   "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
   "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
   "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
+  "R-300": {
+    kind: "router",
+    namePrefix: "R",
+    ipCapable: true,
+    ports: [...rj45Ports("ge", 0, 1, COPPER_PROFILES.gigabitHost), ...cagePorts("sfp", 0, 1)],
+    rackUnits: 1,
+    cages: { hotSwap: false },
+  },
   "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
   "OLT-16": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 16, "SC/UPC"), optical: "gpon-b+-olt", rackUnits: 2 },
   "OLT-XGS-8": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 8, "SC/UPC"), optical: "xgs-pon-n1-olt", rackUnits: 1 },
