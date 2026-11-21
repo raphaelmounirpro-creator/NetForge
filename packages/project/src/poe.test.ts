@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getModel, POE_CLASS_PSE_W, poeDemandW } from "./catalog.js";
+import { CATALOG_VERSION, getModel, POE_CLASS_PSE_W, poeDemandW } from "./catalog.js";
 import { configurationCommands, interpret, OPERATION_MODE, type CliMode } from "./cli.js";
 import { claimCloudDevice, setCloudController, setCloudOrganization, setCloudPortState, setCloudSite } from "./commands.js";
 import { parseNfgValue } from "./io.js";
@@ -84,6 +84,6 @@ describe("Cloud Manager : état des ports", () => {
       cloud: { organization: "Lycée", controller: null, sites: [{ name: "Lyon", ssids: [] }], users: [], inventory: [{ serial: "NFS-0000-0001", site: "Lyon", ports: {} }] },
     };
     const migrated = parseNfgValue(old);
-    expect(migrated.ok && [migrated.document.cloud?.inventory, migrated.document.models.catalog]).toEqual([[{ serial: "NFS-0000-0001", site: "Lyon", ports: {}, disabledPorts: [], poeOff: [] }], 11]);
+    expect(migrated.ok && [migrated.document.cloud?.inventory, migrated.document.models.catalog]).toEqual([[{ serial: "NFS-0000-0001", site: "Lyon", ports: {}, disabledPorts: [], poeOff: [] }], CATALOG_VERSION]);
   });
 });

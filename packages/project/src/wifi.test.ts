@@ -1,3 +1,4 @@
+import { CATALOG_VERSION } from "./catalog.js";
 import { describe, expect, it } from "vitest";
 import { configurationCommands, interpret, OPERATION_MODE, type CliMode } from "./cli.js";
 import { credentialDigest } from "./cloud.js";
@@ -101,6 +102,6 @@ describe("Wi-Fi : SSID et comptes 802.1X", () => {
     const legacy = projectWith(["pc1", "PC"]);
     const old = { ...legacy, schemaVersion: 26, models: { catalog: 5 }, cloud: { organization: "Lycée", controller: null, sites: [{ name: "Lyon" }], inventory: [] } };
     const migrated = parseNfgValue(old);
-    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([{ organization: "Lycée", controller: null, sites: [{ name: "Lyon", ssids: [], template: null, map: null, vpn: null }], inventory: [], users: [], policies: [], firmware: {}, operators: [], templates: [] }, 11]);
+    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([{ organization: "Lycée", controller: null, sites: [{ name: "Lyon", ssids: [], template: null, map: null, vpn: null }], inventory: [], users: [], policies: [], firmware: {}, operators: [], templates: [] }, CATALOG_VERSION]);
   });
 });

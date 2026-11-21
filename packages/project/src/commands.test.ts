@@ -1,3 +1,4 @@
+import { CURRENT_SCHEMA_VERSION } from "./schema.js";
 import { describe, expect, it } from "vitest";
 import {
   addDevice,
@@ -22,7 +23,7 @@ describe("projet", () => {
   it("crée un projet vide au format courant", () => {
     const doc = emptyProject();
     expect(doc.format).toBe("netforge-project");
-    expect(doc.schemaVersion).toBe(36);
+    expect(doc.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(doc.faults).toEqual([]);
     expect(doc.topology).toEqual({ devices: [], links: [] });
   });

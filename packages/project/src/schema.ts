@@ -14,6 +14,7 @@ import { isIpv4Address } from "./ipv4.js";
 import { STP_PRIORITY_MAX, STP_PRIORITY_STEP } from "./stp.js";
 import { VLAN_MAX, VLAN_MIN } from "./vlan.js";
 import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp.js";
+import { PHYSICAL_LIMITS, PLACE_KINDS, PLACE_NAME_PATTERN } from "./physical.js";
 
 /**
  * Format d'échange .nfg.json, version 16 (v2 : routes statiques ; v3 : annotations ;
@@ -29,7 +30,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 36;
+export const CURRENT_SCHEMA_VERSION = 37;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -372,6 +373,7 @@ const locationPart = z.string().trim().min(1).max(LIMITS.maxLocationLength).null
 /** Étiquette (v36) : 1 à 24 caractères imprimables, sans espace en tête ni en fin. */
 export const LABEL_PATTERN = /^[^\p{Cc}\s](?:[^\p{Cc}]*[^\p{Cc}\s])?$/u;
 const labelSchema = z.string().max(LIMITS.maxLabelLength).regex(LABEL_PATTERN, "étiquette invalide");
+const placeNameSchema = z.string().max(PHYSICAL_LIMITS.maxNameLength).regex(PLACE_NAME_PATTERN, "nom de lieu invalide");
 
 const deviceSchema = z.strictObject({
   id: idSchema,
@@ -514,6 +516,22 @@ export const nfgDocumentSchema = z.strictObject({
   configurations: z.record(idSchema, deviceConfigSchema),
   faults: z.array(faultSchema).max(LIMITS.maxFaults),
   /**
+   * Vue physique (v37) : lieux imbriqués (ville, bâtiment, étage, local), baies des locaux et
+   * placement des équipements (en baie à une unité, ou dans un local). Sans effet sur le réseau.
+   */
+  physical: z.strictObject({
+    places: z
+      .array(z.strictObject({ id: idSchema, kind: z.enum(PLACE_KINDS), name: placeNameSchema, parent: idSchema.nullable() }))
+      .max(PHYSICAL_LIMITS.maxPlaces),
+    racks: z
+      .array(z.strictObject({ id: idSchema, name: placeNameSchema, room: idSchema, units: z.number().int().min(1).max(PHYSICAL_LIMITS.maxRackUnits) }))
+      .max(PHYSICAL_LIMITS.maxRacks),
+    placements: z.record(
+      idSchema,
+      z.union([z.strictObject({ rack: idSchema, unit: z.number().int().min(1).max(PHYSICAL_LIMITS.maxRackUnits) }), z.strictObject({ room: idSchema })]),
+    ),
+  }),
+  /**
    * Cloud Manager simulé (v26) : organisation, contrôleur (équipement CLOUD-1
    * du réseau), sites, inventaire des équipements revendiqués par numéro de
    * série avec la configuration de leurs ports. null : pas de Cloud Manager.
@@ -602,6 +620,10 @@ export type CopperShielding = Copper["shielding"];
 export type CopperWiring = Copper["ends"][number];
 export type Fault = NfgDocument["faults"][number];
 export type FaultKind = Fault["kind"];
+export type Physical = NfgDocument["physical"];
+export type Place = Physical["places"][number];
+export type Rack = Physical["racks"][number];
+export type Placement = NonNullable<Physical["placements"][string]>;
 export type CopperFaultKind = (typeof COPPER_FAULT_KINDS)[number];
 export type CopperPair = (typeof COPPER_PAIRS)[number];
 export type FaultTarget = Fault["target"];

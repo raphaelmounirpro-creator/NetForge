@@ -25,7 +25,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 12 — Cuivre et câblage physique
 
-**État : en cours.** Phase 11 validée par le propriétaire le 2026-11-20 (« lance la 12 »). Tranche 1 (câbles cuivre et couche physique) terminée et vérifiée le 2026-11-20 ; découpage et choix : D-083. Tranche 2 (défauts de paires et testeur) terminée et vérifiée le 2026-11-21, valeurs du testeur selon un modèle pédagogique NetForge (choix du propriétaire, « 2 modèle pédagogique ») ; choix : D-084. Tranche 3 (panneaux, prises, étiquetage et brassage) terminée et vérifiée le 2026-11-21 ; choix : D-085.
+**État : en cours.** Phase 11 validée par le propriétaire le 2026-11-20 (« lance la 12 »). Tranche 1 (câbles cuivre et couche physique) terminée et vérifiée le 2026-11-20 ; découpage et choix : D-083. Tranche 2 (défauts de paires et testeur) terminée et vérifiée le 2026-11-21, valeurs du testeur selon un modèle pédagogique NetForge (choix du propriétaire, « 2 modèle pédagogique ») ; choix : D-084. Tranche 3 (panneaux, prises, étiquetage et brassage) terminée et vérifiée le 2026-11-21 ; choix : D-085. Tranche 4 (vue physique) terminée et vérifiée le 2026-11-21 ; choix : D-086.
 
 ### Périmètre retenu
 
@@ -76,7 +76,7 @@ La ligne « phase 12 » de la feuille de route (A-EQ-02 à A-EQ-04, CU-01, CU-02
 | Câbles et couche physique | Câble droit entre deux ports de même type sans croisement automatique : aucun lien ; câble croisé : lien établi ; croisement automatique d'un côté : lien établi avec les deux câbles. Débit négocié = plus haut débit commun permis par la catégorie et la longueur (10GBASE-T : catégorie 6 jusqu'à 55 m, 6A et plus jusqu'à 100 m) ; au-delà, comportement du profil affiché. Projets existants inchangés après migration | atteint : `engine/phy.test.ts` (croisement, PC-100 en direct, auto-MDIX d'un côté, 10GBASE-T selon catégorie et longueur avec débits mesurés sur la trace, au-delà de 100 m selon le profil, coût STP, coupure, projets existants sans trace nouvelle), `project/copper.test.ts` (choix automatique, refus, console équivalente, migration v33 → v34), `i18n/simulation.test.ts`, `copper.spec.ts` ; [fiche](protocols/cuivre.md) |
 | Défauts et testeur | Chaque défaut de paire détecté par le testeur avec sa position ; effet sur le lien conforme au profil ; verdict expliqué, mention « pas une certification » | atteint : `engine/cabling.test.ts` (réflectométrie et schéma de câblage depuis chaque extrémité, effet de chaque défaut selon le profil avec repli mesuré sur la trace, PoE, verdicts et mesures recalculés, diagnostic du port), `project/cable-faults.test.ts` (paramètres, refus, doublons, migration v34 → v35, `cable-test`), `i18n/cabling.test.ts`, `fingerprint.test.ts`, `cabling.spec.ts` ; [fiche](protocols/cuivre.md) |
 | Panneaux et brassage | Ping de bout en bout à travers prise, lien permanent, panneau et cordon ; mesure du lien permanent et du canal ; étiquettes visibles | atteint : `engine/patching.test.ts` (canal de bout en bout, ping et débit mesuré, coupure d'un câble de la chaîne, longueur du canal, défaut du lien permanent localisé depuis chaque port, lien permanent croisé, mesure du lien permanent et du canal), `project/patching.test.ts` (modèles, raccordement automatique, chaîne, boucle à travers un panneau, étiquettes, migration v35 → v36), `i18n/cabling.test.ts`, `patching.spec.ts` ; [fiche](protocols/cuivre.md) |
-| Vue physique | Équipement placé dans une baie ; longueur d'un câble inchangée quand on déplace les symboles en vue logique | à faire |
+| Vue physique | Équipement placé dans une baie ; longueur d'un câble inchangée quand on déplace les symboles en vue logique | atteint : `project/physical.test.ts` (lieux, baie, placements, refus, longueur indépendante du symbole et du placement, migration v36 → v37), `physical/format.test.ts`, `physical.spec.ts` (placement en baie et dans le local, élévation, brassage, longueurs inchangées après déplacement au clavier du symbole) ; [fiche](protocols/cuivre.md) |
 | Modules | Module optique incompatible avec la fibre : aucun lien, explication ; remplacement à chaud selon le profil | à faire |
 
 ## Phase 11 — Cloud Manager simulé : validée par le propriétaire (2026-11-20)
@@ -124,6 +124,20 @@ La ligne « phase 11 » de la feuille de route (CM-01 à CM-03 ; spécification 
 | Diagnostic et rôles | Ping depuis un équipement géré et état de ses ports dans le Cloud Manager ; rôle en lecture seule sans modification possible | atteint : `engine/cloud-operations.test.ts` (ping depuis SW1 et le contrôleur, refus pour un routeur, ports rapportés), `project/operators.test.ts` (règle d'édition, dernier administrateur, console), `wifi.spec.ts` (formulaires désactivés en lecture seule, ping depuis SW1 et ports dans le Cloud Manager) ; [fiche](protocols/cloud-manager.md) |
 | Plusieurs sites | Modèle appliqué à deux sites ; carte et topologie cohérentes | atteint : `engine/cloud-sites.test.ts` (SSID du modèle diffusés dans deux sites, association), `project/templates.test.ts`, `wifi.spec.ts` (modèle créé et lié, carte et topologie, état en ligne après simulation) ; [fiche](protocols/cloud-manager.md) |
 | VPN intersites | VPN intersites établi automatiquement entre les pare-feux des sites et traversé | atteint : `engine/cloud-sites.test.ts` (tunnels établis seuls, ping par ESP sans NAT, politiques automatiques, hors maillage injoignable), `project/site-vpn.test.ts`, `cloud.spec.ts` (ping traversant le tunnel, état « établi » dans le Cloud Manager et sur la carte) ; [fiche](protocols/cloud-manager.md) |
+
+### Vérifications de la tranche vue physique (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 3 commitée (`dd5d6a2`), non poussée.
+- Tests du format : versions codées en dur remplacées par `CATALOG_VERSION` et `CURRENT_SCHEMA_VERSION` là où le test vérifie la version courante (elles changeaient à chaque tranche).
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **913 tests (projet 317, moteur 379, client 162, API 53, contrats 2)** ;
+  - paquet principal 1 891,21 kB (529,00 kB gzip).
+- Parcours navigateur : `E2E_PORT=5180 PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e --workers=2` : **79 parcours sur 79** réussis en série complète, dont celui de `physical.spec.ts`.
+- Inspection visuelle réelle (Edge, 1 440 px) : arborescence, élévation de la baie (U1 et U2 occupées, U3 à U42 regroupées), brassage avec étiquettes et longueurs, placement. Deux défauts corrigés après inspection :
+  - le placement proposé était « Non placé » pour un équipement déjà placé (un clic l'aurait retiré) ;
+  - l'élévation de 42 lignes repoussait les équipements hors de l'écran.
+- Format **v37**, catalogue **12**, moteur **0.34.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche panneaux, prises, étiquetage et brassage (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

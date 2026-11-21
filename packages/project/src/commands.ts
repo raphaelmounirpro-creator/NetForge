@@ -23,6 +23,7 @@ import {
 import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
 import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
 import { automaticCopper, shieldingAllowed } from "./copper.js";
+import { PHYSICAL_LIMITS, PLACE_NAME_PATTERN, type PlaceKind } from "./physical.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
 import { OSPF_COST_MAX, OSPF_COST_MIN, OSPF_PRIORITY_MAX, isOspfCost, isOspfPriority, parseOspfArea, type OspfInterface } from "./ospf.js";
@@ -47,6 +48,7 @@ import {
   type Annotation,
   type Fault,
   type CopperPair,
+  type Placement,
   type FaultKind,
   type FaultTarget,
   type Fiber,
@@ -117,6 +119,7 @@ export function createProject(params: { id: string; name: string; now: string })
       topology: { devices: [], links: [] },
       configurations: {},
       faults: [],
+      physical: { places: [], racks: [], placements: {} },
       cloud: null,
       layout: { devices: {}, annotations: [] },
     },
@@ -260,6 +263,7 @@ export function removeDevice(doc: NfgDocument, params: { deviceId: string }): Co
     topology: { devices: doc.topology.devices.filter((device) => device.id !== params.deviceId), links },
     configurations,
     layout: { ...doc.layout, devices: positions },
+    physical: { ...doc.physical, placements: Object.fromEntries(Object.entries(doc.physical.placements).filter(([id]) => id !== params.deviceId)) },
     // Les pannes de l'équipement et de ses câbles disparaissent avec eux.
     faults: doc.faults.filter(({ target }) =>
       target.kind === "port" ? target.deviceId !== params.deviceId : links.some((link) => link.id === target.linkId),
@@ -1919,4 +1923,60 @@ export function setOntServices(doc: NfgDocument, params: { deviceId: string; por
   if (missing) return fail(error("pon.service-undefined", { ...base, serial, service: missing }));
   const ponAuthorizations = { ...config.ponAuthorizations, [params.portId]: entries.map((entry) => (entry.serial === serial ? { ...entry, services } : entry)) };
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, ponAuthorizations } } });
+}
+
+// ---------------------------------------------------------------- Vue physique (v37)
+
+/** Nom de lieu ou de baie saisi : espaces de tête et de fin retirés ; null si invalide. */
+function normalizePlaceName(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed !== "" && trimmed.length <= PHYSICAL_LIMITS.maxNameLength && PLACE_NAME_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+const withPhysical = (doc: NfgDocument, physical: Partial<NfgDocument["physical"]>): NfgDocument => ({ ...doc, physical: { ...doc.physical, ...physical } });
+
+/** Ajoute un lieu (ville, bâtiment, étage, local) sous son parent ; parent, nom et limites vérifiés par la validation. */
+export function addPlace(doc: NfgDocument, params: { id: string; kind: PlaceKind; name: string; parent: string | null }): CommandResult {
+  if (doc.physical.places.length >= PHYSICAL_LIMITS.maxPlaces) return fail(error("physical.too-many", { max: PHYSICAL_LIMITS.maxPlaces }));
+  const name = normalizePlaceName(params.name);
+  if (name === null) return fail(error("physical.invalid-name", { max: PHYSICAL_LIMITS.maxNameLength }));
+  return commit(doc, withPhysical(doc, { places: [...doc.physical.places, { id: params.id, kind: params.kind, name, parent: params.parent }] }));
+}
+
+export function renamePlace(doc: NfgDocument, params: { id: string; name: string }): CommandResult {
+  const name = normalizePlaceName(params.name);
+  if (name === null) return fail(error("physical.invalid-name", { max: PHYSICAL_LIMITS.maxNameLength }));
+  const place = doc.physical.places.find((item) => item.id === params.id);
+  const rack = doc.physical.racks.find((item) => item.id === params.id);
+  if (place) return commit(doc, withPhysical(doc, { places: doc.physical.places.map((item) => (item.id === params.id ? { ...item, name } : item)) }));
+  if (rack) return commit(doc, withPhysical(doc, { racks: doc.physical.racks.map((item) => (item.id === params.id ? { ...item, name } : item)) }));
+  return fail(error("physical.unknown-place", { name: params.id }));
+}
+
+/** Retire un lieu vide (sans lieu, baie ni équipement placé) ou une baie vide. */
+export function removePlace(doc: NfgDocument, params: { id: string }): CommandResult {
+  const place = doc.physical.places.find((item) => item.id === params.id);
+  const rack = doc.physical.racks.find((item) => item.id === params.id);
+  if (!place && !rack) return fail(error("physical.unknown-place", { name: params.id }));
+  const name = place?.name ?? rack?.name ?? params.id;
+  const placed = Object.values(doc.physical.placements).some((placement) => ("rack" in placement ? placement.rack === params.id : placement.room === params.id));
+  const children = doc.physical.places.some((item) => item.parent === params.id) || doc.physical.racks.some((item) => item.room === params.id);
+  if (placed || children) return fail(error("physical.not-empty", { name }));
+  return commit(doc, withPhysical(doc, { places: doc.physical.places.filter((item) => item.id !== params.id), racks: doc.physical.racks.filter((item) => item.id !== params.id) }));
+}
+
+/** Ajoute une baie dans un local (42 U par défaut). */
+export function addRack(doc: NfgDocument, params: { id: string; name: string; room: string; units: number }): CommandResult {
+  if (doc.physical.racks.length >= PHYSICAL_LIMITS.maxRacks) return fail(error("physical.too-many", { max: PHYSICAL_LIMITS.maxRacks }));
+  const name = normalizePlaceName(params.name);
+  if (name === null) return fail(error("physical.invalid-name", { max: PHYSICAL_LIMITS.maxNameLength }));
+  if (!Number.isInteger(params.units) || params.units < 1 || params.units > PHYSICAL_LIMITS.maxRackUnits) return fail(error("physical.invalid-units", { max: PHYSICAL_LIMITS.maxRackUnits }));
+  return commit(doc, withPhysical(doc, { racks: [...doc.physical.racks, { id: params.id, name, room: params.room, units: params.units }] }));
+}
+
+/** Place un équipement en baie (à partir d'une unité, vers le haut) ou dans un local ; null le retire de la vue physique. */
+export function placeDevice(doc: NfgDocument, params: { deviceId: string; placement: Placement | null }): CommandResult {
+  if (!findDevice(doc, params.deviceId)) return deviceNotFound(params.deviceId);
+  const { [params.deviceId]: _previous, ...others } = doc.physical.placements;
+  return commit(doc, withPhysical(doc, { placements: params.placement === null ? others : { ...others, [params.deviceId]: { ...params.placement } } }));
 }

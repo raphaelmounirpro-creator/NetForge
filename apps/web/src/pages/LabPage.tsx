@@ -2,6 +2,9 @@ import { getModel, isManagedModel, type NfgDocument } from "@netforge/project";
 import { CablesList } from "../features/cabling/CablesList";
 import { CablingSidePanel } from "../features/cabling/CablingSidePanel";
 import { CablingView } from "../features/cabling/CablingView";
+import { PhysicalView } from "../features/physical/PhysicalView";
+import { PlacementPanel } from "../features/physical/PlacementPanel";
+import { PlacesTree } from "../features/physical/PlacesTree";
 import { useState } from "react";
 import { useLabLayout } from "../features/lab/layout";
 import { Button } from "../components/ui/Button";
@@ -82,6 +85,7 @@ export function LabPage() {
               { id: "simulation", label: t.viewSimulation },
               { id: "optics", label: t.viewOptics },
               { id: "cabling", label: t.viewCabling },
+              { id: "physical", label: t.viewPhysical },
               { id: "configuration", label: t.viewConfiguration },
               // Le Cloud Manager n'apparaît que dans son contexte : contrôleur, équipement géré ou organisation présents.
               ...(hasCloud(project.document) ? [{ id: "cloud" as const, label: t.viewCloud }] : []),
@@ -115,7 +119,9 @@ export function LabPage() {
                         ? messages.optics.pathsRegion
                         : project.view === "cabling"
                           ? messages.cabling.region
-                          : messages.palette.region
+                          : project.view === "physical"
+                            ? messages.physical.region
+                            : messages.palette.region
                   }
                   className="w-64 shrink-0 animate-panel-in-left border-r border-border bg-surface"
                 >
@@ -125,6 +131,8 @@ export function LabPage() {
                     <OpticsPathsList projectId={activeId} project={project} />
                   ) : project.view === "cabling" ? (
                     <CablesList projectId={activeId} project={project} />
+                  ) : project.view === "physical" ? (
+                    <PlacesTree projectId={activeId} project={project} />
                   ) : (
                     <Palette projectId={activeId} project={project} />
                   )}
@@ -139,6 +147,8 @@ export function LabPage() {
                   <OpticsView projectId={activeId} project={project} />
                 ) : project.view === "cabling" ? (
                   <CablingView projectId={activeId} project={project} />
+                ) : project.view === "physical" ? (
+                  <PhysicalView projectId={activeId} project={project} />
                 ) : project.view === "cloud" ? (
                   <CloudManagerView projectId={activeId} project={project} />
                 ) : (
@@ -155,7 +165,9 @@ export function LabPage() {
                         ? messages.optics.tabs
                         : project.view === "cabling"
                           ? messages.cabling.tabs
-                          : messages.properties.title
+                          : project.view === "physical"
+                            ? messages.physical.placementRegion
+                            : messages.properties.title
                   }
                   className="flex w-[22rem] shrink-0 animate-panel-in-right flex-col border-l border-border bg-surface"
                 >
@@ -169,6 +181,8 @@ export function LabPage() {
                       <OpticsSidePanel projectId={activeId} project={project} />
                     ) : project.view === "cabling" ? (
                       <CablingSidePanel projectId={activeId} project={project} />
+                    ) : project.view === "physical" ? (
+                      <PlacementPanel projectId={activeId} project={project} />
                     ) : (
                       <PropertiesPanel projectId={activeId} project={project} />
                     )}

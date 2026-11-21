@@ -1,9 +1,10 @@
-# Câblage cuivre : câbles, profils de ports, couche physique, défauts, testeur et brassage
+# Câblage cuivre : câbles, profils de ports, couche physique, défauts, testeur, brassage et vue physique
 
 Niveau : pédagogique simplifié.
 - **Tranche 1 de la phase 12** : câble à paires torsadées décrit dans le projet (catégorie, blindage, brochage, longueur réelle) et profil cuivre de chaque port RJ45. L'établissement du lien et son débit sont calculés une fois au démarrage de la simulation.
 - **Tranche 2** : défauts de paires injectés par le formateur, leur effet sur le lien selon le profil des ports, et un testeur de câble pédagogique.
 - **Tranche 3** : panneau de brassage et prise murale passifs, canal de bout en bout à travers eux, mesure du lien permanent ou du canal, étiquettes des câbles et des ports.
+- **Tranche 4** : vue physique (ville, bâtiment, étage, local, baie), placement des équipements, brassage visible ; longueurs issues des câbles, indépendantes de la vue logique.
 
 Aucune part de hasard. Les mesures de transmission sont celles d'un **modèle NetForge**, ni normatives ni une certification.
 
@@ -177,6 +178,33 @@ Effets dans la simulation :
 - Refus : `label.invalid`, `label.unknown-port` (aussi à l'import).
 - **Migration v35 → v36** : aucune étiquette ; catalogue 10 → 11.
 
+## Vue physique (format v37, catalogue 12)
+
+Description de l'installation, **sans effet sur le réseau simulé** :
+- **lieux** imbriqués : ville › bâtiment › étage › local. Une ville est à la racine, un bâtiment dans une ville, un étage dans un bâtiment, un local dans un étage ;
+- **baies** dans un local, de 1 à 52 unités (42 par défaut) ;
+- **placement** de chaque équipement :
+  - en baie, à partir d'une unité basse et sur sa hauteur du catalogue (1 U pour les switches, routeurs, pare-feu, contrôleur, panneau de brassage, ODF et OLT-XGS-8 ; 2 U pour l'OLT-16) ;
+  - ou dans un local, hors baie : postes, portables, prises murales, points d'accès, ONT et autres équipements non montables ;
+  - ou non placé.
+
+Vue **Physique** :
+- à gauche, l'arborescence des lieux et des baies, avec ajout et retrait (un lieu ou une baie ne se retire que vide) ;
+- au centre :
+  - pour une baie : son **élévation** (unités du haut vers le bas, unités libres consécutives regroupées) et son **brassage**, c'est-à-dire chaque câble d'un équipement de la baie avec ses extrémités et étiquettes, son support et sa **longueur saisie** ;
+  - pour un local : ses baies (occupation) et ses équipements hors baie ;
+- à droite, le placement d'un équipement : la destination proposée est son placement actuel, l'unité proposée est la plus basse libre où il tient.
+
+La longueur d'un câble est toujours celle du câble, saisie : ni la position des symboles en vue logique ni le placement physique ne la changent (tests).
+
+Validation :
+- `physical.invalid-parent`, `physical.duplicate-name` (entre lieux frères, entre baies d'un local) ;
+- `physical.unknown-place`, `physical.unknown-rack` ;
+- `physical.not-rackable`, `physical.unit-out-of-range`, `physical.overlap` ;
+- `physical.not-empty`, `physical.invalid-name`, `physical.invalid-units`.
+
+Retirer un équipement retire son placement. **Migration v36 → v37** : vue physique vide ; catalogue 11 → 12 (hauteurs en baie).
+
 ## PoE (alternative A, modèle NetForge)
 
 La source (SC-24P) alimente par ses paires 1-2 et 3-6. L'alimentation est refusée (`poe.denied`, cause « pairs ») si :
@@ -306,7 +334,6 @@ En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : d
 - **Connecteurs** : la classe F (catégorie 7) suppose des connecteurs dédiés (GG45, TERA) que NetForge ne modélise pas ; un câble de catégorie 7 ou 7A est traité comme une catégorie 6A pour les débits.
 - **Hors de ces tranches** :
   - réparations par l'élève (refaire une terminaison, remplacer un cordon) et critères d'exercice sur le cuivre ;
-  - vue physique (tranche 4) ;
   - modules SFP et fibre Ethernet (tranche 5) ;
   - câbles coaxiaux et téléphoniques (phase 13) ;
   - liaisons série et câble console (à planifier).
@@ -350,6 +377,12 @@ En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : d
   - défaut du lien permanent localisé depuis chaque port ;
   - lien permanent croisé ;
   - mesure du lien permanent et du canal.
+- `packages/project/src/physical.test.ts` :
+  - lieux, baie, placements, hauteurs du catalogue ;
+  - refus ;
+  - longueur indépendante du symbole et du placement ;
+  - migration v36 → v37.
+- `apps/web/src/features/physical/format.test.ts` : chemins et placements en clair.
 - `apps/web/src/features/simulation/fingerprint.test.ts` : un défaut cuivre rend la simulation périmée, une panne optique non.
 - `apps/web/e2e/copper.spec.ts` :
   - aucun lien expliqué, câble croisé au formulaire, ping réussi, voyant à 100 Mb/s ;
@@ -366,3 +399,8 @@ En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : d
   - mesure du lien permanent puis du canal ;
   - étiquette modifiée ;
   - panneau ajouté depuis la palette.
+- `apps/web/e2e/physical.spec.ts` :
+  - lieux et baie créés aux formulaires ;
+  - switch et panneau placés en baie, poste dans le local, poste refusé en baie ;
+  - élévation et brassage de la baie ;
+  - longueurs inchangées après déplacement du symbole.

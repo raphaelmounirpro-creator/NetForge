@@ -1,5 +1,6 @@
 import { findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
 import { copperChain, copperFaultKey, faultParametersValid, isCopperFault, shieldingAllowed } from "./copper.js";
+import { checkPhysical } from "./physical.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
@@ -30,7 +31,7 @@ import { parseSubinterface, switchportOf, type Switchport } from "./vlan.js";
  * passerelle erronée ou une adresse en double.
  */
 export function validateDocument(doc: NfgDocument): Issue[] {
-  return [...checkIntegrity(doc), ...checkAddressing(doc), ...checkRoutes(doc), ...checkSwitchLoops(doc), ...checkVlans(doc), ...checkDhcp(doc), ...checkVrrp(doc), ...checkOspfAreas(doc), ...checkBgp(doc), ...checkPon(doc), ...checkFirewall(doc), ...checkCloud(doc), ...checkFaults(doc)];
+  return [...checkIntegrity(doc), ...checkAddressing(doc), ...checkRoutes(doc), ...checkSwitchLoops(doc), ...checkVlans(doc), ...checkDhcp(doc), ...checkVrrp(doc), ...checkOspfAreas(doc), ...checkBgp(doc), ...checkPon(doc), ...checkFirewall(doc), ...checkCloud(doc), ...checkFaults(doc), ...checkPhysical(doc)];
 }
 
 /**

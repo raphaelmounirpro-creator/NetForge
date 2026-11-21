@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 36,
+  "schemaVersion": 37,
   "models": {
-    "catalog": 11
+    "catalog": 12
   },
   "metadata": {
     "id": "security",
@@ -359,6 +359,11 @@
     }
   },
   "faults": [],
+  "physical": {
+    "places": [],
+    "racks": [],
+    "placements": {}
+  },
   "cloud": null,
   "layout": {
     "devices": {

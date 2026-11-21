@@ -1,3 +1,4 @@
+import { CATALOG_VERSION } from "./catalog.js";
 import { describe, expect, it } from "vitest";
 import { configurationCommands, interpret, OPERATION_MODE, type CliMode } from "./cli.js";
 import { cloudConfigVersion, formatCloudSerial, nextCloudSerial, normalizeCloudSerial } from "./cloud.js";
@@ -136,7 +137,7 @@ describe("Cloud Manager : organisation, sites et inventaire", () => {
     const legacy = projectWith(["pc1", "PC"]);
     const { cloud: _none, ...previous } = legacy;
     const migrated = parseNfgValue({ ...previous, schemaVersion: 25, models: { catalog: 4 } });
-    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([null, 11]);
+    expect(migrated.ok && [migrated.document.cloud, migrated.document.models.catalog]).toEqual([null, CATALOG_VERSION]);
   });
 });
 

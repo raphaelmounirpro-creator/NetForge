@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firmwareOf } from "./catalog.js";
+import { CATALOG_VERSION, firmwareOf } from "./catalog.js";
 import { configurationCommands, interpret, OPERATION_MODE, type CliMode } from "./cli.js";
 import { setCloudController, setCloudFirmware, setCloudOrganization } from "./commands.js";
 import { parseNfgValue } from "./io.js";
@@ -56,6 +56,6 @@ describe("Micrologiciels fictifs", () => {
     const legacy = projectWith(["pc1", "PC"]);
     const old = { ...legacy, schemaVersion: 29, models: { catalog: 7 }, cloud: { organization: "Lycée", controller: null, sites: [], users: [], policies: [], inventory: [] } };
     const migrated = parseNfgValue(old);
-    expect(migrated.ok && [migrated.document.cloud?.firmware, migrated.document.models.catalog]).toEqual([{}, 11]);
+    expect(migrated.ok && [migrated.document.cloud?.firmware, migrated.document.models.catalog]).toEqual([{}, CATALOG_VERSION]);
   });
 });

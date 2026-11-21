@@ -629,3 +629,18 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - moteur 0.34.0 ;
   - correcteur v15 et exercices v5 inchangés : sans passif, un projet existant se comporte à l'identique.
 - **Reporté** : longueur maximale d'un cordon, pertes des connecteurs, réparations par l'élève et critères d'exercice sur le cuivre.
+
+## D-086 — Vue physique descriptive, format v37
+
+- **Modèle** (`physical`, au niveau du document) :
+  - lieux à plat avec leur parent, de type ville, bâtiment, étage ou local, imbrication vérifiée ;
+  - baies d'un local (1 à 52 U) ;
+  - placement par équipement, en baie à une unité basse ou dans un local.
+- **Description seulement** : ni le moteur ni les longueurs n'en dépendent ; la longueur d'un câble reste celle saisie (exigence de la spécification : jamais déduite de la vue logique, et pas non plus du placement). Pas de calcul de longueur d'après la distance entre baies : un métré relève de la phase 15.
+- **Hauteurs en baie** (catalogue 12) : propriété du modèle ; un modèle sans hauteur ne se monte pas en baie et se place dans un local. Valeurs du modèle NetForge, fictif (1 U, 2 U pour l'OLT-16), pas celles d'un produit.
+- **Interface** :
+  - vue « Physique » autonome (arborescence, élévation, brassage, placement), sans canevas ;
+  - le placement proposé par défaut est le placement actuel, pour qu'un clic sur « Placer » ne déplace pas l'équipement par mégarde ;
+  - unités libres consécutives regroupées pour garder l'élévation lisible.
+- **Implantation v16 conservée** : la rue, l'immeuble et le logement d'un équipement restent une donnée distincte, propre au FTTH (adresse de l'abonné).
+- **Versions** : format v37 (migration : vue physique vide), catalogue 12, moteur inchangé (0.34.0), correcteur v15 et exercices v5 inchangés.

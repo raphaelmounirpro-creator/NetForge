@@ -16,8 +16,10 @@
  * changement de comportement sur un câble sans défaut.
  * Version 11 : panneau de brassage PP-24 et prise murale PM-2, équipements cuivre passifs (aucun
  * modèle existant modifié).
+ * Version 12 : hauteur en baie (unités) des modèles montables, pour la vue physique ; sans effet sur
+ * le réseau.
  */
-export const CATALOG_VERSION = 11;
+export const CATALOG_VERSION = 12;
 
 export type DeviceKind =
   | "pc"
@@ -131,6 +133,8 @@ export interface DeviceModelSpec {
   poeClass?: PoeClass;
   /** Équipement géré (v30) : micrologiciel d'usine et versions fictives disponibles. */
   firmware?: { readonly factory: string; readonly available: readonly string[] };
+  /** Montable en baie (v12) : hauteur en unités (1 U = 44,45 mm) ; absent pour un poste, une prise, un point d'accès… */
+  rackUnits?: number;
 }
 
 /** Versions fictives des micrologiciels NetForge (aucun micrologiciel réel). */
@@ -188,6 +192,7 @@ function copperPassive(kind: "patch-panel" | "outlet", namePrefix: string, count
     kind,
     namePrefix,
     ipCapable: false,
+    ...(kind === "patch-panel" ? { rackUnits: 1 } : {}),
     ports: [...jackPorts("p", count), ...idcPorts("r", count)],
     channels: Array.from({ length: count }, (_, index) => ({ from: `r${String(index + 1)}`, to: `p${String(index + 1)}`, elements: [] })),
   };
@@ -229,22 +234,23 @@ function splitter(ratio: number): DeviceModelSpec {
 export const DEVICE_MODELS = {
   PC: { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost) },
   "PC-100": { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.fastHost) },
-  "CLOUD-1": { kind: "cloud", namePrefix: "CLOUD", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost) },
-  "S-24": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch) },
-  "S-8": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("fe", 1, 8, COPPER_PROFILES.fastSwitch) },
+  "CLOUD-1": { kind: "cloud", namePrefix: "CLOUD", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
+  "S-24": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), rackUnits: 1 },
+  "S-8": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("fe", 1, 8, COPPER_PROFILES.fastSwitch), rackUnits: 1 },
   "S-24X": {
     kind: "switch",
     namePrefix: "SW",
     ipCapable: false,
     ports: [...rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), ...rj45Ports("te", 1, 4, COPPER_PROFILES.tenGigabitSwitch)],
+    rackUnits: 1,
   },
-  "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE },
+  "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE, rackUnits: 1 },
   "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
   "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
-  "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3, COPPER_PROFILES.gigabitHost) },
-  "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5, COPPER_PROFILES.gigabitHost) },
-  "OLT-16": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 16, "SC/UPC"), optical: "gpon-b+-olt" },
-  "OLT-XGS-8": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 8, "SC/UPC"), optical: "xgs-pon-n1-olt" },
+  "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
+  "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
+  "OLT-16": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 16, "SC/UPC"), optical: "gpon-b+-olt", rackUnits: 2 },
+  "OLT-XGS-8": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 8, "SC/UPC"), optical: "xgs-pon-n1-olt", rackUnits: 1 },
   "ONT-1G": { kind: "ont", namePrefix: "ONT", ipCapable: false, ports: [{ id: "pon", medium: "fiber", speedMbps: 0, connector: "SC/APC" }], optical: "gpon-b+-ont" },
   "ONT-10G": { kind: "ont", namePrefix: "ONT", ipCapable: false, ports: [{ id: "pon", medium: "fiber", speedMbps: 0, connector: "SC/APC" }], optical: "xgs-pon-n1-ont" },
   "ODF-12": {
@@ -254,6 +260,7 @@ export const DEVICE_MODELS = {
     // Arrière : entrées de câble épissurées ; avant : connecteurs pour les jarretières.
     ports: [...fiberPorts("r", 12, null), ...fiberPorts("f", 12, "SC/APC")],
     channels: spliceChannels("r", "f", 12),
+    rackUnits: 1,
   },
   "SPL-2": splitter(2),
   "SPL-4": splitter(4),

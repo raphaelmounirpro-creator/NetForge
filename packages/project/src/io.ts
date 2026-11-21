@@ -507,6 +507,16 @@ function migrateV35toV36(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v36 → v37 : vue physique vide (aucun lieu, aucune baie, aucun placement) ; catalogue 12 (hauteur en baie des modèles). */
+function migrateV36toV37(doc: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...doc,
+    schemaVersion: 37,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 11 ? { ...doc["models"], catalog: 12 } : doc["models"],
+    physical: { places: [], racks: [], placements: {} },
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -547,6 +557,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   33: migrateV33toV34,
   34: migrateV34toV35,
   35: migrateV35toV36,
+  36: migrateV36toV37,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

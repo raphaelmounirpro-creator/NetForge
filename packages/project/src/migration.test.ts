@@ -1,3 +1,5 @@
+import { CATALOG_VERSION } from "./catalog.js";
+import { CURRENT_SCHEMA_VERSION } from "./schema.js";
 import { describe, expect, it } from "vitest";
 import { setPonAuthorization, connectDevices, setDhcpPool, setDnsRecord, setInterfaceDhcp, setInterfaceIpv4, setOspfInterface, setRipInterface } from "./commands.js";
 import { parseNfgText, parseNfgValue, serializeNfg } from "./io.js";
@@ -34,13 +36,13 @@ const errorCodes = (value: unknown) => {
   return result.ok ? [] : result.errors.map((issue) => issue.code);
 };
 
-describe("migration du format version 1 → 36", () => {
+describe("migration du format version 1 → version courante", () => {
   it("migre un fichier version 1 sans perte et ajoute des routes vides", () => {
     const result = parseNfgText(JSON.stringify(versionOne));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.schemaVersion).toBe(36);
-    expect(result.document.models).toEqual({ catalog: 11 });
+    expect(result.document.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(result.document.models).toEqual({ catalog: CATALOG_VERSION });
     expect(result.document.faults).toEqual([]);
     // Routes (v2), ports de switch, STP (v5), DHCP (v6), DNS (v7), RIP (v8) et OSPF (v9) : tous les ports en accès dans
     // le VLAN 1, aucun STP hors switch, adressage manuel conservé, aucun serveur DHCP, ni résolveur ni service DNS,
@@ -141,8 +143,8 @@ describe("migration du format version 1 → 36", () => {
     const result = parseNfgValue(versionThree);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.schemaVersion).toBe(36);
-    expect(result.document.models.catalog).toBe(11);
+    expect(result.document.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(result.document.models.catalog).toBe(CATALOG_VERSION);
     expect(result.document.topology.links[0]?.fiber).toBeNull();
     expect(result.document.faults).toEqual([]);
   });
@@ -232,7 +234,7 @@ describe("migration du format version 1 → 36", () => {
     const result = parseNfgValue(old);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.models.catalog).toBe(11);
+    expect(result.document.models.catalog).toBe(CATALOG_VERSION);
     expect(Object.fromEntries(Object.entries(result.document.configurations).map(([id, config]) => [id, config.serialNumber]))).toEqual({ olt1: null, ont1: "NFGE00000001", pc1: null, ont2: "NFGE00000002" });
     expect(result.document.configurations["olt1"]?.ponAuthorizations).toEqual({});
     // Un fichier v13 doit porter les deux champs PON de chaque configuration.

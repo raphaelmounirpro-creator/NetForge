@@ -23,7 +23,7 @@ function installation(): NfgDocument {
 
 describe("Brassage : panneau et prise", () => {
   it("prises avant RJ45 et raccordements arrière autodénudants, reliés broche à broche ; équipements passifs", () => {
-    expect(CATALOG_VERSION).toBe(11);
+    expect(CATALOG_VERSION).toBeGreaterThanOrEqual(11);
     const panel = getModel("PP-24");
     expect([panel.kind, panel.ports.length, panel.ports.filter((port) => port.medium === "rj45").length, panel.ports.filter((port) => port.medium === "idc").length]).toEqual(["patch-panel", 48, 24, 24]);
     expect(getModel("PM-2").ports.map((port) => `${port.id}:${port.medium}`)).toEqual(["p1:rj45", "p2:rj45", "r1:idc", "r2:idc"]);
