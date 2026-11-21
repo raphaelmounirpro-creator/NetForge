@@ -17,6 +17,7 @@ import {
   setLine,
   setLineNumber,
   setPbxExtension,
+  setVoicePriority,
   setSipAccount,
   type Line,
   type ModuleId,
@@ -883,6 +884,12 @@ export class ScenarioBuilder {
     return this;
   }
 
+  /** Priorité à la voix d'un équipement (v42). */
+  voicePriority(deviceId: string): this {
+    this.doc = ok(setVoicePriority(this.doc, { deviceId, enabled: true }));
+    return this;
+  }
+
   /** Extension d'un IPBX (v41). */
   pbxExtension(deviceId: string, extension: string): this {
     this.doc = ok(setPbxExtension(this.doc, { deviceId, extension, present: true }));
@@ -1267,6 +1274,71 @@ export function sipScenario(options: { ipbxUnplugged?: boolean; unknownExtension
     .sipAccount("telip1", "10.0.10.1", "201")
     .sipAccount("telip2", "10.0.10.1", options.unknownExtension === true ? "209" : "202")
     .build();
+}
+
+/**
+ * VLAN voix, QoS et qualité (phase 13, tranche 4) : site relié à l'opérateur par une ligne VDSL2 de 1 km
+ * (30 Mbit/s descendants, 6 Mbit/s montants : le goulot des flux du site).
+ * Site : SWV1 (SC-24P, PoE des téléphones) — l1 — ge1 SW1 (S-24, accès VLAN 20 « voix ») ; TELIP1 (192.168.20.21, 201)
+ * sur SWV1 ge2 (l2) ; PC1 (192.168.10.10) sur SW1 ge2 (accès VLAN 10, l3) ; SW1 ge24 trunk (VLAN 10 et 20, l4) vers
+ * R1 ge0 (sous-interfaces ge0.10 et ge0.20) ; R1 ge1 (10.0.0.1/30) — l5 — lan1 BOX1 dsl0 — l6 (ligne) — dsl1 DSLAM1 ge1
+ * — l7 — ge1 R2 (10.0.0.2/30).
+ * Opérateur : R2 ge0 (172.16.0.1/24) — l8 — ge24 SWV2 (SC-24P) ; IPBX1 (172.16.0.10, extensions 201 et 202) l9 ;
+ * TELIP2 (172.16.0.21, 202) l10 ; SRV (172.16.0.100) l11.
+ * Option : priorité à la voix sur BOX1 (file d'émission de la ligne).
+ */
+export function voiceQosScenario(options: { voicePriority?: boolean } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("voix-qos", "VLAN voix et qualité")
+    .device("swv1", "SC-24P", 140, 120)
+    .device("telip1", "TEL-IP", 140, 300)
+    .device("sw1", "S-24", 340, 120)
+    .device("pc1", "PC", 340, 300)
+    .device("r1", "R-200", 540, 120)
+    .device("box1", "BOX-DSL", 740, 120)
+    .device("dslam1", "DSLAM-V24", 940, 280)
+    .device("r2", "R-200", 1140, 280)
+    .device("swv2", "SC-24P", 1140, 440)
+    .device("ipbx1", "IPBX-1", 940, 600)
+    .device("telip2", "TEL-IP", 1140, 600)
+    .device("srv", "PC", 1340, 600)
+    .link("swv1", "ge24", "sw1", "ge1")
+    .link("swv1", "ge2", "telip1", "eth0")
+    .link("sw1", "ge2", "pc1", "eth0")
+    .link("sw1", "ge24", "r1", "ge0")
+    .link("r1", "ge1", "box1", "lan1")
+    .link("box1", "dsl0", "dslam1", "dsl1")
+    .link("dslam1", "ge1", "r2", "ge1")
+    .link("r2", "ge0", "swv2", "ge24")
+    .link("swv2", "ge1", "ipbx1", "eth0")
+    .link("swv2", "ge2", "telip2", "eth0")
+    .link("swv2", "ge3", "srv", "eth0")
+    .access("sw1", "ge1", 20)
+    .access("sw1", "ge2", 10)
+    .trunk("sw1", "ge24", [10, 20])
+    .ip("r1", "ge0.10", "192.168.10.1/24")
+    .ip("r1", "ge0.20", "192.168.20.1/24")
+    .ip("r1", "ge1", "10.0.0.1/30")
+    .ip("r2", "ge1", "10.0.0.2/30")
+    .ip("r2", "ge0", "172.16.0.1/24")
+    .route("r1", "172.16.0.0/24", "10.0.0.2")
+    .route("r2", "192.168.10.0/24", "10.0.0.1")
+    .route("r2", "192.168.20.0/24", "10.0.0.1")
+    .ip("pc1", "eth0", "192.168.10.10/24")
+    .gateway("pc1", "192.168.10.1")
+    .ip("telip1", "eth0", "192.168.20.21/24")
+    .gateway("telip1", "192.168.20.1")
+    .ip("ipbx1", "eth0", "172.16.0.10/24")
+    .gateway("ipbx1", "172.16.0.1")
+    .ip("telip2", "eth0", "172.16.0.21/24")
+    .gateway("telip2", "172.16.0.1")
+    .ip("srv", "eth0", "172.16.0.100/24")
+    .gateway("srv", "172.16.0.1")
+    .pbxExtension("ipbx1", "201")
+    .pbxExtension("ipbx1", "202")
+    .sipAccount("telip1", "172.16.0.10", "201")
+    .sipAccount("telip2", "172.16.0.10", "202");
+  if (options.voicePriority === true) builder.voicePriority("box1");
+  return builder.build();
 }
 
 /**

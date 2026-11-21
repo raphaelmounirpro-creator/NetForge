@@ -33,9 +33,10 @@ import {
   isVoiceDevice,
   nextFreeNumber,
   setLineNumber,
+  VOICE_PRIORITY_KINDS,
 } from "@netforge/project";
 import { formatPhoneNumber } from "../../../i18n/telephony";
-import { PbxExtensionsSection, SipAccountForm } from "./SipForms";
+import { PbxExtensionsSection, SipAccountForm, VoicePriorityToggle } from "./SipForms";
 import { ModuleForm } from "./ModuleForm";
 import { LineForm } from "./LineForm";
 import { useMemo, useState } from "react";
@@ -220,6 +221,9 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
   return (
     <div className="flex flex-col gap-3 p-4">
       <ConnectForm key={`${device.id}-${String(doc.topology.links.length)}`} projectId={projectId} doc={doc} deviceId={device.id} disabled={!editable} />
+      {(VOICE_PRIORITY_KINDS as readonly string[]).includes(model.kind) && (
+        <VoicePriorityToggle projectId={projectId} deviceId={device.id} enabled={config?.voicePriority === true} disabled={!editable} />
+      )}
       <p className="text-xs text-text-muted">
         {model.ipCapable
           ? t.maskHint

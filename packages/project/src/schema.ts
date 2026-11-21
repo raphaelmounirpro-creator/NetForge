@@ -33,7 +33,7 @@ import { compareExtensions, PHONE_NUMBER_PATTERN, SIP_EXTENSION_PATTERN, SIP_MAX
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 41;
+export const CURRENT_SCHEMA_VERSION = 42;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -381,6 +381,11 @@ const deviceConfigSchema = z.strictObject({
     .array(z.string().regex(SIP_EXTENSION_PATTERN, "extension"))
     .max(SIP_MAX_EXTENSIONS)
     .refine((list) => list.every((item, index) => index === 0 || compareExtensions(list[index - 1] ?? item, item) < 0), "ordre croissant sans doublon"),
+  /**
+   * Priorité à la voix (v42) : file d'émission prioritaire stricte pour les paquets marqués DSCP EF, sur tous les
+   * ports de l'équipement (switch, routeur, pare-feu, modem, DSLAM) ; faux ailleurs.
+   */
+  voicePriority: z.boolean(),
 });
 
 const locationPart = z.string().trim().min(1).max(LIMITS.maxLocationLength).nullable();

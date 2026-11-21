@@ -20,6 +20,8 @@ export interface SimulationParameters {
   readonly arpQueueLimit: number;
   /** Délai de propagation forfaitaire d'un câble (longueur non modélisée). */
   readonly propagationDelay: SimTime;
+  /** File d'émission d'un port (v42) : trames en attente au plus ; au-delà, la trame est perdue (valeur NetForge). */
+  readonly egressQueueFrames: number;
   /** Délai de traitement avant réémission, par type d'équipement. */
   readonly switchLatency: SimTime;
   readonly routerLatency: SimTime;
@@ -117,6 +119,7 @@ export const DEFAULT_PARAMETERS: SimulationParameters = {
   arpMaxAttempts: 3,
   arpQueueLimit: 3,
   propagationDelay: 500,
+  egressQueueFrames: 100,
   switchLatency: fromMicroseconds(2),
   routerLatency: fromMicroseconds(10),
   hostLatency: fromMicroseconds(10),

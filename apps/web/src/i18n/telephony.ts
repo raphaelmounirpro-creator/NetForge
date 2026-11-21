@@ -1,6 +1,7 @@
 import type { DeviceView, ExchangeView, PhoneView, TraceCode, TraceParams } from "@netforge/engine";
 import { fill, messages } from "./index";
 import { meters } from "./dsl";
+import { qualityLines } from "./quality";
 import type { NameIndex } from "./simulation";
 
 /** Textes de la téléphonie analogique : numéros, états des postes et des lignes, traces et console. */
@@ -111,6 +112,8 @@ export function showSip(view: DeviceView): string[] {
     const state = phone.ringing ? p.console.peerStates.ringing : phone.tone === "conversation" ? p.console.peerStates.conversation : p.console.peerStates.ringback;
     lines.push(fill(c.peer, { state, peer: phone.peer.number }));
   }
+  // Dernier flux de voix reçu (v42) : mesures et score simulé.
+  if (phone.quality) lines.push(...qualityLines(phone.quality));
   return lines;
 }
 

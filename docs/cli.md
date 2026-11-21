@@ -109,6 +109,7 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `show sip` | toutes (téléphone IP, IPBX) | Téléphone : extension, IPBX, état de l'enregistrement, crochet et appel ; IPBX : chaque extension, son contact enregistré et son appel ([fiche](protocols/sip.md)) |
 | `sip server <adresse> extension <n>`, `sip clear` | configuration (téléphone IP) | Compte SIP du téléphone, ou son retrait : même commande que le formulaire |
 | `extension add <n>`, `extension delete <n>` | configuration (IPBX) | Extension déclarée sur l'IPBX, ou son retrait : même commande que le formulaire |
+| `voice-priority enable\|disable` | configuration (switch, routeur, pare-feu, modem, DSLAM) | Priorité à la voix : file prioritaire stricte pour DSCP EF sur tous les ports ([fiche](protocols/voix-qualite.md)) |
 | `show lines` | toutes (central téléphonique) | Chaque ligne du central : numéro, poste raccordé, état (libre, décrochée, appelle, sonne, en conversation) et correspondant |
 | `number set <port> <numéro>`, `number clear <port>` | configuration (central téléphonique) | Numéro d'une ligne, d'une tranche réservée à la fiction, ou son retrait : même commande que le formulaire |
 | `cable-test <port>` | exécution et configuration (routeur, switch, pare-feu, contrôleur) | Diagnostic du câble cuivre par le PHY du port : réflectométrie de chaque paire (conforme et longueur, ouverte, court-circuit dans la paire ou avec une autre paire, distance au défaut, anomalie d'impédance), sans schéma de câblage ni mesures de transmission ([fiche](protocols/cuivre.md)) |
@@ -144,6 +145,7 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 | `ipconfig dhcp` | Active l'adressage automatique (adresse obtenue pendant la simulation) |
 | `ipconfig renew` / `ipconfig release` | Demande ou renouvelle / libère le bail DHCP |
 | `ipconfig dns <serveur>` / `ipconfig dns clear` | Définit / retire le serveur DNS interrogé (y compris en DHCP) |
+| `traffic <destination> <Mbit/s> <s>` | Générateur de trafic : datagrammes UDP sans réponse vers le port 9, de 0,1 à 20 Mbit/s pendant 0,1 à 10 s ([fiche](protocols/voix-qualite.md)) |
 | `nslookup <nom>` | Résout un nom par le serveur DNS du poste : serveur, nom, adresse et TTL, ou cause de l'échec |
 | `ping <adresse\|nom> [-n <nombre>]` | Échos ICMP (4 par défaut, 20 au plus) ; un nom est d'abord résolu par DNS ; réponses affichées au fil du calcul. Disponible aussi sur un équipement géré (depuis son interface de gestion) et sur le contrôleur CLOUD-1 |
 | `arp -a` / `arp -d` | Affiche / vide le cache ARP |

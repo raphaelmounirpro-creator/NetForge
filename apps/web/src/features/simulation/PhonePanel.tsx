@@ -4,6 +4,7 @@ import { TextField } from "../../components/ui/TextField";
 import { compareNames, messages } from "../../i18n";
 import { formatCommandError } from "../../i18n/simulation";
 import { phoneStatusLines } from "../../i18n/telephony";
+import { qualityHypotheses, qualityLines } from "../../i18n/quality";
 import { simulation } from "./services";
 import type { SimulationSession } from "./store";
 
@@ -74,6 +75,23 @@ export function PhonePanel({ session, disabled }: { session: SimulationSession; 
           </span>
         ))}
       </div>
+      {view.quality && (
+        <section aria-label={messages.quality.title} className="flex flex-col gap-0.5 rounded-sm border border-border p-2 text-xs text-text">
+          {qualityLines(view.quality).map((line, index) => (
+            <span key={line} className={index === 0 ? "font-semibold" : ""}>
+              {line}
+            </span>
+          ))}
+          <details className="mt-1">
+            <summary className="cursor-pointer text-text-muted">{messages.quality.hypothesesTitle}</summary>
+            <ul className="mt-1 flex list-disc flex-col gap-1 pl-4 text-text-muted">
+              {qualityHypotheses().map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
       <Button size="sm" variant={view.hook === "on" ? "primary" : "secondary"} disabled={disabled} className="self-start" onClick={() => void run(view.hook === "on" ? "off-hook" : "on-hook")}>
         {view.hook === "on" ? p.offHook : p.onHook}
       </Button>

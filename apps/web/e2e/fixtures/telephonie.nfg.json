@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 41,
+  "schemaVersion": 42,
   "models": {
     "catalog": 16
   },
@@ -284,7 +284,8 @@
         "line2": "0199000002"
       },
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "dslam1": {
       "interfaces": {},
@@ -306,7 +307,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "srv": {
       "interfaces": {
@@ -336,7 +338,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "flt1": {
       "interfaces": {},
@@ -358,7 +361,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "flt2": {
       "interfaces": {},
@@ -380,7 +384,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "tel1": {
       "interfaces": {},
@@ -402,7 +407,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "box1": {
       "interfaces": {},
@@ -424,7 +430,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "pc1": {
       "interfaces": {
@@ -454,7 +461,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "tel2": {
       "interfaces": {},
@@ -476,7 +484,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     }
   },
   "faults": [],

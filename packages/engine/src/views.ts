@@ -596,6 +596,19 @@ export interface PhoneView {
   readonly peer: { readonly deviceId: string | null; readonly number: string } | null;
   /** Dernier numéro composé. */
   readonly dialed: string | null;
+  /**
+   * Qualité du dernier flux de voix reçu (v42) : paquets émis par le correspondant et reçus, pertes, retard réseau
+   * moyen et gigue mesurés par le simulateur, score simulé (modèle E simplifié) ; null avant tout flux.
+   */
+  readonly quality: {
+    readonly sent: number;
+    readonly received: number;
+    readonly lossPercent: number;
+    readonly delayMs: number;
+    readonly jitterMs: number;
+    readonly r: number;
+    readonly mos: number;
+  } | null;
   /** Téléphone IP (v41) : compte, état de l'enregistrement et cause d'un échec ; null pour un poste analogique. */
   readonly sip: {
     readonly server: string;

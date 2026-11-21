@@ -1,4 +1,4 @@
-import { setPbxExtension, setSipAccount, type CommandResult } from "@netforge/project";
+import { setPbxExtension, setSipAccount, setVoicePriority, type CommandResult } from "@netforge/project";
 import { useId, useState, type SubmitEvent } from "react";
 import { Button } from "../../../components/ui/Button";
 import { TextField } from "../../../components/ui/TextField";
@@ -139,5 +139,32 @@ export function PbxExtensionsSection({ projectId, deviceId, extensions, disabled
         </Button>
       </form>
     </section>
+  );
+}
+
+/** Priorité à la voix d'un équipement qui achemine des trames (v42) : même commande que « voice-priority enable|disable ». */
+export function VoicePriorityToggle({ projectId, deviceId, enabled, disabled }: { projectId: string; deviceId: string; enabled: boolean; disabled: boolean }) {
+  const checkboxId = useId();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <input
+          id={checkboxId}
+          type="checkbox"
+          checked={enabled}
+          disabled={disabled}
+          onChange={(event) => {
+            const checked = event.target.checked;
+            setError(errorsOf(useLabStore.getState().apply(projectId, (doc) => setVoicePriority(doc, { deviceId, enabled: checked }))));
+          }}
+        />
+        <label htmlFor={checkboxId} className="text-sm text-text">
+          {t.voicePriority}
+        </label>
+      </div>
+      <p className="text-xs text-text-muted">{t.voicePriorityHint}</p>
+      {error && <p className="text-xs text-danger">{error}</p>}
+    </div>
   );
 }

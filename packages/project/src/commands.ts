@@ -25,7 +25,7 @@ import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, isCloudRole, type CloudR
 import { automaticCopperFor, shieldingAllowed } from "./copper.js";
 import { effectiveCopperProfile, effectiveMedium, isCage, MODULES, type ModuleId } from "./modules.js";
 import { LINE_MAX_SECTION_M } from "./dsl.js";
-import { compareExtensions, defaultLineFor, isFictionalNumber, lineOfNumber, normalizePhoneNumber, SIP_EXTENSION_PATTERN, SIP_MAX_EXTENSIONS } from "./telephony.js";
+import { VOICE_PRIORITY_KINDS, compareExtensions, defaultLineFor, isFictionalNumber, lineOfNumber, normalizePhoneNumber, SIP_EXTENSION_PATTERN, SIP_MAX_EXTENSIONS } from "./telephony.js";
 import { PHYSICAL_LIMITS, PLACE_NAME_PATTERN, type PlaceKind } from "./physical.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
@@ -91,7 +91,7 @@ function commit(before: NfgDocument, after: NfgDocument): CommandResult {
 }
 
 function emptyConfig(): DeviceConfig {
-  return { interfaces: {}, defaultGateway: null, staticRoutes: [], switchports: {}, stp: null, dhcpPools: {}, dnsServer: null, dnsRecords: null, ripInterfaces: {}, ospfInterfaces: {}, vrrpGroups: {}, bgp: null, ponAuthorizations: {}, ponServices: {}, serialNumber: null, listeningPorts: [], firewall: null, lineNumbers: {}, sip: null, pbxExtensions: [] };
+  return { interfaces: {}, defaultGateway: null, staticRoutes: [], switchports: {}, stp: null, dhcpPools: {}, dnsServer: null, dnsRecords: null, ripInterfaces: {}, ospfInterfaces: {}, vrrpGroups: {}, bgp: null, ponAuthorizations: {}, ponServices: {}, serialNumber: null, listeningPorts: [], firewall: null, lineNumbers: {}, sip: null, pbxExtensions: [], voicePriority: false };
 }
 
 function findDevice(doc: NfgDocument, deviceId: string): Device | undefined {
@@ -2079,4 +2079,13 @@ export function setPbxExtension(doc: NfgDocument, params: { deviceId: string; ex
   if (params.present && others.length >= SIP_MAX_EXTENSIONS) return fail(error("pbx.too-many-extensions", { max: SIP_MAX_EXTENSIONS }));
   const pbxExtensions = params.present ? [...others, extension].sort(compareExtensions) : others;
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, pbxExtensions } } });
+}
+
+/** Priorité à la voix d'un équipement qui achemine des trames (v42) : file prioritaire stricte pour DSCP EF. */
+export function setVoicePriority(doc: NfgDocument, params: { deviceId: string; enabled: boolean }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (!(VOICE_PRIORITY_KINDS as readonly string[]).includes(getModel(device.model).kind)) return fail(error("qos.not-supported", { deviceId: device.id, deviceName: device.name }));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, voicePriority: params.enabled } } });
 }

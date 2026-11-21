@@ -168,11 +168,36 @@ export interface AppMessage {
   readonly dataLength: number;
 }
 
+/**
+ * Paquet RTP (v42, RFC 3550) : en-tête fixe de 12 octets (version 2, type de charge 0 = PCMU, numéro de séquence,
+ * horodatage en échantillons, SSRC) et 20 ms de G.711 μ-law, soit 160 octets (RFC 3551). L'instant d'émission
+ * (sentAt) est la mesure du simulateur, pas un champ du protocole.
+ */
+export interface RtpPacket {
+  readonly kind: "rtp";
+  readonly payloadType: 0;
+  readonly sequence: number;
+  readonly timestamp: number;
+  readonly ssrc: number;
+  readonly payloadBytes: number;
+  readonly sentAt: number;
+}
+
+/** Charge d'un générateur de trafic (v42) : données sans réponse, vers le port 9 (discard). */
+export interface LoadMessage {
+  readonly kind: "load";
+  readonly sequence: number;
+  readonly dataLength: number;
+}
+
+/** En-tête RTP fixe (RFC 3550 §5.1). */
+export const RTP_HEADER_BYTES = 12;
+
 export interface UdpDatagram {
   readonly kind: "udp";
   readonly sourcePort: number;
   readonly destinationPort: number;
-  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage | IkeMessage | HaHeartbeat | CloudMessage | SipMessage;
+  readonly payload: DhcpMessage | DnsMessage | RipMessage | AppMessage | IkeMessage | HaHeartbeat | CloudMessage | SipMessage | RtpPacket | LoadMessage;
 }
 
 /**
@@ -630,6 +655,8 @@ export function tcpBytes(segment: TcpSegment): number {
 export type Ipv4Payload = IcmpMessage | UdpDatagram | OspfPacket | VrrpAdvertisement | TcpSegment | EspPacket;
 
 export interface Ipv4Packet {
+  /** Champ DS (RFC 2474) : classe de service ; absent = 0, meilleur effort (v42). */
+  readonly dscp?: number;
   readonly kind: "ipv4";
   readonly source: string;
   readonly destination: string;
@@ -651,7 +678,7 @@ export interface EthernetFrame {
   readonly payload: ArpPacket | Ipv4Packet;
 }
 
-export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket | HaHeartbeat | CloudMessage | SipMessage;
+export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket | HaHeartbeat | CloudMessage | SipMessage | RtpPacket | LoadMessage;
 
 export const ZERO_MAC: MacAddress = "00:00:00:00:00:00";
 
@@ -707,7 +734,7 @@ export function ripBytes(message: RipMessage): number {
 
 export function udpBytes(datagram: UdpDatagram): number {
   const payload = datagram.payload;
-  return UDP_HEADER_BYTES + (payload.kind === "sip" ? sipBytes(payload) : payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) + 4 * ((payload.disabledPorts?.length ?? 0) + (payload.poeOff?.length ?? 0) + (payload.portsUp?.length ?? 0)) + 48 * (payload.ssids?.length ?? 0) + 32 * (payload.clients?.length ?? 0) + (payload.auth ? 48 : 0) : dhcpBytes(payload));
+  return UDP_HEADER_BYTES + (payload.kind === "rtp" ? RTP_HEADER_BYTES + payload.payloadBytes : payload.kind === "load" ? payload.dataLength : payload.kind === "sip" ? sipBytes(payload) : payload.kind === "dns" ? dnsBytes(payload) : payload.kind === "rip" ? ripBytes(payload) : payload.kind === "app" ? payload.dataLength : payload.kind === "ike" ? ikeBytes(payload) : payload.kind === "ha" ? 16 + 40 * (payload.sessions?.length ?? 0) : payload.kind === "cloud" ? 48 + 8 * (payload.ports?.length ?? 0) + 4 * ((payload.disabledPorts?.length ?? 0) + (payload.poeOff?.length ?? 0) + (payload.portsUp?.length ?? 0)) + 48 * (payload.ssids?.length ?? 0) + 32 * (payload.clients?.length ?? 0) + (payload.auth ? 48 : 0) : dhcpBytes(payload));
 }
 
 export function icmpBytes(message: IcmpMessage): number {

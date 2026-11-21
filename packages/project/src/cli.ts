@@ -6,6 +6,7 @@ import { findPort, getModel, isManagedModel, type DeviceKind } from "./catalog.j
 import { MANAGEMENT_INTERFACE } from "./cloud.js";
 import {
   setLineNumber,
+  setVoicePriority,
   setPbxExtension,
   setSipAccount,
   addStaticRoute,
@@ -161,6 +162,8 @@ export type CliRequest =
   | { readonly kind: "show-lines" }
   /** Téléphone IP : enregistrement et appel ; IPBX : extensions, enregistrements et appels (v41). */
   | { readonly kind: "show-sip" }
+  /** Générateur de trafic d'un PC (v42) : flux UDP vers une adresse, débit en Mbit/s, durée en secondes. */
+  | { readonly kind: "traffic"; readonly destination: string; readonly rateMbps: number; readonly seconds: number }
   /** Poste analogique (v40) : décrocher, raccrocher, composer un numéro (demandes d'exécution). */
   | { readonly kind: "phone"; readonly action: "off-hook" | "on-hook" }
   | { readonly kind: "phone"; readonly action: "dial"; readonly number: string }
@@ -243,7 +246,7 @@ const FORWARDING_DEVICES: readonly DeviceKind[] = ["router", "firewall"];
 const PON_DEVICES: readonly DeviceKind[] = ["olt", "ont"];
 const CONFIGURABLE_DEVICES: readonly DeviceKind[] = [...NETWORK_DEVICES, ...PON_DEVICES, "cloud"];
 /** Équipements dotés d'un mode configuration : les précédents et le central téléphonique (numéros des lignes, v40). */
-const CONFIG_MODE_DEVICES: readonly DeviceKind[] = [...CONFIGURABLE_DEVICES, "exchange", "ip-phone", "ipbx"];
+const CONFIG_MODE_DEVICES: readonly DeviceKind[] = [...CONFIGURABLE_DEVICES, "exchange", "ip-phone", "ipbx", "modem", "dslam"];
 
 const ok = (mode: CliMode, extra: { edit?: (doc: NfgDocument) => CommandResult; request?: CliRequest } = {}): CliResult => ({
   ok: true,
@@ -2149,6 +2152,37 @@ const COMMANDS: readonly CommandSpec[] = [
     }),
   ),
   {
+    id: "voice-priority",
+    words: ["voice-priority"],
+    syntax: "enable|disable",
+    modes: ["config"],
+    devices: ["switch", "router", "firewall", "modem", "dslam"],
+    required: ["enable|disable"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      const word = (args[0] ?? "").toLowerCase();
+      if (word !== "enable" && word !== "disable") return fail(mode, "cli.unexpected-argument", { word: args[0] ?? "" });
+      return ok(mode, { edit: (doc) => setVoicePriority(doc, { deviceId: device.id, enabled: word === "enable" }) });
+    },
+  },
+  {
+    id: "traffic",
+    words: ["traffic"],
+    syntax: "<destination> <débit en Mbit/s> <durée en s>",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: ["destination", "débit en Mbit/s", "durée en s"],
+    maxArgs: 3,
+    run: ({ mode, args }) => {
+      const [destination = "", rateText = "", secondsText = ""] = args;
+      const rateMbps = Number(rateText.replace(",", "."));
+      const seconds = Number(secondsText.replace(",", ".").replace(/s$/i, ""));
+      if (!Number.isFinite(rateMbps)) return fail(mode, "cli.unexpected-argument", { word: rateText });
+      if (!Number.isFinite(seconds)) return fail(mode, "cli.unexpected-argument", { word: secondsText });
+      return ok(mode, { request: { kind: "traffic", destination, rateMbps, seconds } });
+    },
+  },
+  {
     id: "number-set",
     words: ["number", "set"],
     syntax: "<port> <numéro>",
@@ -2679,6 +2713,12 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     return lines;
   }
   const lines = ["configure", `hostname ${device.name}`];
+  // Priorité à la voix (v42) : seulement si elle est activée.
+  if (config?.voicePriority === true) lines.push("voice-priority enable");
+  if (model.kind === "modem" || model.kind === "dslam") {
+    lines.push("end");
+    return lines;
+  }
   if (isManagedModel(device.model)) {
     const management = config?.interfaces[MANAGEMENT_INTERFACE];
     if (management?.ipv4) lines.push(["management ip", management.ipv4.address, prefixToMask(management.ipv4.prefixLength), config?.defaultGateway ?? ""].join(" ").trim());

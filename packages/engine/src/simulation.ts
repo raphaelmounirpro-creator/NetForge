@@ -1,7 +1,8 @@
 import { powerPairsIntact } from "./wiring.js";
 import { INCOMPLETE_PHY } from "./phy.js";
 import { DTMF_FREQUENCIES, dialedDigits } from "./telephony.js";
-import { SIP_REGISTER_EXPIRES, SIP_T1, SIP_T2, SIP_TRANSACTION_TIMEOUT, sipBytes, sipLabel, type SipMessage, type SipStatus } from "./sip.js";
+import { SIP_REGISTER_EXPIRES, SIP_RTP_PORT, SIP_T1, SIP_T2, SIP_TRANSACTION_TIMEOUT, sipBytes, sipLabel, type SipMessage, type SipStatus } from "./sip.js";
+import { voiceScore } from "./quality.js";
 import { SIP_PORT } from "@netforge/project";
 import { phyOfLink } from "./network.js";
 import { MODULES, findPort, getModel, lineAttenuationDb, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
@@ -122,6 +123,9 @@ import {
   type HaHeartbeat,
   type HaSessionRecord,
   type CloudMessage,
+  type LoadMessage,
+  type RtpPacket,
+  RTP_HEADER_BYTES,
   type CloudClientReport,
 } from "./pdu.js";
 import { compareLsa, compareLsaKeys, compareRouterIds, electDesignatedRouter, lsaHeader, lsaKey, sameLsaContent, shortestPaths, type SpfRoute } from "./ospf.js";
@@ -129,7 +133,7 @@ import { Prng } from "./prng.js";
 import { EventQueue } from "./queue.js";
 import { lookup, routeCidr, routingTable, type Route } from "./routing.js";
 import { bridgeIdOf, computeSpanningTree, formatBridgeId, stableState, stpPortKey, type SpanningTree, type StpRole, type StpState } from "./stp.js";
-import { MAX_SIM_TIME, fromSeconds, type SimTime } from "./time.js";
+import { MAX_SIM_TIME, fromMilliseconds, fromSeconds, type SimTime } from "./time.js";
 import type { Diagnostic, TraceCode, TraceEntry, TraceParams } from "./trace.js";
 import type {
   ConnectionStatus,
@@ -205,7 +209,11 @@ type EventValue =
   | { readonly type: "dhcp-server-expiry"; readonly deviceId: string; readonly address: string; readonly generation: number }
   | { readonly type: "dns-retry"; readonly queryId: string; readonly attempt: number }
   | { readonly type: "sip-start"; readonly deviceId: string }
-  | { readonly type: "sip-retry"; readonly key: string; readonly attempt: number }
+    | { readonly type: "sip-retry"; readonly key: string; readonly attempt: number }
+  | { readonly type: "port-tx"; readonly deviceId: string; readonly portId: string }
+  | { readonly type: "rtp-send"; readonly deviceId: string; readonly callId: string }
+  | { readonly type: "rtp-report"; readonly senderId: string; readonly receiverId: string; readonly sent: number }
+  | { readonly type: "traffic-send"; readonly sessionId: string }
   | { readonly type: "app-retry"; readonly connectionId: string; readonly attempt: number }
   | { readonly type: "app-expiry"; readonly side: "client" | "server"; readonly key: string }
   | { readonly type: "app-wait"; readonly connectionId: string }
@@ -960,6 +968,8 @@ interface PacketDraft {
   readonly destination: string;
   readonly ttl: number;
   readonly payload: Ipv4Payload;
+  /** Champ DS (v42) : EF pour la voix, CS5 pour la signalisation ; absent = meilleur effort. */
+  readonly dscp?: number;
 }
 
 type NoRouteReason = "no-address" | "interfaces-down" | "no-gateway" | "gateway-unreachable" | "no-match";
@@ -1087,6 +1097,68 @@ interface SipTransaction {
   timer: number;
 }
 
+/** Trame en attente sur un port à priorité voix (v42). */
+interface PendingTx {
+  readonly frame: EthernetFrame;
+  readonly linkId: string;
+  readonly peer: { readonly deviceId: string; readonly portId: string };
+  readonly bytes: number;
+  readonly serialization: SimTime;
+  /** Instant où la trame est prête (latence de l'équipement écoulée). */
+  readonly ready: SimTime;
+  readonly tag: number | null;
+  readonly exchange: string | null;
+}
+
+/** File d'un port à priorité voix : voix (EF) et autres trames, fin de l'émission en cours. */
+interface PortScheduler {
+  busyUntil: SimTime;
+  readonly high: PendingTx[];
+  readonly low: PendingTx[];
+  timer: number | null;
+}
+
+/** DSCP EF, téléphonie (RFC 3246, RFC 4594) ; CS5, signalisation téléphonique (RFC 4594). */
+const DSCP_EF = 46;
+const DSCP_CS5 = 40;
+/** Flux de voix d'un appel (v42) : 5 s de G.711, un paquet toutes les 20 ms (RFC 3551) — durée fixée par NetForge. */
+const RTP_PACKETS = 250;
+const RTP_INTERVAL = fromMilliseconds(20);
+/** Attente après le dernier paquet attendu avant le rapport de qualité (NetForge). */
+const RTP_REPORT_DELAY = fromSeconds(1);
+/** Générateur de trafic (v42) : 1 250 octets de données par datagramme (choix NetForge), débit et durée bornés. */
+const LOAD_BYTES = 1250;
+const LOAD_MAX_MBPS = 20;
+const LOAD_MAX_SECONDS = 10;
+const DISCARD_PORT = 9;
+
+/** Flux RTP émis par un téléphone pendant un appel. */
+interface RtpStream {
+  readonly deviceId: string;
+  readonly callId: string;
+  readonly remote: string;
+  readonly ssrc: number;
+  sent: number;
+}
+
+/** Réception d'un flux RTP : statistiques du simulateur (retards, gigue RFC 3550 A.8). */
+interface RtpReception {
+  received: number;
+  delaySum: number;
+  jitter: number;
+  lastTransit: number | null;
+}
+
+/** Session d'un générateur de trafic. */
+interface TrafficSession {
+  readonly id: string;
+  readonly deviceId: string;
+  readonly destination: string;
+  readonly interval: SimTime;
+  readonly total: number;
+  sent: number;
+}
+
 /** Partie utilisateur d'une URI SIP (« 202 » dans « sip:202@10.0.10.1 »). */
 const sipUser = (uri: string) => uri.slice(4, uri.includes("@") ? uri.indexOf("@") : undefined);
 
@@ -1118,6 +1190,19 @@ export class Simulation {
   private readonly sipTransactions = new Map<string, SipTransaction>();
   /** Compteur des identifiants SIP (branches, étiquettes, Call-ID) : déterministe. */
   private nextSipId = 1;
+  /** File d'émission (v42) : départs prévus des trames acceptées, par « équipement/port » (file FIFO bornée). */
+  private readonly txDepartures = new Map<string, { times: SimTime[]; head: number }>();
+  /** Flux RTP en cours, par téléphone émetteur (v42). */
+  private readonly rtpStreams = new Map<string, RtpStream>();
+  /** Réception des flux RTP, par téléphone récepteur (v42). */
+  private readonly rtpReceptions = new Map<string, RtpReception>();
+  /** Dernier rapport de qualité, par téléphone (v42). */
+  private readonly voiceQuality = new Map<string, NonNullable<PhoneView["quality"]>>();
+  /** Générateurs de trafic en cours (v42). */
+  private readonly trafficSessions = new Map<string, TrafficSession>();
+  private nextTrafficNumber = 1;
+  /** Ports d'un équipement à priorité voix (v42) : trames en attente, voix d'abord, et fin de l'émission en cours. */
+  private readonly txSchedulers = new Map<string, PortScheduler>();
   private nextSeq = 1;
   private nextSessionNumber = 1;
   /** Événements programmés hors temporisations d'expiration, non encore traités ni annulés. */
@@ -1437,6 +1522,7 @@ export class Simulation {
       return { ok: true, sessionId: null };
     }
     if (command.type === "phone") return this.enqueuePhone(device, command);
+    if (command.type === "traffic") return this.enqueueTraffic(device, command);
     if (command.type === "clear-table") {
       // Un switch n'a qu'une table MAC ; un PC ou un routeur, qu'un cache ARP.
       if ((command.table === "mac") !== isBridge(device.kind)) {
@@ -1840,6 +1926,18 @@ export class Simulation {
         return;
       case "sip-retry":
         this.onSipRetry(value.key, value.attempt);
+        return;
+      case "port-tx":
+        this.onPortTx(value.deviceId, value.portId);
+        return;
+      case "rtp-send":
+        this.onRtpSend(value.deviceId, value.callId);
+        return;
+      case "rtp-report":
+        this.onRtpReport(value.senderId, value.receiverId, value.sent);
+        return;
+      case "traffic-send":
+        this.onTrafficSend(value.sessionId);
         return;
       case "dns-retry":
         this.onDnsRetry(value.queryId, value.attempt);
@@ -3976,6 +4074,10 @@ export class Simulation {
       this.clearTable(command.deviceId, command.table);
       return;
     }
+    if (command.type === "traffic") {
+      this.startTraffic(this.device(command.deviceId), command);
+      return;
+    }
     if (command.type === "phone") {
       const device = this.device(command.deviceId);
       if (command.action === "off-hook") this.offHook(device);
@@ -4290,6 +4392,7 @@ export class Simulation {
       service: this.phoneService(device.id),
       peer: call ? (call.caller === device.id ? { deviceId: call.callee, number: call.number } : { deviceId: call.caller, number: call.callerNumber }) : null,
       dialed: state?.dialed ?? null,
+      quality: null,
       sip: null,
     };
   }
@@ -4353,7 +4456,7 @@ export class Simulation {
       this.sipTransactions.set(key, { key, deviceId: device.id, destination, message, started: this.clock, attempts: 1, timer: this.schedule(this.clock + SIP_T1, { type: "sip-retry", key, attempt: 1 }) });
     }
     const datagram: UdpDatagram = { kind: "udp", sourcePort: SIP_PORT, destinationPort: SIP_PORT, payload: message };
-    this.sendLocal(device, { source: null, destination, ttl: this.initialTtl(device), payload: datagram }, opens || attempt > 1 ? { kind: "sip", key } : { kind: "local" }, exchange);
+    this.sendLocal(device, { source: null, destination, ttl: this.initialTtl(device), payload: datagram, dscp: DSCP_CS5 }, opens || attempt > 1 ? { kind: "sip", key } : { kind: "local" }, exchange);
   }
 
   /** Retransmission : T1, doublé à chaque fois (plafonné à T2 hors INVITE), abandon à 64 × T1 (RFC 3261 §17.1.1.2 et §17.1.2.2). */
@@ -4566,6 +4669,7 @@ export class Simulation {
         dialog.state = "confirmed";
         state.tone = "conversation";
         this.emit("sip.connected", { extension: dialog.peer, own: device.sip?.extension ?? null }, { device });
+        if (message.sdpAddress !== null) this.startRtp(device, dialog.callId, message.sdpAddress);
         return;
       }
       // Réponse finale de refus : acquittée dans la même transaction (même branche, RFC 3261 §17.1.1.3).
@@ -4592,7 +4696,10 @@ export class Simulation {
         return;
       }
       case "ACK":
-        if (dialog?.role === "callee") dialog.state = "confirmed";
+        if (dialog?.role === "callee" && dialog.state !== "confirmed") {
+          dialog.state = "confirmed";
+          if (dialog.invite.sdpAddress !== null) this.startRtp(device, dialog.callId, dialog.invite.sdpAddress);
+        }
         return;
       case "BYE": {
         this.sipReply(device, message, 200, message.to.tag, null);
@@ -4735,6 +4842,104 @@ export class Simulation {
     }
   }
 
+  // ---------------------------------------------------------------- Voix sur IP et générateur de trafic (v42)
+
+  /** Appel établi : le téléphone émet 5 s de voix vers l'adresse annoncée par l'autre (SDP), marquée EF. */
+  private startRtp(device: RuntimeDevice, callId: string, remote: string): void {
+    const stream: RtpStream = { deviceId: device.id, callId, remote, ssrc: this.sipId(), sent: 0 };
+    this.rtpStreams.set(device.id, stream);
+    // L'appelé est prêt à recevoir dès sa réponse (200 OK) : sa mesure a déjà commencé.
+    if (!this.rtpReceptions.has(device.id)) this.rtpReceptions.set(device.id, { received: 0, delaySum: 0, jitter: 0, lastTransit: null });
+    this.voiceQuality.delete(device.id);
+    this.emit("rtp.start", { remote, packets: RTP_PACKETS, intervalMs: 20, dscp: DSCP_EF, bytes: RTP_HEADER_BYTES + 160 }, { device });
+    this.schedule(this.clock, { type: "rtp-send", deviceId: device.id, callId });
+  }
+
+  private onRtpSend(deviceId: string, callId: string): void {
+    const stream = this.rtpStreams.get(deviceId);
+    if (stream?.callId !== callId) return;
+    const device = this.device(deviceId);
+    const dialog = this.sipPhones.get(deviceId)?.dialog;
+    const own = this.ownAddress(device);
+    const receiver = [...this.network.devices.values()].find((item) => item.kind === "ip-phone" && item.ports.some((port) => port.ipv4?.address === stream.remote));
+    // Appel terminé (ou téléphone éteint) : le flux s'arrête ; le correspondant fait son rapport.
+    if (dialog?.callId !== callId || dialog.state !== "confirmed" || own === null || stream.sent >= RTP_PACKETS) {
+      this.rtpStreams.delete(deviceId);
+      if (receiver) this.schedule(this.clock + RTP_REPORT_DELAY, { type: "rtp-report", senderId: deviceId, receiverId: receiver.id, sent: stream.sent });
+      return;
+    }
+    const packet: RtpPacket = { kind: "rtp", payloadType: 0, sequence: stream.sent, timestamp: stream.sent * 160, ssrc: stream.ssrc, payloadBytes: 160, sentAt: this.clock };
+    stream.sent += 1;
+    this.sendLocal(device, { source: null, destination: stream.remote, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: SIP_RTP_PORT, destinationPort: SIP_RTP_PORT, payload: packet }, dscp: DSCP_EF }, { kind: "local" }, null);
+    this.schedule(this.clock + RTP_INTERVAL, { type: "rtp-send", deviceId, callId });
+  }
+
+  /** Paquet de voix reçu : retard (horodatage du simulateur) et gigue d'arrivée (RFC 3550 §6.4.1 et A.8). */
+  private onRtp(device: RuntimeDevice, packet: RtpPacket): void {
+    const reception = this.rtpReceptions.get(device.id);
+    if (!reception) return;
+    const transit = this.clock - packet.sentAt;
+    reception.received += 1;
+    reception.delaySum += transit;
+    if (reception.lastTransit !== null) reception.jitter += (Math.abs(transit - reception.lastTransit) - reception.jitter) / 16;
+    reception.lastTransit = transit;
+  }
+
+  /** Rapport de qualité du flux reçu : pertes, retard moyen, gigue, score simulé (modèle E simplifié). */
+  private onRtpReport(senderId: string, receiverId: string, sent: number): void {
+    const reception = this.rtpReceptions.get(receiverId);
+    if (!reception || sent === 0) return;
+    const device = this.device(receiverId);
+    const lossPercent = (100 * Math.max(0, sent - reception.received)) / sent;
+    const delayMs = reception.received === 0 ? 0 : reception.delaySum / reception.received / 1e6;
+    const jitterMs = reception.jitter / 1e6;
+    const score = voiceScore(delayMs, lossPercent);
+    const quality = { sent, received: reception.received, lossPercent, delayMs, jitterMs, r: score.r, mos: score.mos };
+    this.voiceQuality.set(receiverId, quality);
+    this.rtpReceptions.delete(receiverId);
+    this.dirtyDevices.add(receiverId);
+    this.emit("rtp.quality", { ...quality, taMs: score.taMs, idd: score.idd, ieEff: score.ieEff, toDeviceId: senderId }, { device });
+  }
+
+  /** Générateur de trafic : PC seulement, destination IPv4, débit et durée bornés. */
+  private enqueueTraffic(device: RuntimeDevice, command: Extract<SimCommand, { type: "traffic" }>): CommandOutcome {
+    if (device.kind !== "pc") return reject("command.not-a-pc", { deviceId: device.id, deviceName: device.name });
+    const destination = command.destination.trim();
+    const invalid = parseIpv4(destination) === null ? "format" : this.invalidDestination(device, destination);
+    if (invalid) return reject("command.invalid-destination", { destination, reason: invalid });
+    if (!Number.isFinite(command.rateMbps) || command.rateMbps < 0.1 || command.rateMbps > LOAD_MAX_MBPS) return reject("command.invalid-rate", { max: LOAD_MAX_MBPS });
+    if (!Number.isFinite(command.seconds) || command.seconds < 0.1 || command.seconds > LOAD_MAX_SECONDS) return reject("command.invalid-duration", { max: LOAD_MAX_SECONDS });
+    const normalized: SimCommand = { type: "traffic", deviceId: device.id, destination, rateMbps: command.rateMbps, seconds: command.seconds };
+    this.schedule(this.clock, { type: "command", command: normalized, sessionId: null });
+    this.log.push({ time: this.clock, command: normalized });
+    return { ok: true, sessionId: null };
+  }
+
+  private startTraffic(device: RuntimeDevice, command: Extract<SimCommand, { type: "traffic" }>): void {
+    const interval = Math.round((LOAD_BYTES * 8 * 1000) / command.rateMbps);
+    const total = Math.max(1, Math.floor(fromSeconds(command.seconds) / interval));
+    const id = `traffic-${String(this.nextTrafficNumber)}`;
+    this.nextTrafficNumber += 1;
+    this.trafficSessions.set(id, { id, deviceId: device.id, destination: command.destination, interval, total, sent: 0 });
+    this.emit("traffic.start", { destination: command.destination, rateMbps: command.rateMbps, seconds: command.seconds, packets: total, bytes: LOAD_BYTES }, { device, exchange: id });
+    this.schedule(this.clock, { type: "traffic-send", sessionId: id });
+  }
+
+  private onTrafficSend(sessionId: string): void {
+    const session = this.trafficSessions.get(sessionId);
+    if (!session) return;
+    const device = this.device(session.deviceId);
+    if (session.sent >= session.total) {
+      this.trafficSessions.delete(sessionId);
+      this.emit("traffic.done", { destination: session.destination, packets: session.sent }, { device, exchange: sessionId });
+      return;
+    }
+    const payload: LoadMessage = { kind: "load", sequence: session.sent, dataLength: LOAD_BYTES };
+    session.sent += 1;
+    this.sendLocal(device, { source: null, destination: session.destination, ttl: this.initialTtl(device), payload: { kind: "udp", sourcePort: DISCARD_PORT, destinationPort: DISCARD_PORT, payload } }, { kind: "local" }, sessionId);
+    this.schedule(this.clock + session.interval, { type: "traffic-send", sessionId });
+  }
+
   /** Décroché d'un téléphone IP : réponse à un appel entrant (200 OK), sinon tonalité locale s'il est enregistré. */
   private sipOffHook(device: RuntimeDevice): void {
     const state = this.phone(device.id);
@@ -4745,6 +4950,8 @@ export class Simulation {
     if (dialog?.role === "callee" && state.ringing) {
       state.ringing = false;
       state.tone = "conversation";
+      // Réponse avec l'offre SDP : la voix de l'appelant peut arriver avant l'ACK, la mesure commence ici.
+      this.rtpReceptions.set(device.id, { received: 0, delaySum: 0, jitter: 0, lastTransit: null });
       this.sipReply(device, dialog.invite, 200, dialog.localTag, this.ownAddress(device));
       return;
     }
@@ -4834,6 +5041,7 @@ export class Simulation {
       cut: null,
       peer: dialog ? { deviceId: null, number: dialog.peer } : null,
       dialed: state?.dialed ?? null,
+      quality: this.voiceQuality.get(device.id) ?? null,
       sip: device.sip ? { server: device.sip.server, extension: device.sip.extension, registration, failure: phone?.failure ?? null } : null,
     };
   }
@@ -5100,8 +5308,39 @@ export class Simulation {
     const fromEnd0 = link.ends[0].deviceId === device.id && link.ends[0].portId === port.portId;
     const speed = rates ? (fromEnd0 ? rates.fromEnd0 : rates.fromEnd1) : (link.phy.speedMbps ?? Math.min(port.speedMbps, peerPort.speedMbps));
     const serialization = Math.ceil(((bytes + ETHERNET_WIRE_OVERHEAD_BYTES) * 8 * 1000) / speed);
-    const departure = Math.max(this.clock + this.latency(device), port.txFreeAt);
+    const ready = this.clock + this.latency(device);
+    const key = `${device.id}/${port.portId}`;
+    const voice = frame.payload.kind === "ipv4" && frame.payload.dscp === DSCP_EF;
+    if (device.voicePriority) {
+      // File prioritaire stricte (v42) : la voix (EF) passe avant les trames en attente, sans interrompre celle en cours.
+      const scheduler = this.txSchedulers.get(key) ?? { busyUntil: 0, high: [], low: [], timer: null };
+      this.txSchedulers.set(key, scheduler);
+      // Chaque file a sa propre limite : une file « autres » pleine ne bloque pas la voix.
+      if ((voice ? scheduler.high : scheduler.low).length >= this.parameters.egressQueueFrames) {
+        this.emit("eth.queue-drop", { linkId: link.id, limit: this.parameters.egressQueueFrames, voice, priority: true }, where);
+        return false;
+      }
+      (voice ? scheduler.high : scheduler.low).push({ frame, linkId: link.id, peer: { deviceId: peer.deviceId, portId: peer.portId }, bytes, serialization, ready, tag, exchange });
+      if (scheduler.timer === null) scheduler.timer = this.schedule(Math.max(ready, scheduler.busyUntil), { type: "port-tx", deviceId: device.id, portId: port.portId });
+      return true;
+    }
+    // File FIFO bornée (v42) pour les trames unicast : au-delà de la limite, la trame est perdue. Diffusion et
+    // multicast restent sans limite (choix NetForge) : une tempête de diffusion reste arrêtée par les limites de calcul.
+    // Départs croissants (FIFO) : ceux déjà passés sont retirés en tête, en temps amorti constant.
+    const departures = this.txDepartures.get(key) ?? { times: [], head: 0 };
+    this.txDepartures.set(key, departures);
+    while (departures.head < departures.times.length && (departures.times[departures.head] ?? 0) <= this.clock) departures.head += 1;
+    if (departures.head > 1024) {
+      departures.times.splice(0, departures.head);
+      departures.head = 0;
+    }
+    if (!isGroupMac(frame.destination) && departures.times.length - departures.head >= this.parameters.egressQueueFrames) {
+      this.emit("eth.queue-drop", { linkId: link.id, limit: this.parameters.egressQueueFrames, voice, priority: false }, where);
+      return false;
+    }
+    const departure = Math.max(ready, port.txFreeAt);
     port.txFreeAt = departure + serialization;
+    departures.times.push(departure);
     const arrival = departure + serialization + this.parameters.propagationDelay;
     this.emit(
       "eth.transmit",
@@ -5110,6 +5349,39 @@ export class Simulation {
     );
     this.schedule(arrival, { type: "frame", deviceId: peer.deviceId, portId: peer.portId, linkId: link.id, frame, exchange });
     return true;
+  }
+
+  /** Port à priorité voix libre : émet la prochaine trame, voix d'abord (non préemptif). */
+  private onPortTx(deviceId: string, portId: string): void {
+    const key = `${deviceId}/${portId}`;
+    const scheduler = this.txSchedulers.get(key);
+    if (!scheduler) return;
+    scheduler.timer = null;
+    const pending = scheduler.high[0] !== undefined && scheduler.high[0].ready <= this.clock ? scheduler.high.shift() : scheduler.low[0] !== undefined && scheduler.low[0].ready <= this.clock ? scheduler.low.shift() : undefined;
+    if (!pending) {
+      const next = Math.min(scheduler.high[0]?.ready ?? Number.POSITIVE_INFINITY, scheduler.low[0]?.ready ?? Number.POSITIVE_INFINITY);
+      if (Number.isFinite(next)) scheduler.timer = this.schedule(next, { type: "port-tx", deviceId, portId });
+      return;
+    }
+    const device = this.device(deviceId);
+    const port = device.portById.get(portId);
+    const link = this.network.links.get(pending.linkId);
+    if (!port || !link) return;
+    const where = { device, port, exchange: pending.exchange, pdu: pending.frame };
+    if (!carries(link)) {
+      this.emit("eth.link-down", { linkId: link.id }, where);
+    } else {
+      const departure = this.clock;
+      scheduler.busyUntil = departure + pending.serialization;
+      port.txFreeAt = scheduler.busyUntil;
+      const arrival = scheduler.busyUntil + this.parameters.propagationDelay;
+      this.emit("eth.transmit", { linkId: link.id, toDeviceId: pending.peer.deviceId, toPortId: pending.peer.portId, bytes: pending.bytes, departure, arrival, vlan: pending.tag }, where);
+      this.schedule(arrival, { type: "frame", deviceId: pending.peer.deviceId, portId: pending.peer.portId, linkId: link.id, frame: pending.frame, exchange: pending.exchange });
+    }
+    if (scheduler.high.length + scheduler.low.length > 0) {
+      const next = Math.min(scheduler.high[0]?.ready ?? Number.POSITIVE_INFINITY, scheduler.low[0]?.ready ?? Number.POSITIVE_INFINITY);
+      scheduler.timer = this.schedule(Math.max(scheduler.busyUntil, next), { type: "port-tx", deviceId, portId });
+    }
   }
 
   private onFrame(deviceId: string, portId: string, linkId: string, frame: EthernetFrame, exchange: string | null): void {
@@ -6300,6 +6572,14 @@ export class Simulation {
       if (this.onAppDatagram(device, packet, datagram, message, exchange)) return;
     } else if (message.kind === "sip") {
       if (datagram.destinationPort === SIP_PORT && this.onSip(device, message, exchange)) return;
+    } else if (message.kind === "rtp") {
+      if (device.kind === "ip-phone") {
+        this.onRtp(device, message);
+        return;
+      }
+    } else if (message.kind === "load") {
+      // Charge d'un générateur : le port 9 (discard) écarte les données sans réponse ni trace (RFC 863).
+      if (datagram.destinationPort === DISCARD_PORT) return;
     } else if (message.kind === "cloud") {
       if (datagram.destinationPort === CLOUD_PORT && this.onCloudMessage(device, port, packet, datagram, message, exchange)) return;
     } else if (message.kind === "ha") {

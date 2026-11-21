@@ -80,7 +80,7 @@ Pages publiques consultées le 2026-11-21, texte source téléchargé :
 4. **Le téléphone appelé** :
    - occupé (décroché ou déjà en appel) : 486 ;
    - sinon : 180 Ringing, il sonne (`sip.incoming`), et l'IPBX relaie le 180 (`sip.ringback`).
-5. **Décroché de l'appelé** : 200 OK avec son SDP, relayé à l'appelant, qui acquitte par ACK (`sip.connected`). L'IPBX relaie l'ACK. La voix circulera directement d'un téléphone à l'autre ; les flux RTP arrivent en tranche 4.
+5. **Décroché de l'appelé** : 200 OK avec son SDP, relayé à l'appelant, qui acquitte par ACK (`sip.connected`). L'IPBX relaie l'ACK. La voix circule ensuite directement d'un téléphone à l'autre ([flux RTP et qualité](voix-qualite.md)).
 6. **Raccroché** :
    - pendant la conversation : BYE, 200 OK ; l'IPBX relaie le BYE à l'autre téléphone (`sip.ended`) ;
    - pendant la sonnerie : CANCEL, 200 OK et 487, relayés et acquittés ; l'appelé cesse de sonner (`sip.cancelled`).
@@ -110,7 +110,7 @@ Pages publiques consultées le 2026-11-21, texte source téléchargé :
 - Négociation SDP réduite à G.711 μ-law, sans choix de codec.
 - Pas de passerelle vers les postes analogiques : un téléphone IP et un poste analogique ne peuvent pas s'appeler.
 - Pas de DHCP pour les téléphones IP dans cette tranche.
-- Les flux de voix (RTP), le VLAN voix et la qualité arrivent en tranche 4.
+- Flux de voix (RTP), VLAN voix, QoS et qualité : [voix-qualite.md](voix-qualite.md).
 
 ## Tests
 

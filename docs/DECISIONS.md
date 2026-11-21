@@ -753,3 +753,24 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - catalogue 16 (TEL-IP, IPBX-1) ;
   - moteur 0.38.0 ;
   - correcteur v15 et exercices v5 inchangés.
+
+## D-092 — VLAN voix, QoS, congestion et score de qualité simulé, format v42
+
+- **Voix mesurée sur de vrais paquets** :
+  - un appel établi fait émettre 5 s de G.711 (250 paquets RTP de 172 octets) dans chaque sens, marqués DSCP EF ; la signalisation SIP est marquée CS5 (RFC 4594) ;
+  - le simulateur mesure pertes, retard et gigue (RFC 3550) ; la durée de 5 s est un choix NetForge, pour que « Terminer les échanges » s'arrête.
+- **Files d'émission bornées** :
+  - 100 trames unicast par port, valeur NetForge ; au-delà, perte expliquée ;
+  - diffusion et multicast restent sans limite : une tempête de diffusion reste arrêtée par les limites de calcul, comme avant.
+- **Priorité à la voix** (réglage d'un équipement qui achemine des trames) : file prioritaire stricte non préemptive pour EF, avec sa propre limite. Seuls les ports de ces équipements passent par un ordonnanceur à événements ; les autres gardent la file FIFO calculée d'avance (traces inchangées).
+- **Score explicitement simulé** : modèle E de l'UIT-T G.107 (06/2015) simplifié.
+  - Seuls varient Idd (Ta = retard moyen + 20 ms) et Ie-eff (pertes, Bpl = 4,3) ; R = 93,2 sans dégradation.
+  - MOS borné à [1 ; 4,5] ; appréciation du tableau B.1.
+  - Affiché avec ses hypothèses et ses sources, jamais comme une mesure.
+- **VLAN voix** : VLAN d'accès dédié aux téléphones (un seul port sur TEL-IP), routé par sous-interfaces ; aucun étiquetage par le téléphone.
+- **Générateur de trafic** (PC) : UDP sans réponse vers le port 9, débit et durée bornés (20 Mbit/s, 10 s). Le volume de traces reste borné côté interface par l'adaptateur (2 000 décisions par lot).
+- **Versions** :
+  - format v42 (migration : aucune priorité à la voix) ;
+  - catalogue 16 inchangé ;
+  - moteur 0.39.0 ;
+  - correcteur v15 et exercices v5 inchangés.

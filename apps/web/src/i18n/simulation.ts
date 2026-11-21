@@ -23,6 +23,7 @@ import { parsePrefixOrMask } from "@netforge/project";
 import { phyValues } from "./copper";
 import { dslTraceValues } from "./dsl";
 import { sipValues, telephonyValues } from "./telephony";
+import { qualityValues } from "./quality";
 import { fill, messages } from "./index";
 
 /**
@@ -155,7 +156,10 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "phone":
     case "call":
     case "sip":
+    case "rtp":
       return "phone";
+    case "traffic":
+      return "app";
     case "ip":
       return "ip";
     case "icmp":
@@ -229,6 +233,7 @@ const LOSS_OR_ERROR_CODES: ReadonlySet<TraceCode> = new Set<TraceCode>([
   "phone.line-lost",
   "call.unknown-number",
   "call.line-lost",
+  "eth.queue-drop",
 ]);
 
 export function isLossOrError(entry: TraceEntry): boolean {
@@ -323,6 +328,8 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
       return typeof params["attempt"] === "number" && params["attempt"] > 1 ? "sip.sent.retry" : entry.code;
     case "sip.busy":
       return params["side"] === "phone" ? "sip.busy.phone" : entry.code;
+    case "eth.queue-drop":
+      return params["voice"] === true ? (params["priority"] === true ? "eth.queue-drop.voice-priority" : "eth.queue-drop.voice") : entry.code;
     case "call.line-lost":
       return params["connected"] === true ? entry.code : params["side"] === "callee" ? "call.line-lost.callee" : "call.line-lost.caller";
     case "command.link-down":
@@ -485,6 +492,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code === "dsl.sync") Object.assign(values, dslTraceValues(params));
   if (entry.code.startsWith("phone.") || entry.code.startsWith("call.")) Object.assign(values, telephonyValues(entry.code, params, names));
   if (entry.code.startsWith("sip.")) Object.assign(values, sipValues(params));
+  if (entry.code.startsWith("rtp.") || entry.code.startsWith("traffic.")) Object.assign(values, qualityValues(params));
   if (entry.code.startsWith("module.") && typeof params["module"] === "string" && isModuleId(params["module"])) values["moduleText"] = messages.modules[params["module"]];
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";
@@ -612,7 +620,7 @@ export function formatExchange(exchange: string): string {
 }
 
 export interface PduLayer {
-  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp" | "ha" | "cloud" | "sip";
+  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp" | "ha" | "cloud" | "sip" | "rtp" | "load";
   readonly title: string;
   readonly osi: string;
   readonly fields: ReadonlyArray<readonly [label: string, value: string]>;
@@ -656,6 +664,8 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           [f.ipDestination, pdu.destination],
           [f.ttl, String(pdu.ttl)],
           [f.identification, String(pdu.identification)],
+          // Champ DS (v42) : affiché seulement s'il est marqué.
+          ...(pdu.dscp === undefined || pdu.dscp === 0 ? [] : [[f.dscp, pdu.dscp === 46 ? v.dscpEf : pdu.dscp === 40 ? v.dscpCs5 : fill(v.dscpOther, { value: pdu.dscp })] as const]),
           [f.protocol, { udp: v.protocolUdp, tcp: v.protocolTcp, ospf: v.protocolOspf, vrrp: v.protocolVrrp, icmp: v.protocolIcmp, esp: v.protocolEsp }[pdu.payload.kind]],
         ]),
         ...pduLayers(pdu.payload, names),
@@ -748,6 +758,18 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           ...(pdu.poeOff === undefined ? [] : [[f.cloudPoeOff, pdu.poeOff.length === 0 ? v.ikeNone : pdu.poeOff.join(", ")] as const]),
         ]),
       ];
+    case "rtp":
+      return [
+        layer("rtp", [
+          [f.rtpPayloadType, v.rtpPcmu],
+          [f.rtpSequence, String(pdu.sequence)],
+          [f.rtpTimestamp, String(pdu.timestamp)],
+          [f.rtpSsrc, String(pdu.ssrc)],
+          [f.rtpPayload, fill(v.rtpPayload, { bytes: pdu.payloadBytes })],
+        ]),
+      ];
+    case "load":
+      return [layer("load", [[f.loadSequence, String(pdu.sequence + 1)], [f.data, fill(v.bytes, { bytes: pdu.dataLength })]])];
     case "sip":
       return [
         layer("sip", [

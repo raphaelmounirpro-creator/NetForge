@@ -78,8 +78,9 @@ test("téléphones IP alimentés en PoE et enregistrés ; appel entre deux exten
   await expect(status(page)).toContainText("TELIP2 sonne : appel du 201");
   await phone(page, "TELIP2", "Décrocher");
   await expect(status(page)).toContainText("TELIP2 : décroché, en conversation");
+  // Appel établi : les 5 s de voix (RTP, tranche 4) suivent ; leurs rapports sont les dernières décisions du journal.
   await tab(page, "Journal").click();
-  await expect(dock(page)).toContainText("TELIP1 reçoit 200 OK et l'acquitte (ACK) : la communication avec le 202 est établie.");
+  await expect(dock(page)).toContainText("Voix reçue par TELIP2 depuis TELIP1 : 250 paquets sur 250");
 
   await line(page, "IPBX1", "show sip");
   await expect(dock(page).getByRole("log")).toContainText("201  10.0.10.21  en conversation avec le 202");

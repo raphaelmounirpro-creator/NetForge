@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 41,
+  "schemaVersion": 42,
   "models": {
     "catalog": 16
   },
@@ -299,7 +299,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "fw1": {
       "interfaces": {
@@ -398,7 +399,8 @@
       },
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "fw2": {
       "interfaces": {
@@ -497,7 +499,8 @@
       },
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "cloud": {
       "interfaces": {
@@ -527,7 +530,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "sw1": {
       "interfaces": {
@@ -560,7 +564,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "pc1": {
       "interfaces": {
@@ -595,7 +600,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "sw2": {
       "interfaces": {
@@ -628,7 +634,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "pc2": {
       "interfaces": {
@@ -663,7 +670,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     }
   },
   "faults": [],

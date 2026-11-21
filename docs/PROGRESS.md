@@ -25,7 +25,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 13 — Téléphonie et xDSL
 
-**État : en cours.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088. Tranche 1 (lignes téléphoniques et xDSL estimé) terminée et vérifiée le 2026-11-21 ; choix : D-089. Tranche 2 (téléphonie analogique élémentaire) terminée et vérifiée le 2026-11-21 ; choix : D-090. Tranche 3 (SIP simplifié) terminée et vérifiée le 2026-11-21 ; choix : D-091.
+**État : en cours.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088. Tranche 1 (lignes téléphoniques et xDSL estimé) terminée et vérifiée le 2026-11-21 ; choix : D-089. Tranche 2 (téléphonie analogique élémentaire) terminée et vérifiée le 2026-11-21 ; choix : D-090. Tranche 3 (SIP simplifié) terminée et vérifiée le 2026-11-21 ; choix : D-091. Tranche 4 (VLAN voix, QoS, congestion et score) terminée et vérifiée le 2026-11-21 ; choix : D-092. **Phase 13 terminée, en attente de validation du propriétaire.**
 
 ### Périmètre retenu
 
@@ -69,7 +69,32 @@ La ligne « phase 13 » de la feuille de route (TEL-01, TEL-02 ; spécification 
 | Lignes et xDSL | Débit ADSL2+ ou VDSL2 estimé d'après la longueur et le diamètre de la ligne, décroissant avec la longueur, hypothèses et sources affichées ; ping à travers modem et DSLAM avec une sérialisation au débit synchronisé de chaque sens ; défaut de ligne (paire coupée) : pas de synchronisation, expliqué | atteint : `engine/xdsl.test.ts` (tableau source, interpolation, repères VDSL2, débit décroissant, sérialisation mesurée dans chaque sens, ligne mixte, ligne coupée, trop longue, deux modems), `project/dsl.test.ts`, `i18n/dsl.test.ts`, `fingerprint.test.ts`, `xdsl.spec.ts` ; [fiche](protocols/xdsl.md) |
 | Téléphonie analogique | Appel entre deux postes analogiques par le central : tonalité, sonnerie, conversation, raccroché ; occupé et numéro inconnu expliqués ; voix et ADSL sur la même paire grâce au filtre | atteint : `engine/telephony.test.ts` (chemins à travers les filtres, appel complet, occupé, numéro non attribué, ligne sans poste, ping VDSL2 pendant la conversation, ligne coupée, sans numéro, filtre inversé, câble coupé pendant l'appel, refus), `project/telephony.test.ts`, `i18n/telephony.test.ts`, `telephony.spec.ts` ; [fiche](protocols/telephonie-analogique.md) |
 | SIP | Téléphones IP alimentés en PoE, enregistrés sur l'IPBX ; appel entre deux extensions, messages SIP dans la trace ; extension inconnue ou téléphone non enregistré expliqués | atteint : `engine/sip.test.ts` (texte et taille des messages, enregistrement, 404 au REGISTER, retransmissions jusqu'à 32 s, PoE absent, câble coupé puis rétabli, appel complet, 404, 480, 486, CANCEL et 487, 408, refus, déterminisme), `project/sip.test.ts`, `i18n/sip.test.ts`, `sip.spec.ts` ; [fiche](protocols/sip.md) |
-| VLAN voix et qualité | Voix dans son VLAN, marquage DSCP ; sous congestion, qualité dégradée sans priorité et préservée avec, score affiché comme simulé avec ses hypothèses | à faire |
+| VLAN voix et qualité | Voix dans son VLAN, marquage DSCP ; sous congestion, qualité dégradée sans priorité et préservée avec, score affiché comme simulé avec ses hypothèses | atteint : `engine/qos.test.ts` (modèle E sur valeurs calculées à la main, RTP marqué EF, SIP CS5, voix étiquetée VLAN 20 sur le trunk, arrêt au raccroché, congestion sans priorité puis avec, bornes du générateur), `project/qos.test.ts`, `i18n/qos.test.ts`, `qos.spec.ts` ; [fiche](protocols/voix-qualite.md) |
+
+### Vérifications de la tranche VLAN voix, QoS et qualité (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 3 commitée (`bab2b40`), non poussée.
+- Sources consultées le 2026-11-21 (texte source téléchargé) :
+  - RFC 3550, 3551, 2474, 3246 et 4594 (rfc-editor.org) ;
+  - recommandation UIT-T G.107 (06/2015, itu.int) ;
+  - détail dans [protocols/voix-qualite.md](protocols/voix-qualite.md).
+- Défauts trouvés et corrigés :
+  - la file bornée rendait une tempête de diffusion stable (20 s de calcul au lieu d'une interruption rapide) : diffusions laissées sans limite, et suivi des départs en temps amorti constant (le filtrage à chaque trame devenait quadratique) ;
+  - la priorité à la voix restait sans effet : une file « autres » pleine bloquait aussi la voix (une limite par file désormais) ;
+  - le MOS de l'équation B-4 descendait sous 1 pour R < 6,5 : borné à 1, documenté ;
+  - un paquet de voix arrivé avant l'ACK était ignoré : la mesure de l'appelé commence à sa réponse ;
+  - par l'inspection visuelle : R2 passait sous la mini-carte (positions revues), et les paquets du générateur portaient l'étiquette « LOAD » au lieu de « UDP ».
+- Performance du moteur (`pnpm perf:engine`, Node, médianes de 5, mesurée aussi sur un arbre de travail Git de `bab2b40`) : 8 pings, 90 pings et tempête dans le bruit de mesure de la version précédente (90 pings : 44,8 à 61,4 ms contre 42,7 à 47,8 ms ; tempête : 607 à 651 ms contre 607 à 614 ms).
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **998 tests (projet 342, moteur 416, client 185, API 53, contrats 2)** ;
+  - paquet principal 2 017,91 kB (564,81 kB gzip).
+- Parcours navigateur : `E2E_PORT=5180 PLAYWRIGHT_CHANNEL=msedge npx playwright test --config e2e/playwright.config.ts --workers=2` (dans `apps/web`), trois séries complètes :
+  - première série interrompue : le serveur Vite s'est arrêté faute de mémoire du poste (« Zone Allocation failed », 1,9 Go libres sur 15,9 avec d'autres applications ouvertes), 52 échecs en cascade ;
+  - deuxième : 87 sur 89 ; `sip.spec.ts` vérifiait une ligne du journal devenue trop ancienne une fois la voix RTP émise (assertion remplacée par le rapport de qualité), `domains.spec.ts` attendait le moteur encore en chargement après 5 s (passe seul) ;
+  - troisième : **89 parcours sur 89** réussis, dont les 2 de `qos.spec.ts`.
+- Inspection visuelle réelle (Edge, 1 440 px) : qualité de la voix reçue dans le panneau « Téléphone » (250 paquets sur 250, R = 93,2, MOS 4,41 avec priorité), générateur de trafic, case « Priorité à la voix », compteur de décisions masquées du journal (125 395 sur une congestion de 8 s, affichage borné à 2 000).
+- Format **v42**, catalogue **16**, moteur **0.39.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche SIP simplifié (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

@@ -9,6 +9,7 @@ import { ConnectionTest } from "./ConnectionTest";
 import { VpnClient } from "./VpnClient";
 import { WifiClient } from "./WifiClient";
 import { PhonePanel } from "./PhonePanel";
+import { TrafficGenerator } from "./TrafficGenerator";
 import { simulation } from "./services";
 import type { SimulationSession } from "./store";
 
@@ -171,6 +172,7 @@ export function SimulationActions({ session, disabled }: { session: SimulationSe
           <VpnClient session={session} disabled={disabled} />
           <WifiClient session={session} disabled={disabled} />
           <PhonePanel session={session} disabled={disabled} />
+          <TrafficGenerator session={session} disabled={disabled} />
           <LinkFaults session={session} disabled={disabled} />
         </>
       ) : (

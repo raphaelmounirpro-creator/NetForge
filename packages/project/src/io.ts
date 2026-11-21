@@ -564,6 +564,16 @@ function migrateV40toV41(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v41 → v42 : aucune priorité à la voix. */
+function migrateV41toV42(doc: Record<string, unknown>): Record<string, unknown> {
+  const configs = doc["configurations"];
+  return {
+    ...doc,
+    schemaVersion: 42,
+    configurations: isRecord(configs) ? Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, isRecord(config) ? { ...config, voicePriority: false } : config])) : configs,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -609,6 +619,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   38: migrateV38toV39,
   39: migrateV39toV40,
   40: migrateV40toV41,
+  41: migrateV41toV42,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

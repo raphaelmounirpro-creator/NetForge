@@ -194,6 +194,16 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
     case "show-sip":
       runtime(() => (view ? showSip(view) : []));
       return;
+    case "traffic": {
+      const reply = await simulation.traffic(deviceId, request.destination, request.rateMbps, request.seconds);
+      if (!reply.ok) {
+        consoles.append(key, "error", [formatCommandError(reply.code, reply.params)]);
+        return;
+      }
+      consoles.append(key, "output", [fill(messages.quality.consoleStart, { destination: request.destination, rate: String(request.rateMbps).replace(".", ","), seconds: String(request.seconds).replace(".", ",") })]);
+      if (stale) consoles.append(key, "info", [t.staleNote]);
+      return;
+    }
     case "phone": {
       // Poste analogique (v40) : l'action est appliquée par le moteur, son résultat s'écrit au journal.
       const reply = await simulation.phone(deviceId, request.action, request.action === "dial" ? request.number : undefined);

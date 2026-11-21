@@ -63,6 +63,9 @@ export function compareExtensions(a: string, b: string): number {
   return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
 }
 
+/** Équipements qui acheminent des trames et peuvent donner la priorité à la voix (v42). */
+export const VOICE_PRIORITY_KINDS = ["switch", "router", "firewall", "modem", "dslam"] as const;
+
 /** Port SIP par défaut sur UDP (RFC 3261 §18.2.1 et §19.1.1). */
 export const SIP_PORT = 5060;
 

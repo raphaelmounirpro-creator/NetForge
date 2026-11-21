@@ -159,6 +159,7 @@ export const ISSUE_CODES = [
   "sip.duplicate-extension",
   "pbx.not-supported",
   "pbx.too-many-extensions",
+  "qos.not-supported",
   "module.not-a-cage",
   "link.multimode-ftth",
   "physical.invalid-parent",

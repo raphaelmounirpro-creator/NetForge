@@ -225,6 +225,8 @@ export interface RuntimeDevice {
   readonly sip: { readonly server: string; readonly extension: string } | null;
   /** IPBX (v41) : extensions déclarées ; null ailleurs. */
   readonly pbxExtensions: ReadonlySet<string> | null;
+  /** Priorité à la voix (v42) : file prioritaire stricte pour DSCP EF sur tous les ports de l'équipement. */
+  readonly voicePriority: boolean;
 }
 
 /** Politique compilée : ensembles d'adresses et de services résolus une fois pour toutes. */
@@ -588,6 +590,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       firmware: firmwareOf(device.model)?.factory ?? null,
       sip: model.kind === "ip-phone" ? (config?.sip ?? null) : null,
       pbxExtensions: model.kind === "ipbx" ? new Set(config?.pbxExtensions ?? []) : null,
+      voicePriority: config?.voicePriority === true,
     });
   }
   // Modèle de chaque numéro de série : seul un point d'accès reçoit les SSID de son site.

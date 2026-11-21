@@ -2,7 +2,7 @@ import { findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForward
 import { copperChain, copperFaultKey, faultParametersValid, isCopperFault, shieldingAllowed } from "./copper.js";
 import { checkPhysical } from "./physical.js";
 import { lineLength } from "./dsl.js";
-import { isFictionalNumber } from "./telephony.js";
+import { isFictionalNumber, VOICE_PRIORITY_KINDS } from "./telephony.js";
 import { effectiveMedium, isCage, isMultimode } from "./modules.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
@@ -759,6 +759,8 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
         }
       }
       if (config.pbxExtensions.length > 0 && model.kind !== "ipbx") issues.push(error("pbx.not-supported", { deviceId: device.id, deviceName: device.name }));
+      // Priorité à la voix (v42) : équipements qui acheminent des trames seulement.
+      if (config.voicePriority && !(VOICE_PRIORITY_KINDS as readonly string[]).includes(model.kind)) issues.push(error("qos.not-supported", { deviceId: device.id, deviceName: device.name }));
       // Applications de test (v17) : seuls les PC écoutent des ports (ordre et bornes vérifiés par le schéma).
       if (config.listeningPorts.length > 0 && model.kind !== "pc") issues.push(error("app.not-a-pc", { deviceId: device.id, deviceName: device.name }));
       if (config.dnsRecords !== null) {

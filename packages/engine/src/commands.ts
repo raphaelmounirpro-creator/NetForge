@@ -97,6 +97,14 @@ export type SimCommand =
       readonly number?: string | undefined;
     }
   | {
+      /** Générateur de trafic d'un PC (v42) : flux UDP sans réponse vers une adresse, à un débit et pendant une durée. */
+      readonly type: "traffic";
+      readonly deviceId: string;
+      readonly destination: string;
+      readonly rateMbps: number;
+      readonly seconds: number;
+    }
+  | {
       /** Test de connexion TCP ou UDP d'un PC (v17) vers une adresse IPv4 ou un nom, et un port. */
       readonly type: "connect";
       readonly deviceId: string;
@@ -132,6 +140,8 @@ export const COMMAND_ERROR_CODES = [
   "command.phone-on-hook",
   "command.phone-no-dial-tone",
   "command.invalid-number",
+  "command.invalid-rate",
+  "command.invalid-duration",
   "command.interrupted",
 ] as const;
 

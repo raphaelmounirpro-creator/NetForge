@@ -22,6 +22,7 @@ export const TRACE_CODES = [
   "eth.no-link",
   "eth.link-down",
   "eth.lost-in-transit",
+  "eth.queue-drop",
   "nic.filtered",
   // Couche physique (câbles cuivre, v34)
   "phy.no-link",
@@ -64,6 +65,11 @@ export const TRACE_CODES = [
   "sip.ended",
   "sip.cancelled",
   "sip.timeout",
+  // Voix sur IP, congestion et qualité (v42)
+  "rtp.start",
+  "rtp.quality",
+  "traffic.start",
+  "traffic.done",
   // Commutation
   "switch.learn",
   "switch.move",

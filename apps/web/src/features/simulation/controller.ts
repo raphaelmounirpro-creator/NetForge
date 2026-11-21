@@ -35,6 +35,8 @@ export interface SimulationController {
   wifiConnect: (deviceId: string, ssid: string, passphrase: string | null, identity: string | null, password: string | null) => Promise<Reply>;
   wifiDisconnect: (deviceId: string) => Promise<Reply>;
   wifiAccept: (deviceId: string) => Promise<Reply>;
+  /** Générateur de trafic d'un PC (v42). */
+  traffic: (deviceId: string, destination: string, rateMbps: number, seconds: number) => Promise<Reply>;
   /** Poste analogique (v40) : décrocher, raccrocher, composer un numéro. */
   phone: (deviceId: string, action: "off-hook" | "on-hook" | "dial", number?: string) => Promise<Reply>;
   /** Arrête la simulation (projet fermé). */
@@ -96,6 +98,7 @@ export function createSimulationController(createWorker: () => WorkerPort): Simu
       whenLoaded(() => client.request({ type: "command", command: { type: "ping", deviceId, destination, count } })),
     setLink: (linkId, up) => whenLoaded(() => client.request({ type: "command", command: { type: "set-link", linkId, up } })),
     setModule: (deviceId, portId, module) => whenLoaded(() => client.request({ type: "command", command: { type: "set-module", deviceId, portId, module } })),
+    traffic: (deviceId, destination, rateMbps, seconds) => whenLoaded(() => client.request({ type: "command", command: { type: "traffic", deviceId, destination, rateMbps, seconds } })),
     phone: (deviceId, action, number) =>
       whenLoaded(() => client.request({ type: "command", command: number === undefined ? { type: "phone", deviceId, action } : { type: "phone", deviceId, action, number } })),
     clearTable: (deviceId, table) => whenLoaded(() => client.request({ type: "command", command: { type: "clear-table", deviceId, table } })),

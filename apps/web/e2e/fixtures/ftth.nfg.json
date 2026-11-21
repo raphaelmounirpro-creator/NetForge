@@ -1,6 +1,6 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 41,
+  "schemaVersion": 42,
   "models": {
     "catalog": 16
   },
@@ -481,7 +481,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "odf1": {
       "interfaces": {},
@@ -503,7 +504,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "cpl1": {
       "interfaces": {},
@@ -525,7 +527,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "cpl2": {
       "interfaces": {},
@@ -547,7 +550,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "pbo1": {
       "interfaces": {},
@@ -569,7 +573,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "pto1": {
       "interfaces": {},
@@ -591,7 +596,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "pto2": {
       "interfaces": {},
@@ -613,7 +619,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "pto3": {
       "interfaces": {},
@@ -635,7 +642,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "ont1": {
       "interfaces": {},
@@ -657,7 +665,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "ont2": {
       "interfaces": {},
@@ -679,7 +688,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     },
     "ont3": {
       "interfaces": {},
@@ -701,7 +711,8 @@
       "firewall": null,
       "lineNumbers": {},
       "sip": null,
-      "pbxExtensions": []
+      "pbxExtensions": [],
+      "voicePriority": false
     }
   },
   "faults": [],
