@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 39,
+  "schemaVersion": 40,
   "models": {
-    "catalog": 14
+    "catalog": 15
   },
   "metadata": {
     "id": "wifi",
@@ -265,7 +265,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "r2": {
       "interfaces": {
@@ -312,7 +313,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "r1": {
       "interfaces": {
@@ -389,7 +391,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "sw1": {
       "interfaces": {
@@ -419,7 +422,8 @@
       "ponServices": {},
       "serialNumber": "NFS-0000-0001",
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "ap1": {
       "interfaces": {
@@ -446,7 +450,8 @@
       "ponServices": {},
       "serialNumber": "NFS-0000-0002",
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "pc1": {
       "interfaces": {
@@ -473,7 +478,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "lap1": {
       "interfaces": {
@@ -497,7 +503,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "lap2": {
       "interfaces": {
@@ -521,7 +528,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "srv": {
       "interfaces": {
@@ -557,7 +565,8 @@
           "port": 443
         }
       ],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     }
   },
   "faults": [],

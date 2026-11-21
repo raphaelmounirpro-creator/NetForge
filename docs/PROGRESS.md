@@ -25,7 +25,7 @@ Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests un
 
 ## Phase active : 13 — Téléphonie et xDSL
 
-**État : en cours.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088. Tranche 1 (lignes téléphoniques et xDSL estimé) terminée et vérifiée le 2026-11-21 ; choix : D-089.
+**État : en cours.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088. Tranche 1 (lignes téléphoniques et xDSL estimé) terminée et vérifiée le 2026-11-21 ; choix : D-089. Tranche 2 (téléphonie analogique élémentaire) terminée et vérifiée le 2026-11-21 ; choix : D-090.
 
 ### Périmètre retenu
 
@@ -67,9 +67,26 @@ La ligne « phase 13 » de la feuille de route (TEL-01, TEL-02 ; spécification 
 | Tranche | Critère | État |
 |---|---|---|
 | Lignes et xDSL | Débit ADSL2+ ou VDSL2 estimé d'après la longueur et le diamètre de la ligne, décroissant avec la longueur, hypothèses et sources affichées ; ping à travers modem et DSLAM avec une sérialisation au débit synchronisé de chaque sens ; défaut de ligne (paire coupée) : pas de synchronisation, expliqué | atteint : `engine/xdsl.test.ts` (tableau source, interpolation, repères VDSL2, débit décroissant, sérialisation mesurée dans chaque sens, ligne mixte, ligne coupée, trop longue, deux modems), `project/dsl.test.ts`, `i18n/dsl.test.ts`, `fingerprint.test.ts`, `xdsl.spec.ts` ; [fiche](protocols/xdsl.md) |
-| Téléphonie analogique | Appel entre deux postes analogiques par le central : tonalité, sonnerie, conversation, raccroché ; occupé et numéro inconnu expliqués ; voix et ADSL sur la même paire grâce au filtre | à faire |
+| Téléphonie analogique | Appel entre deux postes analogiques par le central : tonalité, sonnerie, conversation, raccroché ; occupé et numéro inconnu expliqués ; voix et ADSL sur la même paire grâce au filtre | atteint : `engine/telephony.test.ts` (chemins à travers les filtres, appel complet, occupé, numéro non attribué, ligne sans poste, ping VDSL2 pendant la conversation, ligne coupée, sans numéro, filtre inversé, câble coupé pendant l'appel, refus), `project/telephony.test.ts`, `i18n/telephony.test.ts`, `telephony.spec.ts` ; [fiche](protocols/telephonie-analogique.md) |
 | SIP | Téléphones IP alimentés en PoE, enregistrés sur l'IPBX ; appel entre deux extensions, messages SIP dans la trace ; extension inconnue ou téléphone non enregistré expliqués | à faire |
 | VLAN voix et qualité | Voix dans son VLAN, marquage DSCP ; sous congestion, qualité dégradée sans priorité et préservée avec, score affiché comme simulé avec ses hypothèses | à faire |
+
+### Vérifications de la tranche téléphonie analogique (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
+
+- État de départ : tranche 1 commitée (`feb2934`), non poussée.
+- Sources consultées le 2026-11-21 (texte source téléchargé) :
+  - pages Wikipédia en français : « Filtre ADSL », « Code DTMF », « Tonalité d'invitation à numéroter », « Tonalité de retour d'appel », « Tonalité d'occupation », « Tonalité d'information spéciale », « Plan de numérotation en France » ;
+  - pages Wikipédia en anglais : « Plain old telephone service », « On- and off-hook » ;
+  - détail dans [protocols/telephonie-analogique.md](protocols/telephonie-analogique.md).
+- Défaut de documentation corrigé : la fiche [xdsl.md](protocols/xdsl.md) de la tranche 1 contenait des accents graves échappés (code affiché sans mise en forme).
+- Défaut trouvé par l'inspection visuelle et corrigé : dans le scénario de référence, le lien vertical SRV–DSLAM1 faisait chevaucher l'étiquette du port et le nom du DSLAM ; positions revues.
+- `pnpm check` réussi :
+  - lint, typecheck et builds ;
+  - **965 tests (projet 333, moteur 400, client 177, API 53, contrats 2)** ;
+  - paquet principal 1 958,76 kB (548,67 kB gzip).
+- Parcours navigateur : `E2E_PORT=5180 PLAYWRIGHT_CHANNEL=msedge npx playwright test --config e2e/playwright.config.ts --workers=2` (dans `apps/web`) : **85 parcours sur 85** réussis en série complète, dont les 2 de `telephony.spec.ts`.
+- Inspection visuelle réelle (Edge, 1 440 px) : panneau « Téléphone analogique » (état, boutons, numéro), voyants « ☎ » des câbles vocaux, symboles du poste, du filtre et du central, catégorie « Téléphonie » du journal.
+- Format **v40**, catalogue **15**, moteur **0.37.0**, correcteur **v15**, exercices **v5**.
 
 ### Vérifications de la tranche lignes téléphoniques et xDSL (2026-11-21, Windows 11, Node 26.13.0, pnpm 12.18.0, Edge 157)
 

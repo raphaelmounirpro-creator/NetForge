@@ -24,7 +24,8 @@ import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasH
 import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
 import { automaticCopperFor, shieldingAllowed } from "./copper.js";
 import { effectiveCopperProfile, effectiveMedium, isCage, MODULES, type ModuleId } from "./modules.js";
-import { DEFAULT_LINE, LINE_MAX_SECTION_M } from "./dsl.js";
+import { LINE_MAX_SECTION_M } from "./dsl.js";
+import { defaultLineFor, isFictionalNumber, lineOfNumber, normalizePhoneNumber } from "./telephony.js";
 import { PHYSICAL_LIMITS, PLACE_NAME_PATTERN, type PlaceKind } from "./physical.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN, isDhcpLease, type DhcpPool } from "./dhcp.js";
 import { DNS_MAX_RECORDS, isDnsAddress, normalizeDnsName } from "./dns.js";
@@ -90,7 +91,7 @@ function commit(before: NfgDocument, after: NfgDocument): CommandResult {
 }
 
 function emptyConfig(): DeviceConfig {
-  return { interfaces: {}, defaultGateway: null, staticRoutes: [], switchports: {}, stp: null, dhcpPools: {}, dnsServer: null, dnsRecords: null, ripInterfaces: {}, ospfInterfaces: {}, vrrpGroups: {}, bgp: null, ponAuthorizations: {}, ponServices: {}, serialNumber: null, listeningPorts: [], firewall: null };
+  return { interfaces: {}, defaultGateway: null, staticRoutes: [], switchports: {}, stp: null, dhcpPools: {}, dnsServer: null, dnsRecords: null, ripInterfaces: {}, ospfInterfaces: {}, vrrpGroups: {}, bgp: null, ponAuthorizations: {}, ponServices: {}, serialNumber: null, listeningPorts: [], firewall: null, lineNumbers: {} };
 }
 
 function findDevice(doc: NfgDocument, deviceId: string): Device | undefined {
@@ -321,7 +322,8 @@ export function connectPorts(
           fiber: fiberLink ? automaticFiber(deviceA, params.a.portId, deviceB, params.b.portId) : null,
           copper: copperLink ? automaticCopperFor(effectiveCopperProfile(deviceA, params.a.portId), effectiveCopperProfile(deviceB, params.b.portId)) : null,
           label: null,
-          line: mediumA === "rj11" && mediumB === "rj11" ? { ...DEFAULT_LINE } : null,
+          // Ligne de 1 km, ou cordon de 2 m vers la prise téléphone ou modem d'un filtre (v40).
+          line: mediumA === "rj11" && mediumB === "rj11" ? defaultLineFor(deviceA.model, params.a.portId, deviceB.model, params.b.portId) : null,
         },
       ],
     },
@@ -2021,4 +2023,28 @@ export function setLine(doc: NfgDocument, params: { linkId: string; line: Line }
   const valid = (value: number) => Number.isFinite(value) && value >= 0 && value <= LINE_MAX_SECTION_M;
   if (!valid(length04) || !valid(length06) || length04 + length06 <= 0) return fail(error("link.invalid-line", { max: LINE_MAX_SECTION_M }));
   return commit(doc, { ...doc, topology: { ...doc.topology, links: doc.topology.links.map((item) => (item.id === link.id ? { ...item, line: { length04, length06 } } : item)) } });
+}
+
+/**
+ * Numéro d'une ligne d'abonné d'un central téléphonique (v40), ou null pour le retirer : dix chiffres
+ * d'une tranche réservée à la fiction, unique dans le projet.
+ */
+export function setLineNumber(doc: NfgDocument, params: { deviceId: string; portId: string; number: string | null }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  const base = { deviceId: device.id, deviceName: device.name, portId: params.portId };
+  if (getModel(device.model).kind !== "exchange") return fail(error("phone.number-not-supported", { deviceId: device.id, deviceName: device.name }));
+  if (findPort(device.model, params.portId)?.medium !== "rj11") return fail(error("config.unknown-port", base));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  const { [params.portId]: _previous, ...others } = config.lineNumbers;
+  if (params.number === null) return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, lineNumbers: others } } });
+  const number = normalizePhoneNumber(params.number);
+  if (number === null) return fail(error("phone.invalid-number", { value: params.number.trim() }));
+  if (!isFictionalNumber(number)) return fail(error("phone.number-not-fictional", { number }));
+  const owner = lineOfNumber(doc, number);
+  if (owner && !(owner.deviceId === device.id && owner.portId === params.portId)) {
+    const ownerName = findDevice(doc, owner.deviceId)?.name ?? owner.deviceId;
+    return fail(error("phone.duplicate-number", { number, deviceName: ownerName, portId: owner.portId }));
+  }
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, lineNumbers: { ...others, [params.portId]: number } } } });
 }

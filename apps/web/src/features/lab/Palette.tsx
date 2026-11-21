@@ -1,5 +1,5 @@
 import { getModel, type DeviceModelId } from "@netforge/project";
-import { Box, BrickWall, Cable, Cloud, CloudCog, EthernetPort, GitFork, Laptop, Monitor, Network, PanelTop, Plug, RadioTower, Router, Server, SquareStack, StickyNote, Wifi, type LucideIcon } from "lucide-react";
+import { Box, BrickWall, Building2, Cable, Cloud, CloudCog, EthernetPort, Funnel, GitFork, Laptop, Monitor, Network, PanelTop, Phone, Plug, RadioTower, Router, Server, SquareStack, StickyNote, Wifi, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { fill, messages } from "../../i18n";
 import { addDeviceAtViewCenter, addNoteAtViewCenter } from "./actions";
@@ -36,6 +36,13 @@ const DSL_ENTRIES: readonly Entry[] = [
   { model: "DSLAM-A24", label: t.dslamAdsl, hint: t.dslamAdslHint, icon: Server },
   { model: "DSLAM-V24", label: t.dslamVdsl, hint: t.dslamVdslHint, icon: Server },
   { model: "BOX-DSL", label: t.boxDsl, hint: t.boxDslHint, icon: Router },
+  { model: "FILTRE-ADSL", label: t.dslFilter, hint: t.dslFilterHint, icon: Funnel },
+];
+
+/** Téléphonie analogique : poste chez l'abonné, central simulé. */
+const PHONE_ENTRIES: readonly Entry[] = [
+  { model: "TEL-A", label: t.analogPhone, hint: t.analogPhoneHint, icon: Phone },
+  { model: "CENTRAL-24", label: t.exchange, hint: t.exchangeHint, icon: Building2 },
 ];
 
 /** Câblage cuivre passif : traversé par le lien Ethernet, jamais simulé lui-même. */
@@ -154,6 +161,14 @@ export function Palette({ projectId, project }: { projectId: string; project: Op
         <h3 className="mt-4 text-xs font-semibold text-text">{t.groupDsl}</h3>
         <ul className="mt-2 flex flex-col gap-2">
           {DSL_ENTRIES.map((entry) => (
+            <li key={entry.model}>
+              <EntryButton projectId={projectId} entry={entry} editable={editable} />
+            </li>
+          ))}
+        </ul>
+        <h3 className="mt-4 text-xs font-semibold text-text">{t.groupPhone}</h3>
+        <ul className="mt-2 flex flex-col gap-2">
+          {PHONE_ENTRIES.map((entry) => (
             <li key={entry.model}>
               <EntryButton projectId={projectId} entry={entry} editable={editable} />
             </li>

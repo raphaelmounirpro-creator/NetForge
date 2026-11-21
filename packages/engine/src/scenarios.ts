@@ -15,6 +15,7 @@ import {
   setPortLabel,
   setModule,
   setLine,
+  setLineNumber,
   type Line,
   type ModuleId,
   setInterfaceIpv4,
@@ -868,6 +869,12 @@ export class ScenarioBuilder {
     return this;
   }
 
+  /** Numéro d'une ligne d'un central téléphonique (v40). */
+  lineNumber(deviceId: string, portId: string, number: string): this {
+    this.doc = ok(setLineNumber(this.doc, { deviceId, portId, number }));
+    return this;
+  }
+
   /** Module inséré dans un emplacement SFP (v38). */
   module(deviceId: string, portId: string, module: ModuleId): this {
     this.doc = ok(setModule(this.doc, { deviceId, portId, module }));
@@ -1181,6 +1188,43 @@ export function dslScenario(options: { dslam?: "DSLAM-A24" | "DSLAM-V24"; line?:
     .ip("srv", "eth0", "10.0.0.1/24")
     .ip("pc1", "eth0", "10.0.0.2/24");
   if (options.cutAtM !== undefined) builder.fault("coupure-1", "line-cut", { kind: "link", linkId: "l2" }, null, options.cutAtM);
+  return builder.build();
+}
+
+/**
+ * Téléphonie analogique (phase 13, tranche 2) : la voix et le VDSL2 partagent la même paire grâce aux filtres.
+ * CENTRAL1 line1 (01 99 00 00 01) — l1 — phone FLT1 line — l2 (ligne de 1 km) — line FLT2 phone — l3 — TEL1 ;
+ * DSLAM1 dsl1 — l4 — dsl FLT1 ; FLT2 dsl — l5 — dsl0 BOX1 lan1 — l6 — PC1 (10.0.0.2) ; SRV (10.0.0.1) — l7 — ge1 DSLAM1 ;
+ * CENTRAL1 line2 (01 99 00 00 02) — l8 (ligne de 1 km) — TEL2 ; line3 (01 99 00 00 03) sans poste.
+ * Options : ligne de TEL2 coupée (l8) ; ligne de TEL2 sans numéro ; poste et modem inversés sur FLT2
+ * (modem sur la prise téléphone, poste sur la prise modem).
+ */
+export function phoneScenario(options: { cutAtM?: number; unnumbered?: boolean; swapped?: boolean } = {}): NfgDocument {
+  const swapped = options.swapped === true;
+  const builder = new ScenarioBuilder("telephonie", "Téléphonie analogique")
+    .device("central1", "CENTRAL-24", 340, 140)
+    .device("dslam1", "DSLAM-V24", 340, 380)
+    .device("srv", "PC", 120, 380)
+    .device("flt1", "FILTRE-ADSL", 560, 260)
+    .device("flt2", "FILTRE-ADSL", 840, 260)
+    .device("tel1", "TEL-A", 1060, 140)
+    .device("box1", "BOX-DSL", 1060, 380)
+    .device("pc1", "PC", 1260, 380)
+    .device("tel2", "TEL-A", 120, 140)
+    .link("central1", "line1", "flt1", "phone")
+    .link("flt1", "line", "flt2", "line")
+    .link("flt2", swapped ? "dsl" : "phone", "tel1", "line")
+    .link("dslam1", "dsl1", "flt1", "dsl")
+    .link("flt2", swapped ? "phone" : "dsl", "box1", "dsl0")
+    .link("box1", "lan1", "pc1", "eth0")
+    .link("srv", "eth0", "dslam1", "ge1")
+    .link("central1", "line2", "tel2", "line")
+    .lineNumber("central1", "line1", "0199000001")
+    .lineNumber("central1", "line3", "0199000003")
+    .ip("srv", "eth0", "10.0.0.1/24")
+    .ip("pc1", "eth0", "10.0.0.2/24");
+  if (options.unnumbered !== true) builder.lineNumber("central1", "line2", "0199000002");
+  if (options.cutAtM !== undefined) builder.fault("coupure-1", "line-cut", { kind: "link", linkId: "l8" }, null, options.cutAtM);
   return builder.build();
 }
 

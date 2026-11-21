@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 39,
+  "schemaVersion": 40,
   "models": {
-    "catalog": 14
+    "catalog": 15
   },
   "metadata": {
     "id": "nat",
@@ -216,7 +216,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "sw1": {
       "interfaces": {},
@@ -238,7 +239,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "fw1": {
       "interfaces": {
@@ -465,7 +467,8 @@
         "remoteAccess": null,
         "ha": null,
         "domains": []
-      }
+      },
+      "lineNumbers": {}
     },
     "srv": {
       "interfaces": {
@@ -501,7 +504,8 @@
           "port": 443
         }
       ],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "r1": {
       "interfaces": {
@@ -535,7 +539,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "ext": {
       "interfaces": {
@@ -571,7 +576,8 @@
           "port": 53
         }
       ],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     }
   },
   "faults": [],

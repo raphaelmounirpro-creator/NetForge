@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 39,
+  "schemaVersion": 40,
   "models": {
-    "catalog": 14
+    "catalog": 15
   },
   "metadata": {
     "id": "ha",
@@ -332,7 +332,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "pc2": {
       "interfaces": {
@@ -359,7 +360,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "sw1": {
       "interfaces": {},
@@ -381,7 +383,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "fw1": {
       "interfaces": {
@@ -501,7 +504,8 @@
           ]
         },
         "domains": []
-      }
+      },
+      "lineNumbers": {}
     },
     "fw2": {
       "interfaces": {
@@ -621,7 +625,8 @@
           ]
         },
         "domains": []
-      }
+      },
+      "lineNumbers": {}
     },
     "sw2": {
       "interfaces": {},
@@ -643,7 +648,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "r1": {
       "interfaces": {
@@ -677,7 +683,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "ext": {
       "interfaces": {
@@ -709,7 +716,8 @@
           "port": 80
         }
       ],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     }
   },
   "faults": [],

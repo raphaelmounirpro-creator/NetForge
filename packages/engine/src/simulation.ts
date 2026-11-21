@@ -1,5 +1,6 @@
 import { powerPairsIntact } from "./wiring.js";
 import { INCOMPLETE_PHY } from "./phy.js";
+import { DTMF_FREQUENCIES, dialedDigits } from "./telephony.js";
 import { phyOfLink } from "./network.js";
 import { MODULES, findPort, getModel, lineAttenuationDb, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
 
@@ -161,6 +162,11 @@ import type {
   PoeReason,
   PoeView,
   ControllerEventKind,
+  ExchangeLineState,
+  ExchangeView,
+  PhoneServiceView,
+  PhoneTone,
+  PhoneView,
 } from "./views.js";
 
 // ---------------------------------------------------------------- Événements
@@ -997,6 +1003,28 @@ export function createSimulation(doc: NfgDocument, options: SimulationOptions = 
 
 const arpKey = (portId: string, ip: string) => `${portId}|${ip}`;
 
+/** Poste analogique pendant la simulation (v40). */
+interface PhoneState {
+  hook: "on" | "off";
+  tone: PhoneTone;
+  ringing: boolean;
+  call: string | null;
+  dialed: string | null;
+}
+
+/** Appel établi par le central entre deux lignes (v40). */
+interface CallState {
+  readonly id: string;
+  readonly caller: string;
+  readonly callerNumber: string;
+  readonly callerLine: string;
+  /** Poste appelé qui sonne (null : la ligne sonne sans poste joignable). */
+  callee: string | null;
+  readonly calleeLine: string;
+  readonly number: string;
+  status: "ringing" | "connected";
+}
+
 export class Simulation {
   readonly seed: number;
   readonly parameters: SimulationParameters;
@@ -1010,8 +1038,13 @@ export class Simulation {
   private readonly dirtyDevices = new Set<string>();
   private readonly dirtyPings = new Set<string>();
   private readonly dirtyLinks = new Set<string>();
-  /** Câbles coupés qui ne forment aucun lien entre ports actifs (v36). */
+  /** Câbles coupés qui ne forment aucun lien entre ports actifs (v36), ou qui ne portent que la voix (v40). */
   private readonly looseDown = new Set<string>();
+  /** Postes analogiques (v40) : crochet, tonalité, sonnerie ; créés à la première action. */
+  private readonly phones = new Map<string, PhoneState>();
+  /** Appels en cours (sonnerie ou conversation), par identifiant « call-n ». */
+  private readonly calls = new Map<string, CallState>();
+  private nextCallNumber = 1;
   private nextSeq = 1;
   private nextSessionNumber = 1;
   /** Événements programmés hors temporisations d'expiration, non encore traités ni annulés. */
@@ -1308,7 +1341,9 @@ export class Simulation {
     if (this.diagnosticValue) return reject("command.interrupted", {});
     if (command.type === "set-link") {
       // Un câble du document : direct, tronçon d'une chaîne (v36) ou câble qui ne relie aucun port actif.
-      if (!this.network.linkOfSegment.has(command.linkId) && !this.network.looseSegments.includes(command.linkId)) return reject("command.unknown-link", { linkId: command.linkId });
+      if (!this.network.linkOfSegment.has(command.linkId) && !this.network.looseSegments.includes(command.linkId) && !this.network.voiceSegments.has(command.linkId)) {
+        return reject("command.unknown-link", { linkId: command.linkId });
+      }
       const normalized: SimCommand = { type: "set-link", linkId: command.linkId, up: command.up };
       this.schedule(this.clock, { type: "command", command: normalized, sessionId: null });
       this.log.push({ time: this.clock, command: normalized });
@@ -1326,6 +1361,7 @@ export class Simulation {
       this.log.push({ time: this.clock, command: normalized });
       return { ok: true, sessionId: null };
     }
+    if (command.type === "phone") return this.enqueuePhone(device, command);
     if (command.type === "clear-table") {
       // Un switch n'a qu'une table MAC ; un PC ou un routeur, qu'un cache ARP.
       if ((command.table === "mac") !== isBridge(device.kind)) {
@@ -1557,7 +1593,7 @@ export class Simulation {
       pings: [...this.sessions.values()].map((session) => pingView(session)),
       lookups: [...this.dnsQueries.values()].filter((query) => query.pingSessionId === null && query.connectionId === null).map((query) => lookupView(query)),
       connections: [...this.connections.values()].map((connection) => connectionView(connection)),
-      links: [...this.network.linkOfSegment.keys(), ...this.network.looseSegments].sort().map((id) => this.segmentView(id)),
+      links: [...this.network.linkOfSegment.keys(), ...this.network.looseSegments, ...this.network.voiceSegments.keys()].sort().map((id) => this.segmentView(id)),
     };
   }
 
@@ -2352,7 +2388,7 @@ export class Simulation {
         otherPortId: chain.last.portId,
         speedMbps: null,
         maxSpeedMbps: null,
-        reason: "incomplete",
+        reason: chain.reason,
         crossover: false,
         category: null,
         lengthM: null,
@@ -3856,6 +3892,13 @@ export class Simulation {
       this.clearTable(command.deviceId, command.table);
       return;
     }
+    if (command.type === "phone") {
+      const device = this.device(command.deviceId);
+      if (command.action === "off-hook") this.offHook(device);
+      else if (command.action === "on-hook") this.onHook(device);
+      else this.dial(device, command.number ?? "");
+      return;
+    }
     if (command.type === "dhcp") {
       this.dhcpCommand(command.deviceId, command.action);
       return;
@@ -3945,11 +3988,233 @@ export class Simulation {
     return identifier;
   }
 
+  // ---------------------------------------------------------------- Téléphonie analogique (v40)
+
+  /** Validation d'une action sur un poste : crochet dans l'état attendu, tonalité reçue avant de composer. */
+  private enqueuePhone(device: RuntimeDevice, command: Extract<SimCommand, { type: "phone" }>): CommandOutcome {
+    if (device.kind !== "analog-phone") return reject("command.not-a-phone", { deviceId: device.id, deviceName: device.name });
+    const state = this.phones.get(device.id);
+    const hook = state?.hook ?? "on";
+    if (command.action === "off-hook" && hook === "off") return reject("command.phone-off-hook", { deviceName: device.name });
+    if (command.action !== "off-hook" && hook === "on") return reject("command.phone-on-hook", { deviceName: device.name });
+    let normalized: SimCommand = { type: "phone", deviceId: device.id, action: command.action };
+    if (command.action === "dial") {
+      if (state?.tone !== "dial") return reject("command.phone-no-dial-tone", { deviceName: device.name });
+      const number = dialedDigits(command.number ?? "");
+      if (number === null) return reject("command.invalid-number", { value: (command.number ?? "").trim() });
+      normalized = { type: "phone", deviceId: device.id, action: "dial", number };
+    }
+    this.schedule(this.clock, { type: "command", command: normalized, sessionId: null });
+    this.log.push({ time: this.clock, command: normalized });
+    return { ok: true, sessionId: null };
+  }
+
+  private phone(phoneId: string): PhoneState {
+    let state = this.phones.get(phoneId);
+    if (!state) {
+      state = { hook: "on", tone: "none", ringing: false, call: null, dialed: null };
+      this.phones.set(phoneId, state);
+    }
+    return state;
+  }
+
+  /** Vue du poste et de son central à transmettre. */
+  private touchPhone(phoneId: string): void {
+    this.dirtyDevices.add(phoneId);
+    const exchangeId = this.network.telephony.phones.get(phoneId)?.line?.exchangeId;
+    if (exchangeId !== undefined) this.dirtyDevices.add(exchangeId);
+  }
+
+  /** Câble du document coupé pendant la simulation (tronçon d'un lien, câble isolé ou câble vocal). */
+  private segmentDown(segmentId: string): boolean {
+    const id = this.network.linkOfSegment.get(segmentId);
+    const link = id === undefined ? undefined : this.network.links.get(id);
+    return link ? link.down.has(segmentId) : this.looseDown.has(segmentId);
+  }
+
+  /** Absence de service d'un poste : motif établi au démarrage, ou câble de son chemin coupé pendant la simulation. */
+  private phoneService(phoneId: string): PhoneServiceView | null {
+    const phone = this.network.telephony.phones.get(phoneId);
+    if (!phone) return "no-exchange";
+    if (phone.reason !== null) return phone.reason;
+    return phone.segments.some((id) => this.segmentDown(id)) ? "line-down" : null;
+  }
+
+  /** Ligne occupée pour le central : son poste desservi est décroché, ou un appel l'emprunte. */
+  private lineBusy(key: string): boolean {
+    const phoneId = this.network.telephony.phoneOfLine.get(key);
+    if (phoneId !== undefined && this.phoneService(phoneId) === null && this.phones.get(phoneId)?.hook === "off") return true;
+    return [...this.calls.values()].some((call) => call.callerLine === key || call.calleeLine === key);
+  }
+
+  /** Décroché : réponse à un appel qui sonne, sinon tonalité d'invitation à numéroter (ou silence, expliqué). */
+  private offHook(device: RuntimeDevice): void {
+    const state = this.phone(device.id);
+    state.hook = "off";
+    this.touchPhone(device.id);
+    const call = state.call === null ? undefined : this.calls.get(state.call);
+    if (call && state.ringing) {
+      // Le central relie les deux lignes : conversation.
+      state.ringing = false;
+      state.tone = "conversation";
+      call.status = "connected";
+      this.phone(call.caller).tone = "conversation";
+      this.touchPhone(call.caller);
+      this.emit("call.connected", { toDeviceId: call.caller, number: call.number, callerNumber: call.callerNumber }, { device, exchange: call.id });
+      return;
+    }
+    const phone = this.network.telephony.phones.get(device.id);
+    const line = phone?.line ?? null;
+    const params = { exchangeName: line ? this.device(line.exchangeId).name : null, linePortId: line?.portId ?? null, number: line?.number ?? null };
+    const service = this.phoneService(device.id);
+    if (service !== null) {
+      state.tone = "none";
+      this.emit("phone.no-dial-tone", { ...params, reason: service, positionM: phone?.cut?.positionM ?? null, fromName: phone?.cut?.fromName ?? null }, { device });
+      return;
+    }
+    state.tone = "dial";
+    this.emit("phone.dial-tone", params, { device });
+  }
+
+  /**
+   * Numérotation (en bloc) : le central cherche la ligne du numéro parmi les siennes. Numéro non
+   * attribué, ligne occupée, ou sonnerie du poste appelé (retour d'appel pour l'appelant).
+   */
+  private dial(device: RuntimeDevice, number: string): void {
+    const state = this.phone(device.id);
+    state.dialed = number;
+    this.touchPhone(device.id);
+    const [low, high] = DTMF_FREQUENCIES[number.charAt(0)] ?? [null, null];
+    this.emit("phone.dialed", { number, digits: number.length, firstDigit: number.charAt(0), low, high }, { device });
+    const own = this.network.telephony.phones.get(device.id)?.line ?? null;
+    const target = this.network.telephony.numbers.get(number);
+    if (!own || !target || target.exchangeId !== own.exchangeId) {
+      // Pas d'interconnexion entre centraux (simplification) : seul le central du poste est consulté.
+      state.tone = "unobtainable";
+      this.emit("call.unknown-number", { number, exchangeName: own ? this.device(own.exchangeId).name : null }, { device });
+      return;
+    }
+    this.dirtyDevices.add(target.exchangeId);
+    const calleeId = this.network.telephony.phoneOfLine.get(target.key) ?? null;
+    if (this.lineBusy(target.key)) {
+      state.tone = "busy";
+      this.emit("call.busy", { number, toDeviceId: calleeId, own: target.key === own.key }, { device });
+      return;
+    }
+    const id = `call-${String(this.nextCallNumber)}`;
+    this.nextCallNumber += 1;
+    const reachable = calleeId !== null && this.phoneService(calleeId) === null;
+    const call: CallState = { id, caller: device.id, callerNumber: own.number ?? "", callerLine: own.key, callee: reachable ? calleeId : null, calleeLine: target.key, number, status: "ringing" };
+    this.calls.set(id, call);
+    state.call = id;
+    state.tone = "ringback";
+    if (call.callee === null) {
+      // Le central fait sonner la ligne, mais aucun poste joignable n'y répondra.
+      this.emit("call.ringing-no-phone", { number, toDeviceId: calleeId, reason: calleeId === null ? "no-phone" : this.phoneService(calleeId) }, { device, exchange: id });
+      return;
+    }
+    const callee = this.phone(call.callee);
+    callee.ringing = true;
+    callee.call = id;
+    this.touchPhone(call.callee);
+    this.emit("call.ringing", { number, toDeviceId: call.callee }, { device, exchange: id });
+    this.emit("phone.ringing", { callerNumber: call.callerNumber, toDeviceId: device.id }, { device: this.device(call.callee), exchange: id });
+  }
+
+  /** Raccroché : fin de la conversation, abandon d'un appel qui sonne, ou ligne simplement libérée. */
+  private onHook(device: RuntimeDevice): void {
+    const state = this.phone(device.id);
+    state.hook = "on";
+    state.tone = "none";
+    this.touchPhone(device.id);
+    const call = state.call === null ? undefined : this.calls.get(state.call);
+    state.call = null;
+    if (!call) {
+      this.emit("phone.on-hook", {}, { device });
+      return;
+    }
+    this.releaseCall(call, device.id, call.status === "connected" ? "call.released" : "call.abandoned");
+  }
+
+  /** Fin d'un appel du côté d'un poste : le correspondant cesse de sonner, ou entend la tonalité d'occupation (choix NetForge). */
+  private releaseCall(call: CallState, by: string, code: "call.released" | "call.abandoned" | "call.line-lost"): void {
+    this.calls.delete(call.id);
+    const other = call.caller === by ? call.callee : call.caller;
+    if (other !== null) {
+      const state = this.phone(other);
+      state.call = null;
+      if (state.ringing) state.ringing = false;
+      else if (state.hook === "off") state.tone = "busy";
+      this.touchPhone(other);
+    }
+    this.emit(code, { toDeviceId: other, number: call.number, callerNumber: call.callerNumber, connected: call.status === "connected", side: call.caller === by ? "caller" : "callee" }, { device: this.device(by), exchange: call.id });
+  }
+
+  /** Câble coupé pendant la simulation : chaque poste qui perd sa ligne perd aussi son appel ou sa tonalité. */
+  private phoneLinesChanged(): void {
+    for (const [phoneId, state] of [...this.phones].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      if (this.phoneService(phoneId) === null) continue;
+      const device = this.device(phoneId);
+      const call = state.call === null ? undefined : this.calls.get(state.call);
+      if (call && state.ringing) {
+        // Le poste appelé ne sonne plus ; le central continue de faire sonner une ligne sans poste joignable.
+        state.ringing = false;
+        state.call = null;
+        call.callee = null;
+        this.touchPhone(phoneId);
+        this.emit("call.line-lost", { toDeviceId: call.caller, number: call.number, callerNumber: call.callerNumber, connected: false, side: "callee" }, { device, exchange: call.id });
+      } else if (call) {
+        state.tone = "none";
+        state.call = null;
+        this.touchPhone(phoneId);
+        this.releaseCall(call, phoneId, "call.line-lost");
+      } else if (state.hook === "off" && state.tone !== "none") {
+        state.tone = "none";
+        this.touchPhone(phoneId);
+        this.emit("phone.line-lost", {}, { device });
+      }
+    }
+  }
+
+  private phoneView(device: RuntimeDevice): PhoneView | null {
+    if (device.kind !== "analog-phone") return null;
+    const runtime = this.network.telephony.phones.get(device.id);
+    const line = runtime?.line ?? null;
+    const state = this.phones.get(device.id);
+    const call = state === undefined || state.call === null ? undefined : this.calls.get(state.call);
+    return {
+      cut: runtime?.cut ? { positionM: runtime.cut.positionM, fromName: runtime.cut.fromName } : null,
+      hook: state?.hook ?? "on",
+      tone: state?.tone ?? "none",
+      ringing: state?.ringing ?? false,
+      exchangeId: line?.exchangeId ?? null,
+      linePortId: line?.portId ?? null,
+      number: line?.number ?? null,
+      service: this.phoneService(device.id),
+      peer: call ? (call.caller === device.id ? { deviceId: call.callee, number: call.number } : { deviceId: call.caller, number: call.callerNumber }) : null,
+      dialed: state?.dialed ?? null,
+    };
+  }
+
+  private exchangeView(device: RuntimeDevice): ExchangeView | null {
+    if (device.kind !== "exchange") return null;
+    const calls = [...this.calls.values()];
+    return {
+      lines: (this.network.telephony.linesOf.get(device.id) ?? []).map((line) => {
+        const phoneId = this.network.telephony.phoneOfLine.get(line.key) ?? null;
+        const call = calls.find((item) => item.callerLine === line.key || item.calleeLine === line.key);
+        const offHook = phoneId !== null && this.phoneService(phoneId) === null && this.phones.get(phoneId)?.hook === "off";
+        const state: ExchangeLineState = call ? (call.status === "connected" ? "call" : call.callerLine === line.key ? "calling" : "ringing") : offHook ? "off-hook" : "idle";
+        return { portId: line.portId, number: line.number, phoneId, state, peerNumber: call ? (call.callerLine === line.key ? call.number : call.callerNumber) : null };
+      }),
+    };
+  }
+
   /** État d'un câble du document : coupé ou non, couche physique du lien qu'il forme (v36). */
   private segmentView(segmentId: string): LinkView {
     const id = this.network.linkOfSegment.get(segmentId);
     const link = id === undefined ? undefined : this.network.links.get(id);
-    if (!link) return { linkId: segmentId, up: !this.looseDown.has(segmentId), phy: INCOMPLETE_PHY };
+    if (!link) return { linkId: segmentId, up: !this.looseDown.has(segmentId), phy: this.network.voiceSegments.get(segmentId) ?? INCOMPLETE_PHY };
     return { linkId: segmentId, up: !link.down.has(segmentId), phy: link.phy };
   }
 
@@ -3963,7 +4228,10 @@ export class Simulation {
       if (up) this.looseDown.delete(segmentId);
       else this.looseDown.add(segmentId);
       this.emit(up ? "command.link-up" : "command.link-down", { linkId: segmentId, changed });
-      if (changed) this.dirtyLinks.add(segmentId);
+      if (changed) {
+        this.dirtyLinks.add(segmentId);
+        this.phoneLinesChanged();
+      }
       return;
     }
     const changed = link.down.has(segmentId) === up;
@@ -3973,6 +4241,8 @@ export class Simulation {
     this.emit(up ? "command.link-up" : "command.link-down", { linkId: segmentId, changed });
     if (!changed) return;
     this.dirtyLinks.add(segmentId);
+    // Ligne partagée par la voix et l'xDSL (v40) : les postes du chemin perdent aussi leur ligne.
+    this.phoneLinesChanged();
     const intact = link.down.size === 0;
     if (link.up === intact) return;
     link.up = intact;
@@ -8443,6 +8713,8 @@ export class Simulation {
     const aging = this.parameters.macAgingTime;
     const lifetime = this.arpLifetime(device);
     return {
+      phone: this.phoneView(device),
+      exchange: this.exchangeView(device),
       modules: Object.fromEntries([...this.network.modules].filter(([key]) => key.startsWith(`${device.id}/`)).map(([key, module]) => [key.slice(device.id.length + 1), module])),
       sockets: this.socketsOf(device),
       firewall: this.firewallView(device),

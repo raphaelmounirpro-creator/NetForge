@@ -16,6 +16,10 @@ import {
   type FirewallZone,
   type ServiceSet,
   copperChain,
+  chainLine,
+  FILTER_PORTS,
+  isLineFilter,
+  lineChain,
   isBridge,
   MODULES,
   type Fault,
@@ -49,7 +53,8 @@ import {
   type WebCategory,
 } from "@netforge/project";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
-import { resolveLinePhy, resolveOpticalPhy, resolvePhy, unprofiledPhy, type PhyLink } from "./phy.js";
+import { resolveLinePhy, resolveOpticalPhy, resolvePhy, unprofiledPhy, VOICE_CUT_PHY, VOICE_PHY, type PhyLink } from "./phy.js";
+import { buildTelephony, type RuntimeTelephony } from "./telephony.js";
 import { chainCableModel, type CableModel } from "./wiring.js";
 import type { SimTime } from "./time.js";
 
@@ -161,6 +166,8 @@ export interface IncompleteChain {
   /** Nom de l'équipement passif où la chaîne s'arrête. */
   readonly lastName: string;
   readonly segments: readonly string[];
+  /** incomplete : équipement passif sans continuité ; filtered (v40) : prise téléphone d'un filtre ADSL. */
+  readonly reason: "incomplete" | "filtered";
 }
 
 /** Le lien transporte des trames : câble intact et couche physique établie. */
@@ -297,6 +304,10 @@ export interface RuntimeNetwork {
   /** Câbles cuivre qui ne forment aucun lien entre deux ports actifs, et chaînes incomplètes issues d'un port actif. */
   readonly looseSegments: readonly string[];
   readonly incomplete: readonly IncompleteChain[];
+  /** Câbles de ligne qui ne portent que la voix (v40), avec l'état de leur paire : aucun lien xDSL ne les emprunte. */
+  readonly voiceSegments: ReadonlyMap<string, PhyLink>;
+  /** Téléphonie analogique (v40) : chemins des postes vers les lignes des centraux, numéros. */
+  readonly telephony: RuntimeTelephony;
   /** Cloud Manager : contrôleur (équipement) et inventaire par numéro de série, avec la version de configuration. */
   readonly cloud: {
     readonly organization: string;
@@ -377,7 +388,18 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
   // il est analysé par le bilan optique (optics.ts). Les câbles fibre ne relient
   // que des ports fibre (validation), les deux réseaux sont donc disjoints.
   // Les équipements cuivre passifs (panneau, prise) ne sont pas simulés : le lien les traverse (v36).
-  const ethernetDevices = doc.topology.devices.filter((device) => !isOptical(getModel(device.model).kind) && !isPassiveCopper(getModel(device.model).kind));
+  // Les filtres ADSL (v40) non plus : la ligne les traverse (xDSL entre ligne et modem, voix partout).
+  const ethernetDevices = doc.topology.devices.filter((device) => {
+    const kind = getModel(device.model).kind;
+    return !isOptical(kind) && !isPassiveCopper(kind) && !isLineFilter(kind);
+  });
+  const documentDevices = new Map(doc.topology.devices.map((device) => [device.id, device]));
+  const isDslEnd = (deviceId: string) => {
+    const device = documentDevices.get(deviceId);
+    return device !== undefined && getModel(device.model).dsl !== undefined;
+  };
+  const lineCut = (linkId: string) => doc.faults.some((fault) => fault.kind === "line-cut" && fault.target.kind === "link" && fault.target.linkId === linkId);
+  const voiceSegments = new Map<string, PhyLink>();
   const ethernetIds = new Set(ethernetDevices.map((device) => device.id));
   const linkOfPort = new Map<string, string>();
   const links = new Map<string, RuntimeLink>();
@@ -394,10 +416,16 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
   // Fibres : seules celles entre deux équipements Ethernet (modules SFP, v38) ; le réseau FTTH est analysé à part.
   for (const link of [...doc.topology.links].filter((item) => item.fiber === null || item.endpoints.every((end) => ethernetIds.has(end.deviceId))).sort(byId)) {
     if (assigned.has(link.id)) continue;
-    const chain = link.copper ? copperChain(doc, link.id) : null;
+    // Ligne (v40) : prolongée à travers les filtres ADSL, comme un câble cuivre à travers les panneaux.
+    const chain = link.copper ? copperChain(doc, link.id) : link.line ? lineChain(doc, link.id) : null;
     const segments = chain ? chain.segments.map((segment) => segment.link.id) : [link.id];
     for (const id of segments) assigned.add(id);
     const [a, b] = chain ? chain.ends : link.endpoints;
+    if (link.line && !isDslEnd(a.deviceId) && !isDslEnd(b.deviceId)) {
+      // Ligne sans DSLAM ni modem à ses extrémités : elle ne porte que la voix (téléphonie, telephony.ts).
+      for (const id of segments) voiceSegments.set(id, lineCut(id) ? VOICE_CUT_PHY : VOICE_PHY);
+      continue;
+    }
     if (!ethernetIds.has(a.deviceId) || !ethernetIds.has(b.deviceId)) {
       // Chaîne interrompue sur un équipement passif : aucun lien ; expliquée si elle part d'un port actif.
       looseSegments.push(...segments);
@@ -405,12 +433,17 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       if (start) {
         const last = start === a ? b : a;
         const lastName = doc.topology.devices.find((device) => device.id === last.deviceId)?.name ?? last.deviceId;
-        incomplete.push({ start: { ...start }, last: { ...last }, lastName, segments: start === a ? segments : [...segments].reverse() });
+        const filtered = link.line !== null && isLineFilter(getModel(documentDevices.get(last.deviceId)?.model ?? "PC").kind) && last.portId === FILTER_PORTS.phone;
+        incomplete.push({ start: { ...start }, last: { ...last }, lastName, segments: start === a ? segments : [...segments].reverse(), reason: filtered ? "filtered" : "incomplete" });
       }
       continue;
     }
     const cable = chain ? chainCableModel(doc, chain) : null;
-    const line = link.line ? { line: link.line, faults: doc.faults.filter((fault) => fault.kind === "line-cut" && fault.target.kind === "link" && fault.target.linkId === link.id) } : null;
+    // Ligne d'une chaîne : longueurs additionnées, coupures de tous ses câbles.
+    const line =
+      link.line && chain
+        ? { line: chainLine(chain), faults: doc.faults.filter((fault) => fault.kind === "line-cut" && fault.target.kind === "link" && segments.includes(fault.target.linkId)) }
+        : null;
     const phy = phyOfLink({ ends: [a, b], cable, fiber: link.fiber, line }, (deviceId) => modelOf.get(deviceId), modules);
     if (phy.speedMbps !== null) {
       negotiated.set(`${a.deviceId}/${a.portId}`, phy.speedMbps);
@@ -595,7 +628,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       }
     : null;
   const positions = new Map(Object.entries(doc.layout.devices).map(([id, position]) => [id, { x: position.x, y: position.y }] as const));
-  return { devices, links, modules, linkOfSegment, looseSegments: looseSegments.sort(), incomplete, cloud, positions };
+  return { devices, links, modules, linkOfSegment, looseSegments: looseSegments.sort(), incomplete, voiceSegments, telephony: buildTelephony(doc), cloud, positions };
 }
 
 /** Identifiant de politique des règles du VPN intersites automatique (hors de la plage des politiques saisies). */

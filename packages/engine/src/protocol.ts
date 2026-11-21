@@ -49,6 +49,7 @@ export const simCommandSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({ type: z.literal("wifi-disconnect"), deviceId: identifier }),
   z.strictObject({ type: z.literal("wifi-accept"), deviceId: identifier }),
+  z.strictObject({ type: z.literal("phone"), deviceId: identifier, action: z.enum(["off-hook", "on-hook", "dial"]), number: z.string().max(32).optional() }),
   z.strictObject({ type: z.literal("connect"), deviceId: identifier, destination: z.string().max(256), protocol: z.enum(["tcp", "udp"]), port: z.int().min(1).max(65535) }),
 ]);
 

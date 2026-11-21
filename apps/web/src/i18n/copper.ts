@@ -40,7 +40,8 @@ function reasonKey(params: TraceParams): keyof typeof c.reasons | null {
     reason === "fiber-reach" ||
     reason === "line-cut" ||
     reason === "line-attenuation" ||
-    reason === "dsl-ends"
+    reason === "dsl-ends" ||
+    reason === "filtered"
   )
     return reason;
   if (reason === "cable" || reason === "four-pairs" || reason === "next" || reason === "return-loss") return `${reason}-${variant}`;
@@ -111,6 +112,8 @@ export function phyValues(params: TraceParams): Record<string, string> {
 /** Texte du voyant d'un câble : état du lien et débit établis par le moteur. */
 export function ledText(phy: PhyLink, up: boolean): string {
   if (!up) return c.led.cut;
+  // Câble de ligne qui ne porte que la voix (v40) : pas de débit, la paire continue ou coupée.
+  if (phy.voice) return phy.status === "ok" ? c.led.voice : c.led["voice-cut"];
   const dsl = dslLedText(phy);
   if (dsl !== null) return dsl;
   if (phy.status === "no-link" || phy.speedMbps === null) return c.led["no-link"];
@@ -121,6 +124,7 @@ export function ledText(phy: PhyLink, up: boolean): string {
 
 /** Libellé court du voyant sur le canevas : « 1G », « 100M », « ✕ ». */
 export function ledShort(phy: PhyLink, up: boolean): string {
+  if (phy.voice) return up && phy.status === "ok" ? c.voiceMark : c.noLinkMark;
   const dsl = up ? dslLedShort(phy) : null;
   if (dsl !== null) return dsl;
   return !up || phy.speedMbps === null ? c.noLinkMark : c.shortSpeeds[phy.speedMbps];

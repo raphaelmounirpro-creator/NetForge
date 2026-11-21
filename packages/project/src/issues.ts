@@ -147,6 +147,11 @@ export const ISSUE_CODES = [
   "link.line-missing",
   "link.line-unexpected",
   "link.invalid-line",
+  // Téléphonie analogique (v40)
+  "phone.number-not-supported",
+  "phone.invalid-number",
+  "phone.number-not-fictional",
+  "phone.duplicate-number",
   "module.not-a-cage",
   "link.multimode-ftth",
   "physical.invalid-parent",

@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 39,
+  "schemaVersion": 40,
   "models": {
-    "catalog": 14
+    "catalog": 15
   },
   "metadata": {
     "id": "scenario-xgs-pon",
@@ -288,7 +288,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "odf1": {
       "interfaces": {},
@@ -307,7 +308,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "cpl1": {
       "interfaces": {},
@@ -326,7 +328,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "pto1": {
       "interfaces": {},
@@ -345,7 +348,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "pto2": {
       "interfaces": {},
@@ -364,7 +368,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "pto3": {
       "interfaces": {},
@@ -383,7 +388,8 @@
       "ponServices": {},
       "serialNumber": null,
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "ont1": {
       "interfaces": {},
@@ -402,7 +408,8 @@
       "ponServices": {},
       "serialNumber": "NFGE00000001",
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "ont2": {
       "interfaces": {},
@@ -421,7 +428,8 @@
       "ponServices": {},
       "serialNumber": "NFGE00000002",
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     },
     "ont3": {
       "interfaces": {},
@@ -440,7 +448,8 @@
       "ponServices": {},
       "serialNumber": "NFGE00000003",
       "listeningPorts": [],
-      "firewall": null
+      "firewall": null,
+      "lineNumbers": {}
     }
   },
   "faults": [],

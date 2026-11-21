@@ -36,6 +36,8 @@ export interface SimulationSession {
   readonly projectName: string;
   /** Empreinte du réseau chargé dans le moteur (voir fingerprint.ts). */
   readonly fingerprint: string;
+  /** Câbles du document désignés par leurs extrémités (tronçons de chaîne, câbles vocaux, v40). */
+  readonly cables: Readonly<Record<string, string>>;
   readonly phase: SessionPhase;
   readonly loadIssues: readonly Issue[];
   readonly workerError: boolean;
@@ -73,14 +75,14 @@ export interface SimulationSession {
 
 interface SimulationStore {
   session: SimulationSession | null;
-  begin: (projectId: string, projectName: string, fingerprint: string) => void;
+  begin: (projectId: string, projectName: string, fingerprint: string, cables?: Readonly<Record<string, string>>) => void;
   loadFailed: (issues: readonly Issue[]) => void;
   applyUpdate: (update: UpdateMessage) => void;
   workerFailed: () => void;
   clear: () => void;
 }
 
-function emptySession(projectId: string, projectName: string, fingerprint: string): SimulationSession {
+function emptySession(projectId: string, projectName: string, fingerprint: string, cables: Readonly<Record<string, string>> = {}): SimulationSession {
   return {
     projectId,
     projectName,
@@ -107,7 +109,8 @@ function emptySession(projectId: string, projectName: string, fingerprint: strin
     connectionOrder: [],
     links: {},
     linkPhy: {},
-    names: buildNameIndex([]),
+    cables,
+    names: buildNameIndex([], cables),
     journal: [],
     journalTotal: 0,
     journalHidden: 0,
@@ -198,7 +201,7 @@ export function mergeUpdate(session: SimulationSession, update: UpdateMessage): 
     connectionOrder,
     links,
     linkPhy,
-    names: update.full ? buildNameIndex(changes.devices) : base.names,
+    names: update.full ? buildNameIndex(changes.devices, base.cables) : base.names,
     journal: trimmed > 0 ? combined.slice(trimmed) : combined,
     journalTotal: base.journalTotal + update.droppedTrace + update.trace.length,
     journalHidden: base.journalHidden + update.droppedTrace + trimmed,
@@ -208,8 +211,8 @@ export function mergeUpdate(session: SimulationSession, update: UpdateMessage): 
 
 export const useSimulationStore = create<SimulationStore>()((set) => ({
   session: null,
-  begin: (projectId, projectName, fingerprint) => {
-    set({ session: emptySession(projectId, projectName, fingerprint) });
+  begin: (projectId, projectName, fingerprint, cables) => {
+    set({ session: emptySession(projectId, projectName, fingerprint, cables) });
   },
   loadFailed: (issues) => {
     set((state) => (state.session ? { session: { ...state.session, phase: "failed", loadIssues: issues } } : state));

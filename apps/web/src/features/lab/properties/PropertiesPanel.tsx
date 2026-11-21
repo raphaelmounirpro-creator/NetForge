@@ -28,7 +28,13 @@ import {
   setLinkLabel,
   setPortLabel,
   effectiveMedium,
+  FILTER_PORTS,
+  isLineFilter,
+  isVoiceDevice,
+  nextFreeNumber,
+  setLineNumber,
 } from "@netforge/project";
+import { formatPhoneNumber } from "../../../i18n/telephony";
 import { ModuleForm } from "./ModuleForm";
 import { LineForm } from "./LineForm";
 import { useMemo, useState } from "react";
@@ -131,7 +137,7 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
             ? fill(t.portsFiber, { count: model.ports.length })
             : isPassiveCopper(model.kind)
               ? fill(t.portsPassive, { jacks: model.ports.filter((port) => port.medium === "rj45").length, rear: model.ports.filter((port) => port.medium === "idc").length })
-              : model.dsl
+              : model.dsl || isVoiceDevice(model.kind) || isLineFilter(model.kind)
                 ? [fill(t.portsLine, { count: model.ports.filter((port) => port.medium === "rj11").length }), copperPortsText(model)].filter(Boolean).join(" ; ")
               : model.ports.every((port) => port.medium === "wifi")
                 ? fill(t.portsWifi, { count: model.ports.length })
@@ -214,7 +220,23 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
     <div className="flex flex-col gap-3 p-4">
       <ConnectForm key={`${device.id}-${String(doc.topology.links.length)}`} projectId={projectId} doc={doc} deviceId={device.id} disabled={!editable} />
       <p className="text-xs text-text-muted">
-        {model.ipCapable ? t.maskHint : isOptical(model.kind) ? t.noIpOptical : isPassiveCopper(model.kind) ? t.noIpPassive : model.dsl ? t.noIpDsl : model.kind === "ap" ? t.noIpAp : t.noIp}
+        {model.ipCapable
+          ? t.maskHint
+          : isOptical(model.kind)
+            ? t.noIpOptical
+            : isPassiveCopper(model.kind)
+              ? t.noIpPassive
+              : model.dsl
+                ? t.noIpDsl
+                : model.kind === "analog-phone"
+                  ? t.noIpPhone
+                  : model.kind === "dsl-filter"
+                    ? t.noIpFilter
+                    : model.kind === "exchange"
+                      ? t.noIpExchange
+                      : model.kind === "ap"
+                        ? t.noIpAp
+                        : t.noIp}
       </p>
       {isManagedModel(device.model) && (
         <section aria-label={t.managementTitle} className="flex flex-col gap-2 rounded-sm border border-border p-3">
@@ -266,6 +288,9 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                         {port.connector ? fill(t.connector, { connector: port.connector }) : t.cableEntry}
                       </span>
                     )}
+                    {isLineFilter(model.kind) && (port.id === FILTER_PORTS.line || port.id === FILTER_PORTS.phone || port.id === FILTER_PORTS.dsl) && (
+                      <span className="ml-2 font-sans text-xs font-normal text-text-muted">{t.filterPorts[port.id]}</span>
+                    )}
                   </span>
                   {link && other ? (
                     <span className="flex items-center gap-2">
@@ -301,6 +326,22 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                       initial={device.portLabels[port.id] ?? ""}
                       disabled={!editable}
                       onApply={(label) => useLabStore.getState().apply(projectId, (current) => setPortLabel(current, { deviceId: device.id, portId: port.id, label }))}
+                    />
+                  </div>
+                )}
+                {model.kind === "exchange" && port.medium === "rj11" && (
+                  <div className="mt-2">
+                    <SingleFieldForm
+                      key={`${port.id}:number:${config?.lineNumbers[port.id] ?? ""}`}
+                      label={fill(t.lineNumber, { port: port.id })}
+                      hint={t.lineNumberHint}
+                      submitText={t.lineNumberApply}
+                      initial={formatPhoneNumber(config?.lineNumbers[port.id] ?? "")}
+                      placeholder={formatPhoneNumber(nextFreeNumber(doc) ?? "")}
+                      disabled={!editable}
+                      onApply={(number) =>
+                        useLabStore.getState().apply(projectId, (current) => setLineNumber(current, { deviceId: device.id, portId: port.id, number: number.trim() === "" ? null : number }))
+                      }
                     />
                   </div>
                 )}

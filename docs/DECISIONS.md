@@ -697,3 +697,33 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - catalogue 14 (DSLAM-A24, DSLAM-V24, BOX-DSL) ;
   - moteur 0.36.0 ;
   - correcteur v15 et exercices v5 inchangés.
+
+## D-090 — Téléphonie analogique élémentaire, format v40
+
+- **Le projet décrit, le moteur établit** :
+  - le projet décrit les postes, les filtres, le central et le numéro de chaque ligne ;
+  - au démarrage, le moteur établit le chemin de chaque poste jusqu'à une ligne de central (D-022) ;
+  - pendant la simulation, il décide de la tonalité, de la sonnerie, de la conversation ou de l'échec, et l'explique.
+- **Numéros des seules tranches réservées à la fiction** (ARCEP, décision 2019-0954, citée par Wikipédia) :
+  - un projet ne peut contenir le numéro d'une personne réelle (spécification : aucune donnée personnelle) ;
+  - numéro unique dans le projet, refus expliqués.
+- **Filtre ADSL passif, par bandes** :
+  - la voix traverse ses trois prises ; l'xDSL seulement `line` ↔ `dsl` (Wikipédia « Filtre ADSL ») ;
+  - la chaîne xDSL se prolonge à travers les filtres (affaiblissements additionnés), comme un lien Ethernet à travers un panneau (D-085) ;
+  - un câble qui ne porte que la voix n'est pas un lien Ethernet : il a son propre état, sans débit.
+- **Appels sans temporisation** :
+  - décroché, numérotation et raccroché s'appliquent tout de suite ; les appels sont des états ;
+  - « Terminer les échanges » n'attend donc jamais une sonnerie.
+  - Tonalités françaises (440 Hz et cadences) et DTMF cités dans les explications techniques, sourcés.
+- **Simplifications déclarées** (fiche) :
+  - un poste par ligne ;
+  - numérotation en bloc ;
+  - pas d'interconnexion entre centraux ;
+  - longueur sans effet sur la voix ;
+  - tonalité d'occupation pour le correspondant qui reste en ligne (choix NetForge).
+- **Noms des câbles** : la session de simulation désigne chaque câble du document par ses extrémités, pour les câbles vocaux et les tronçons de chaîne qui ne sont pas des liens d'exécution.
+- **Versions** :
+  - format v40 (migration : aucune ligne numérotée) ;
+  - catalogue 15 (TEL-A, FILTRE-ADSL, CENTRAL-24) ;
+  - moteur 0.37.0 ;
+  - correcteur v15 et exercices v5 inchangés.

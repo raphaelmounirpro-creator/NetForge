@@ -1,3 +1,4 @@
+import type { PhoneServiceReason } from "./telephony.js";
 import type { ModuleId } from "@netforge/project";
 import type { DeviceKind, FirewallAction, FirewallZone, SsidSecurity, WebCategory, WeekDay } from "@netforge/project";
 import type { PhyLink } from "./phy.js";
@@ -553,7 +554,54 @@ export interface AccessPointView {
   }>;
 }
 
+/**
+ * Tonalité entendue par un poste analogique décroché (v40) : aucune, invitation à numéroter,
+ * retour d'appel, occupation, numéro non attribué (tonalité d'information spéciale puis message),
+ * conversation.
+ */
+export type PhoneTone = "none" | "dial" | "ringback" | "busy" | "unobtainable" | "conversation";
+
+/** Absence de service d'un poste : motif établi au démarrage, ou câble du chemin coupé pendant la simulation. */
+export type PhoneServiceView = PhoneServiceReason | "line-down";
+
+/** Poste analogique (v40) : crochet, tonalité, sonnerie, ligne du central et correspondant. */
+export interface PhoneView {
+  readonly hook: "on" | "off";
+  readonly tone: PhoneTone;
+  readonly ringing: boolean;
+  /** Ligne du central jointe et son numéro (null : aucune). */
+  readonly exchangeId: string | null;
+  readonly linePortId: string | null;
+  readonly number: string | null;
+  readonly service: PhoneServiceView | null;
+  /** Ligne coupée par le formateur : distance de la coupure et équipement depuis lequel elle est mesurée. */
+  readonly cut: { readonly positionM: number | null; readonly fromName: string } | null;
+  /** Correspondant d'un appel en cours (sonnerie ou conversation) : poste (null s'il n'est pas joignable) et numéro. */
+  readonly peer: { readonly deviceId: string | null; readonly number: string } | null;
+  /** Dernier numéro composé. */
+  readonly dialed: string | null;
+}
+
+/** État d'une ligne du central : libre, décrochée, qui appelle, qui sonne, en conversation. */
+export type ExchangeLineState = "idle" | "off-hook" | "calling" | "ringing" | "call";
+
+/** Central téléphonique (v40) : ses lignes (numérotées ou raccordées), avec leur état. */
+export interface ExchangeView {
+  readonly lines: ReadonlyArray<{
+    readonly portId: string;
+    readonly number: string | null;
+    readonly phoneId: string | null;
+    readonly state: ExchangeLineState;
+    /** Numéro du correspondant pendant un appel. */
+    readonly peerNumber: string | null;
+  }>;
+}
+
 export interface DeviceView {
+  /** Poste analogique (v40) ; null ailleurs. */
+  readonly phone: PhoneView | null;
+  /** Central téléphonique (v40) ; null ailleurs. */
+  readonly exchange: ExchangeView | null;
   /** Modules insérés par emplacement (v38), après remplacements à chaud éventuels. */
   readonly modules: Readonly<Record<string, ModuleId>>;
   readonly deviceId: string;

@@ -7,6 +7,7 @@ import { showWifi } from "../../i18n/wifi";
 import { showPoe } from "../../i18n/poe";
 import { cableTestLines } from "../../i18n/cabling";
 import { showDsl } from "../../i18n/dsl";
+import { formatPhoneNumber, showLines, showPhone } from "../../i18n/telephony";
 import { useLabStore } from "../lab/store";
 import { consoleKey, EMPTY_CONSOLE, useConsoleStore } from "./consoleStore";
 import { networkFingerprint } from "./fingerprint";
@@ -184,6 +185,24 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
     case "show-poe":
       runtime((names) => (view ? showPoe(view.poe, names) : []));
       return;
+    case "show-phone":
+      runtime((names) => (view?.phone ? showPhone(view.name, view.phone, names) : []));
+      return;
+    case "show-lines":
+      runtime((names) => (view?.exchange ? showLines(view.exchange, names) : []));
+      return;
+    case "phone": {
+      // Poste analogique (v40) : l'action est appliquée par le moteur, son résultat s'écrit au journal.
+      const reply = await simulation.phone(deviceId, request.action, request.action === "dial" ? request.number : undefined);
+      if (!reply.ok) {
+        consoles.append(key, "error", [formatCommandError(reply.code, reply.params)]);
+        return;
+      }
+      // Le résultat (tonalité, sonnerie, occupation…) est expliqué au journal ; « show phone » donne l'état.
+      consoles.append(key, "output", [request.action === "dial" ? fill(messages.telephony.console.sent.dial, { number: formatPhoneNumber(request.number) }) : messages.telephony.console.sent[request.action]]);
+      if (stale) consoles.append(key, "info", [t.staleNote]);
+      return;
+    }
     case "wifi-connect": {
       const reply = await simulation.wifiConnect(deviceId, request.ssid, request.passphrase, request.identity, request.password);
       if (!reply.ok) {

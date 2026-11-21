@@ -22,8 +22,10 @@ import type { DslTechnology } from "./dsl.js";
  * Version 13 : emplacements de modules SFP/SFP+ ; switch S-24S (remplacement à chaud) et routeur R-300
  * (sans remplacement à chaud) ajoutés, aucun modèle existant modifié.
  * Version 14 : accès xDSL ; DSLAM ADSL2+ et VDSL2, modem DSL (aucun modèle existant modifié).
+ * Version 15 : téléphonie analogique ; poste analogique, filtre ADSL et central téléphonique (aucun
+ * modèle existant modifié).
  */
-export const CATALOG_VERSION = 14;
+export const CATALOG_VERSION = 15;
 
 export type DeviceKind =
   | "pc"
@@ -42,14 +44,18 @@ export type DeviceKind =
   | "patch-panel"
   | "outlet"
   | "dslam"
-  | "modem";
+  | "modem"
+  | "analog-phone"
+  | "dsl-filter"
+  | "exchange";
 
 /**
  * Connectique physique : un câble ne relie que deux ports de même support ; une interface sans fil
  * (« wifi ») ne se câble jamais. « idc » (v11) : raccordement arrière d'un panneau ou d'une prise,
  * où le câble d'installation est serti (connecteur autodénudant) ; il ne reçoit jamais de cordon.
  * « sfp » (v13) : emplacement de module ; son support effectif est celui du module inséré.
- * « rj11 » (v14) : prise de ligne téléphonique (paire de cuivre téléphonique, xDSL et voix).
+ * « rj11 » (v14) : prise de ligne téléphonique (paire de cuivre téléphonique, xDSL et voix ; poste,
+ * filtre et central en v15).
  */
 export type PortMedium = "rj45" | "fiber" | "wifi" | "idc" | "sfp" | "rj11";
 
@@ -233,6 +239,13 @@ function dslam(technology: DslTechnology): DeviceModelSpec {
   };
 }
 
+/**
+ * Filtre ADSL (v15) : prise « line » vers la ligne, « phone » vers le poste (filtre passe-bas : la
+ * voix seulement), « dsl » vers le modem (reliée directement à la ligne). Passif, jamais simulé :
+ * la voix le traverse entre ses trois prises, l'xDSL seulement entre « line » et « dsl ».
+ */
+export const FILTER_PORTS = { line: "line", phone: "phone", dsl: "dsl" } as const;
+
 /** Emplacements de modules : sans débit propre, celui du module inséré s'applique. */
 function cagePorts(prefix: string, from: number, to: number): PortSpec[] {
   return Array.from({ length: to - from + 1 }, (_, index) => ({ id: `${prefix}${String(from + index)}`, medium: "sfp" as const, speedMbps: 0, connector: null }));
@@ -302,6 +315,15 @@ export const DEVICE_MODELS = {
     ports: [...lineJacks("dsl", 0, 0), ...rj45Ports("lan", 1, 4, COPPER_PROFILES.gigabitSwitch)],
     dsl: { role: "modem", technology: "vdsl2" },
   },
+  "TEL-A": { kind: "analog-phone", namePrefix: "TEL", ipCapable: false, ports: [{ id: "line", medium: "rj11", speedMbps: 0, connector: null }] },
+  "FILTRE-ADSL": {
+    kind: "dsl-filter",
+    namePrefix: "FLT",
+    ipCapable: false,
+    ports: [FILTER_PORTS.line, FILTER_PORTS.phone, FILTER_PORTS.dsl].map((id) => ({ id, medium: "rj11" as const, speedMbps: 0, connector: null })),
+  },
+  // Central téléphonique simulé : 24 lignes d'abonnés, numéros configurés ligne par ligne.
+  "CENTRAL-24": { kind: "exchange", namePrefix: "CENTRAL", ipCapable: false, ports: lineJacks("line", 1, 24), rackUnits: 2 },
   "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE, rackUnits: 1 },
   "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
   "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
@@ -407,6 +429,16 @@ export function isManagedModel(modelId: DeviceModelId): boolean {
 export function hasHostStack(modelId: DeviceModelId): boolean {
   const kind = getModel(modelId).kind;
   return kind === "pc" || kind === "cloud" || isManagedModel(modelId);
+}
+
+/** Filtre ADSL (v15) : équipement passif de la ligne téléphonique, traversé, jamais simulé. */
+export function isLineFilter(kind: DeviceKind): boolean {
+  return kind === "dsl-filter";
+}
+
+/** Équipement de téléphonie analogique simulé (v15) : poste ou central. */
+export function isVoiceDevice(kind: DeviceKind): boolean {
+  return kind === "analog-phone" || kind === "exchange";
 }
 
 /** Pont de niveau 2 (commutation, VLAN) : switch ou point d'accès. */

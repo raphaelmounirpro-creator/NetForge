@@ -90,6 +90,13 @@ export type SimCommand =
       readonly deviceId: string;
     }
   | {
+      /** Poste analogique (v40) : décrocher, raccrocher, composer un numéro (une fois la tonalité reçue). */
+      readonly type: "phone";
+      readonly deviceId: string;
+      readonly action: "off-hook" | "on-hook" | "dial";
+      readonly number?: string | undefined;
+    }
+  | {
       /** Test de connexion TCP ou UDP d'un PC (v17) vers une adresse IPv4 ou un nom, et un port. */
       readonly type: "connect";
       readonly deviceId: string;
@@ -120,6 +127,11 @@ export const COMMAND_ERROR_CODES = [
   "command.invalid-ssid",
   "command.no-wifi",
   "command.no-portal",
+  "command.not-a-phone",
+  "command.phone-off-hook",
+  "command.phone-on-hook",
+  "command.phone-no-dial-tone",
+  "command.invalid-number",
   "command.interrupted",
 ] as const;
 

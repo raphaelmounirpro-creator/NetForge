@@ -8,6 +8,7 @@ import { formatCommandError } from "../../i18n/simulation";
 import { ConnectionTest } from "./ConnectionTest";
 import { VpnClient } from "./VpnClient";
 import { WifiClient } from "./WifiClient";
+import { PhonePanel } from "./PhonePanel";
 import { simulation } from "./services";
 import type { SimulationSession } from "./store";
 
@@ -128,8 +129,8 @@ function LinkFaults({ session, disabled }: { session: SimulationSession; disable
             const up = session.links[linkId] ?? true;
             // Câble intact mais sans lien physique, ou lien limité : l'état établi par le moteur est écrit.
             const phy = session.linkPhy[linkId];
-            // Ligne xDSL synchronisée : ses débits estimés sont écrits aussi.
-            const phyNote = up && phy && (phy.status !== "ok" || phy.dsl) ? ` · ${ledText(phy, up)}` : "";
+            // Ligne xDSL synchronisée : ses débits estimés sont écrits aussi ; câble vocal (v40) : « ligne téléphonique ».
+            const phyNote = up && phy && (phy.status !== "ok" || phy.dsl || phy.voice) ? ` · ${ledText(phy, up)}` : "";
             return (
               <li key={linkId} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1.5">
                 <span className="min-w-0 text-xs">
@@ -169,6 +170,7 @@ export function SimulationActions({ session, disabled }: { session: SimulationSe
           <ConnectionTest session={session} disabled={disabled} />
           <VpnClient session={session} disabled={disabled} />
           <WifiClient session={session} disabled={disabled} />
+          <PhonePanel session={session} disabled={disabled} />
           <LinkFaults session={session} disabled={disabled} />
         </>
       ) : (

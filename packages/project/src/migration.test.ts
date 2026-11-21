@@ -65,6 +65,7 @@ describe("migration du format version 1 → version courante", () => {
       ponServices: {},
       listeningPorts: [],
       firewall: null,
+      lineNumbers: {},
     });
     expect(result.document.configurations["r1"]).toEqual({
       ...versionOne.configurations.r1,
@@ -84,6 +85,7 @@ describe("migration du format version 1 → version courante", () => {
       ponServices: {},
       listeningPorts: [],
       firewall: null,
+      lineNumbers: {},
     });
     // Tous les liens d'une version antérieure sont en cuivre : aucune propriété de fibre, câble par défaut (v34) ; aucune implantation (v16) ; aucune étiquette (v36).
     expect(result.document.topology).toEqual({

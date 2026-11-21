@@ -103,6 +103,38 @@ function Glyph({ kind, color }: { kind: DeviceKind; color: string }) {
       </>
     );
   }
+  if (kind === "analog-phone") {
+    // Poste à clavier : combiné posé sur un socle, touches.
+    return (
+      <>
+        <Line points={[-15, -8, -12, -13, 12, -13, 15, -8]} tension={0.3} {...stroke} />
+        <Rect x={-12} y={-6} width={24} height={18} cornerRadius={3} {...stroke} />
+        {[-6, 0, 6].flatMap((x) => [-1, 5].map((y) => <Circle key={`${String(x)}:${String(y)}`} x={x} y={y} radius={1.4} fill={color} />))}
+      </>
+    );
+  }
+  if (kind === "dsl-filter") {
+    // Filtre : une entrée, deux sorties, la voie téléphone passe par une bobine.
+    return (
+      <>
+        <Line points={[-16, 0, -6, 0]} {...stroke} />
+        <Rect x={-6} y={-9} width={10} height={18} cornerRadius={2} {...stroke} />
+        <Line points={[4, -5, 16, -10]} {...stroke} />
+        <Line points={[4, 5, 8, 5, 9, 2, 11, 8, 13, 2, 15, 5, 16, 5]} {...stroke} />
+      </>
+    );
+  }
+  if (kind === "exchange") {
+    // Central : bâtiment, rangées de lignes.
+    return (
+      <>
+        <Line points={[-16, 13, -16, -6, 0, -14, 16, -6, 16, 13, -16, 13]} {...stroke} />
+        {[-2, 5].map((y) => (
+          <Line key={y} points={[-10, y, 10, y]} {...stroke} />
+        ))}
+      </>
+    );
+  }
   if (kind === "patch-panel") {
     // Panneau de brassage : bandeau 1U et rangée de prises RJ45.
     return (

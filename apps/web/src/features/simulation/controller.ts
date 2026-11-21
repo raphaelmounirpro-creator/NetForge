@@ -7,6 +7,7 @@ import { useConsoleStore } from "./consoleStore";
 import { networkFingerprint } from "./fingerprint";
 import { useObservationStore } from "./observation";
 import { useSimulationStore } from "./store";
+import { cableLabels } from "../../i18n/simulation";
 
 /** Graine fixe : la même session donne toujours la même trace (affichée dans la vue). */
 export const SIMULATION_SEED = 1;
@@ -34,6 +35,8 @@ export interface SimulationController {
   wifiConnect: (deviceId: string, ssid: string, passphrase: string | null, identity: string | null, password: string | null) => Promise<Reply>;
   wifiDisconnect: (deviceId: string) => Promise<Reply>;
   wifiAccept: (deviceId: string) => Promise<Reply>;
+  /** Poste analogique (v40) : décrocher, raccrocher, composer un numéro. */
+  phone: (deviceId: string, action: "off-hook" | "on-hook" | "dial", number?: string) => Promise<Reply>;
   /** Arrête la simulation (projet fermé). */
   stop: () => void;
   /** Changement de projet actif : la simulation d'un autre projet est mise en pause. */
@@ -74,7 +77,7 @@ export function createSimulationController(createWorker: () => WorkerPort): Simu
     if (!project) return;
     const doc = project.document;
     if (store().session?.workerError) client.terminate();
-    store().begin(projectId, doc.metadata.name, networkFingerprint(doc));
+    store().begin(projectId, doc.metadata.name, networkFingerprint(doc), cableLabels(doc));
     const reply = await client.request({ type: "load", document: doc, seed: SIMULATION_SEED });
     if (!reply.ok && store().session?.projectId === projectId) store().loadFailed(reply.issues);
   };
@@ -93,6 +96,8 @@ export function createSimulationController(createWorker: () => WorkerPort): Simu
       whenLoaded(() => client.request({ type: "command", command: { type: "ping", deviceId, destination, count } })),
     setLink: (linkId, up) => whenLoaded(() => client.request({ type: "command", command: { type: "set-link", linkId, up } })),
     setModule: (deviceId, portId, module) => whenLoaded(() => client.request({ type: "command", command: { type: "set-module", deviceId, portId, module } })),
+    phone: (deviceId, action, number) =>
+      whenLoaded(() => client.request({ type: "command", command: number === undefined ? { type: "phone", deviceId, action } : { type: "phone", deviceId, action, number } })),
     clearTable: (deviceId, table) => whenLoaded(() => client.request({ type: "command", command: { type: "clear-table", deviceId, table } })),
     dhcp: (deviceId, action) => whenLoaded(() => client.request({ type: "command", command: { type: "dhcp", deviceId, action } })),
     nslookup: (deviceId, name) => whenLoaded(() => client.request({ type: "command", command: { type: "nslookup", deviceId, name } })),

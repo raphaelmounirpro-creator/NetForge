@@ -2,9 +2,10 @@ import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
 import { effectiveMedium } from "./modules.js";
 import type { Application, WebCategory } from "./security.js";
 import { DEFAULT_FIREWALL_CLOCK, SDWAN_DEFAULTS, FIREWALL_LIMITS, formatClockTime, isFirewallZone, isWeekDay, parseClockTime, parsePortRange } from "./firewall.js";
-import { getModel, isManagedModel, type DeviceKind } from "./catalog.js";
+import { findPort, getModel, isManagedModel, type DeviceKind } from "./catalog.js";
 import { MANAGEMENT_INTERFACE } from "./cloud.js";
 import {
+  setLineNumber,
   addStaticRoute,
   parseIpv4Input,
   parseRouteInput,
@@ -153,6 +154,12 @@ export type CliRequest =
   | { readonly kind: "show-poe" }
   /** Lignes xDSL d'un DSLAM ou d'un modem (v39). */
   | { readonly kind: "show-dsl" }
+  /** Poste analogique (v40) : état de la ligne et de l'appel ; central : ses lignes et leurs appels. */
+  | { readonly kind: "show-phone" }
+  | { readonly kind: "show-lines" }
+  /** Poste analogique (v40) : décrocher, raccrocher, composer un numéro (demandes d'exécution). */
+  | { readonly kind: "phone"; readonly action: "off-hook" | "on-hook" }
+  | { readonly kind: "phone"; readonly action: "dial"; readonly number: string }
   /** Diagnostic du câble par le PHY du port (réflectométrie, v35). */
   | { readonly kind: "cable-test"; readonly portId: string }
   | { readonly kind: "wifi-connect"; readonly ssid: string; readonly passphrase: string | null; readonly identity: string | null; readonly password: string | null }
@@ -231,6 +238,8 @@ const FORWARDING_DEVICES: readonly DeviceKind[] = ["router", "firewall"];
 /** Équipements actifs du réseau optique : OLT (autorisations) et ONT (numéro de série). */
 const PON_DEVICES: readonly DeviceKind[] = ["olt", "ont"];
 const CONFIGURABLE_DEVICES: readonly DeviceKind[] = [...NETWORK_DEVICES, ...PON_DEVICES, "cloud"];
+/** Équipements dotés d'un mode configuration : les précédents et le central téléphonique (numéros des lignes, v40). */
+const CONFIG_MODE_DEVICES: readonly DeviceKind[] = [...CONFIGURABLE_DEVICES, "exchange"];
 
 const ok = (mode: CliMode, extra: { edit?: (doc: NfgDocument) => CommandResult; request?: CliRequest } = {}): CliResult => ({
   ok: true,
@@ -682,7 +691,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["show", "config"],
     syntax: "",
     modes: ALL_MODES,
-    devices: CONFIGURABLE_DEVICES,
+    devices: CONFIG_MODE_DEVICES,
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-config" } }),
@@ -901,7 +910,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["configure"],
     syntax: "",
     modes: ["operation"],
-    devices: CONFIGURABLE_DEVICES,
+    devices: CONFIG_MODE_DEVICES,
     required: [],
     maxArgs: 0,
     run: () => ok({ kind: "config" }),
@@ -911,7 +920,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["exit"],
     syntax: "",
     modes: ["config", "interface"],
-    devices: CONFIGURABLE_DEVICES,
+    devices: CONFIG_MODE_DEVICES,
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode.kind === "interface" ? { kind: "config" } : OPERATION_MODE),
@@ -921,7 +930,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["end"],
     syntax: "",
     modes: ["config", "interface"],
-    devices: CONFIGURABLE_DEVICES,
+    devices: CONFIG_MODE_DEVICES,
     required: [],
     maxArgs: 0,
     run: () => ok(OPERATION_MODE),
@@ -932,7 +941,7 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["hostname"],
     syntax: "<nom>",
     modes: ["config"],
-    devices: CONFIGURABLE_DEVICES,
+    devices: CONFIG_MODE_DEVICES,
     required: ["nom"],
     maxArgs: 1,
     run: ({ device, mode, args }) => ok(mode, { edit: (doc) => renameDevice(doc, { deviceId: device.id, name: args[0] ?? "" }) }),
@@ -2044,6 +2053,80 @@ const COMMANDS: readonly CommandSpec[] = [
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-dsl" } }),
   },
+  // ------------------------------------------------ Téléphonie analogique (v40)
+  {
+    id: "show-phone",
+    words: ["show", "phone"],
+    syntax: "",
+    modes: ["operation"],
+    devices: ["analog-phone"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-phone" } }),
+  },
+  {
+    id: "show-lines",
+    words: ["show", "lines"],
+    syntax: "",
+    modes: ALL_MODES,
+    devices: ["exchange"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-lines" } }),
+  },
+  ...(["off-hook", "on-hook"] as const).map(
+    (action): CommandSpec => ({
+      id: action,
+      words: [action],
+      syntax: "",
+      modes: ["operation"],
+      devices: ["analog-phone"],
+      required: [],
+      maxArgs: 0,
+      run: ({ mode }) => ok(mode, { request: { kind: "phone", action } }),
+    }),
+  ),
+  {
+    id: "dial",
+    words: ["dial"],
+    syntax: "<numéro>",
+    modes: ["operation"],
+    devices: ["analog-phone"],
+    required: ["numéro"],
+    // Numéro écrit d'un bloc ou par groupes (« 01 99 00 00 02 ») ; analysé par le moteur.
+    maxArgs: 5,
+    run: ({ mode, args }) => ok(mode, { request: { kind: "phone", action: "dial", number: args.join("") } }),
+  },
+  {
+    id: "number-set",
+    words: ["number", "set"],
+    syntax: "<port> <numéro>",
+    modes: ["config"],
+    devices: ["exchange"],
+    required: ["port", "numéro"],
+    maxArgs: 6,
+    run: ({ device, mode, args }) => {
+      const [portText = "", ...number] = args;
+      const portId = portText.toLowerCase();
+      if (findPort(device.model, portId)?.medium !== "rj11") return fail(mode, "cli.unknown-port", { port: portText, ports: getModel(device.model).ports.map((item) => item.id).join(", ") });
+      return ok(mode, { edit: (doc) => setLineNumber(doc, { deviceId: device.id, portId, number: number.join("") }) });
+    },
+  },
+  {
+    id: "number-clear",
+    words: ["number", "clear"],
+    syntax: "<port>",
+    modes: ["config"],
+    devices: ["exchange"],
+    required: ["port"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      const [portText = ""] = args;
+      const portId = portText.toLowerCase();
+      if (findPort(device.model, portId)?.medium !== "rj11") return fail(mode, "cli.unknown-port", { port: portText, ports: getModel(device.model).ports.map((item) => item.id).join(", ") });
+      return ok(mode, { edit: (doc) => setLineNumber(doc, { deviceId: device.id, portId, number: null }) });
+    },
+  },
   {
     id: "cable-test",
     words: ["cable-test"],
@@ -2464,6 +2547,14 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
   if (!device) return [];
   const config = doc.configurations[device.id];
   const model = getModel(device.model);
+  if (model.kind === "exchange") {
+    // Central téléphonique (v40) : numéros des lignes, dans l'ordre des ports.
+    const numbered = model.ports.flatMap((port) => {
+      const number = config?.lineNumbers[port.id];
+      return number === undefined ? [] : [`number set ${port.id} ${number}`];
+    });
+    return ["configure", `hostname ${device.name}`, ...numbered, "end"];
+  }
   if (model.kind === "cloud") {
     const lines: string[] = [];
     const ipv4 = config?.interfaces[pcPort(device)]?.ipv4;

@@ -2,6 +2,7 @@ import { findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForward
 import { copperChain, copperFaultKey, faultParametersValid, isCopperFault, shieldingAllowed } from "./copper.js";
 import { checkPhysical } from "./physical.js";
 import { lineLength } from "./dsl.js";
+import { isFictionalNumber } from "./telephony.js";
 import { effectiveMedium, isCage, isMultimode } from "./modules.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
@@ -636,6 +637,8 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
   const issues: Issue[] = [];
   const devices = new Map<string, Device>();
   const names = new Set<string>();
+  /** Ligne qui porte chaque numéro déjà vu (v40). */
+  const numberOwners = new Map<string, { deviceName: string; portId: string }>();
 
   for (const device of doc.topology.devices) {
     if (devices.has(device.id)) {
@@ -729,6 +732,18 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
       if (config.dnsServer !== null) {
         if (model.kind !== "pc") issues.push(error("dns.client-not-supported", { deviceId: device.id, deviceName: device.name }));
         if (!isDnsAddress(config.dnsServer)) issues.push(error("dns.invalid-address", { value: config.dnsServer }));
+      }
+      // Numéros de lignes (v40) : central seulement, prise de ligne existante, tranche réservée à la fiction, numéro unique.
+      const numbered = Object.entries(config.lineNumbers);
+      if (numbered.length > 0 && model.kind !== "exchange") issues.push(error("phone.number-not-supported", { deviceId: device.id, deviceName: device.name }));
+      else {
+        for (const [portId, number] of numbered) {
+          if (findPort(device.model, portId)?.medium !== "rj11") issues.push(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId }));
+          else if (!isFictionalNumber(number)) issues.push(error("phone.number-not-fictional", { number }));
+          const owner = numberOwners.get(number);
+          if (owner === undefined) numberOwners.set(number, { deviceName: device.name, portId });
+          else issues.push(error("phone.duplicate-number", { number, deviceName: owner.deviceName, portId: owner.portId }));
+        }
       }
       // Applications de test (v17) : seuls les PC écoutent des ports (ordre et bornes vérifiés par le schéma).
       if (config.listeningPorts.length > 0 && model.kind !== "pc") issues.push(error("app.not-a-pc", { deviceId: device.id, deviceName: device.name }));

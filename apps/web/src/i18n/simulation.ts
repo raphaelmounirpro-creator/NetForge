@@ -1,4 +1,4 @@
-import { isModuleId } from "@netforge/project";
+import { isModuleId, type NfgDocument } from "@netforge/project";
 import {
   BROADCAST_MAC,
   frameBytes,
@@ -21,6 +21,7 @@ import {
 import { parsePrefixOrMask } from "@netforge/project";
 import { phyValues } from "./copper";
 import { dslTraceValues } from "./dsl";
+import { telephonyValues } from "./telephony";
 import { fill, messages } from "./index";
 
 /**
@@ -64,7 +65,11 @@ export interface NameIndex {
   router(id: string): string;
 }
 
-export function buildNameIndex(devices: readonly DeviceView[]): NameIndex {
+/**
+ * Index des noms d'une session. Câbles : désignés par les extrémités de leur lien d'exécution, sinon
+ * par leurs extrémités dans le document (tronçon d'une chaîne, câble qui ne porte que la voix, v40).
+ */
+export function buildNameIndex(devices: readonly DeviceView[], cables: Readonly<Record<string, string>> = {}): NameIndex {
   const names = new Map<string, string>();
   const owners = new Map<string, string>();
   const ends = new Map<string, string[]>();
@@ -85,7 +90,7 @@ export function buildNameIndex(devices: readonly DeviceView[]): NameIndex {
       const owner = owners.get(mac);
       return owner ? `${mac} (${owner})` : mac;
     },
-    link: (id) => ends.get(id)?.join(" ↔ ") ?? id,
+    link: (id) => ends.get(id)?.join(" ↔ ") ?? cables[id] ?? id,
     router: (id) => {
       const name = routers.get(id);
       return name ? `${id} (${name})` : id;
@@ -93,8 +98,19 @@ export function buildNameIndex(devices: readonly DeviceView[]): NameIndex {
   };
 }
 
-export type TraceCategory = "link" | "switch" | "arp" | "ip" | "icmp" | "dhcp" | "dns" | "routing" | "app" | "firewall" | "cloud" | "wifi" | "system";
-export const TRACE_CATEGORIES: readonly TraceCategory[] = ["link", "switch", "arp", "ip", "icmp", "dhcp", "dns", "routing", "app", "firewall", "cloud", "wifi", "system"];
+/** Chaque câble du document désigné par ses extrémités : « CENTRAL1 line1 ↔ FLT1 phone ». */
+export function cableLabels(doc: NfgDocument): Record<string, string> {
+  const names = new Map(doc.topology.devices.map((device) => [device.id, device.name]));
+  return Object.fromEntries(
+    doc.topology.links.map((link) => {
+      const [a, b] = link.endpoints;
+      return [link.id, `${names.get(a.deviceId) ?? a.deviceId} ${a.portId} ↔ ${names.get(b.deviceId) ?? b.deviceId} ${b.portId}`];
+    }),
+  );
+}
+
+export type TraceCategory = "link" | "switch" | "arp" | "ip" | "icmp" | "dhcp" | "dns" | "routing" | "app" | "firewall" | "cloud" | "wifi" | "phone" | "system";
+export const TRACE_CATEGORIES: readonly TraceCategory[] = ["link", "switch", "arp", "ip", "icmp", "dhcp", "dns", "routing", "app", "firewall", "cloud", "wifi", "phone", "system"];
 
 export function traceCategory(code: TraceCode): TraceCategory {
   const family = code.slice(0, code.indexOf("."));
@@ -135,6 +151,9 @@ export function traceCategory(code: TraceCode): TraceCategory {
       return "link";
     case "wifi":
       return "wifi";
+    case "phone":
+    case "call":
+      return "phone";
     case "ip":
       return "ip";
     case "icmp":
@@ -204,6 +223,10 @@ const LOSS_OR_ERROR_CODES: ReadonlySet<TraceCode> = new Set<TraceCode>([
   "fw.reject",
   "bgp.notification-sent",
   "bgp.notification-received",
+  "phone.no-dial-tone",
+  "phone.line-lost",
+  "call.unknown-number",
+  "call.line-lost",
 ]);
 
 export function isLossOrError(entry: TraceEntry): boolean {
@@ -292,6 +315,10 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
       return params["accepted"] === false ? "wifi.auth-checked.rejected" : entry.code;
     case "wifi.policy-blocked":
       return params["action"] === "reset" ? "wifi.policy-blocked.reset" : entry.code;
+    case "call.busy":
+      return params["own"] === true ? "call.busy.own" : entry.code;
+    case "call.line-lost":
+      return params["connected"] === true ? entry.code : params["side"] === "callee" ? "call.line-lost.callee" : "call.line-lost.caller";
     case "command.link-down":
     case "command.link-up":
       return params["changed"] === false ? `${entry.code}.unchanged` : entry.code;
@@ -450,6 +477,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (entry.code.startsWith("poe.")) Object.assign(values, poeValues(params, names));
   if (entry.code.startsWith("phy.") || entry.code === "dsl.sync") Object.assign(values, phyValues(params));
   if (entry.code === "dsl.sync") Object.assign(values, dslTraceValues(params));
+  if (entry.code.startsWith("phone.") || entry.code.startsWith("call.")) Object.assign(values, telephonyValues(entry.code, params, names));
   if (entry.code.startsWith("module.") && typeof params["module"] === "string" && isModuleId(params["module"])) values["moduleText"] = messages.modules[params["module"]];
   if (entry.code === "sdwan.switch") {
     values["flushedText"] = typeof params["flushed"] === "number" && params["flushed"] > 0 ? fill(t.sdwanFlushed, { count: params["flushed"] }) : "";

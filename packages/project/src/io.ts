@@ -542,6 +542,17 @@ function migrateV38toV39(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v39 → v40 : aucune ligne numérotée (configuration sans numéro) ; catalogue 15 (poste analogique, filtre ADSL, central). */
+function migrateV39toV40(doc: Record<string, unknown>): Record<string, unknown> {
+  const configs = doc["configurations"];
+  return {
+    ...doc,
+    schemaVersion: 40,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 14 ? { ...doc["models"], catalog: 15 } : doc["models"],
+    configurations: isRecord(configs) ? Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, isRecord(config) ? { ...config, lineNumbers: {} } : config])) : configs,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -585,6 +596,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   36: migrateV36toV37,
   37: migrateV37toV38,
   38: migrateV38toV39,
+  39: migrateV39toV40,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

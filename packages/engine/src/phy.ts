@@ -27,6 +27,8 @@ export type PhyStatus = "ok" | "limited" | "out-of-spec" | "no-link";
  * - incomplete (v36) : chaîne de câbles interrompue sur un panneau ou une prise sans continuité ;
  * - no-module (v38) : emplacement SFP vide ; module-mismatch : modules de types différents aux deux bouts ;
  *   fiber-mode : fibre non admise par le module (multimode/monomode) ; fiber-reach : fibre plus longue que sa portée.
+ * - line-cut, line-attenuation, dsl-ends (v39) : ligne coupée, trop affaiblie, ou qui ne relie pas un DSLAM à un modem ;
+ * - filtered (v40) : chaîne xDSL arrêtée sur la prise téléphone d'un filtre ADSL (passe-bas : la voix seulement).
  */
 export type PhyReason =
   | "crossing"
@@ -45,7 +47,8 @@ export type PhyReason =
   | "fiber-reach"
   | "line-cut"
   | "line-attenuation"
-  | "dsl-ends";
+  | "dsl-ends"
+  | "filtered";
 
 export interface PhyLink {
   readonly status: PhyStatus;
@@ -65,7 +68,14 @@ export interface PhyLink {
   readonly rates?: { readonly fromEnd0: number; readonly fromEnd1: number };
   /** Synchronisation xDSL estimée (technologie, affaiblissement, débits descendant et montant). */
   readonly dsl?: DslSync;
+  /** Câble de ligne qui ne porte que la voix (v40) : aucun débit, état de la paire seulement. */
+  readonly voice?: true;
 }
+
+/** Câble de ligne qui ne porte que la voix (v40) : paire continue. */
+export const VOICE_PHY: PhyLink = { status: "ok", speedMbps: null, maxSpeedMbps: null, reason: null, crossover: false, autoMdix: false, voice: true };
+/** Câble de ligne vocale coupé par le formateur (v40). */
+export const VOICE_CUT_PHY: PhyLink = { status: "no-link", speedMbps: null, maxSpeedMbps: null, reason: "line-cut", crossover: false, autoMdix: false, voice: true };
 
 /** Câble d'une chaîne qui ne relie pas deux ports actifs (v36) : aucun lien. */
 export const INCOMPLETE_PHY: PhyLink = { status: "no-link", speedMbps: null, maxSpeedMbps: null, reason: "incomplete", crossover: false, autoMdix: false };

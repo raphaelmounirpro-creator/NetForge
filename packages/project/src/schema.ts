@@ -17,6 +17,7 @@ import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp
 import { PHYSICAL_LIMITS, PLACE_KINDS, PLACE_NAME_PATTERN } from "./physical.js";
 import { MODULE_IDS } from "./modules.js";
 import { LINE_MAX_SECTION_M } from "./dsl.js";
+import { PHONE_NUMBER_PATTERN } from "./telephony.js";
 
 /**
  * Format d'échange .nfg.json, version 16 (v2 : routes statiques ; v3 : annotations ;
@@ -32,7 +33,7 @@ import { LINE_MAX_SECTION_M } from "./dsl.js";
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 39;
+export const CURRENT_SCHEMA_VERSION = 40;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -368,6 +369,11 @@ const deviceConfigSchema = z.strictObject({
     .refine((ports) => ports.every((item, index) => index === 0 || compareListening(ports[index - 1] ?? item, item) < 0), "ordre canonique sans doublon"),
   /** Pare-feu (NG-100 uniquement, v18) ; null pour les autres équipements. */
   firewall: firewallSchema.nullable(),
+  /**
+   * Numéros des lignes d'abonnés d'un central téléphonique (v40), par port : dix chiffres sans
+   * séparateur, d'une tranche réservée à la fiction (validation) ; vide ailleurs.
+   */
+  lineNumbers: z.record(portIdSchema, z.string().regex(PHONE_NUMBER_PATTERN, "numéro à dix chiffres")),
 });
 
 const locationPart = z.string().trim().min(1).max(LIMITS.maxLocationLength).nullable();
