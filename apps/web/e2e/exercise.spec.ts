@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 test("le parcours propose le PDF des réseaux d’accès", async ({ page }) => {
@@ -7,8 +8,9 @@ test("le parcours propose le PDF des réseaux d’accès", async ({ page }) => {
   const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
   expect(download.suggestedFilename()).toBe("Schemas-NetForge-Raphaël-Mounir-2026-11-27.pdf");
   expect(await download.failure()).toBeNull();
-  const response = await page.request.get(download.url());
-  expect((await response.body()).subarray(0, 5).toString()).toBe("%PDF-");
+  const actual = await readFile(await download.path());
+  const expected = await readFile(new URL("../public/parcours/schemas-acces-hfc-xdsl-ftth.pdf", import.meta.url));
+  expect(actual.equals(expected)).toBe(true);
 });
 
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });

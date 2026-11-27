@@ -37,7 +37,7 @@ test("arbre du réseau et implantation : états par branche, panne visible, adre
   const sites = left(page).getByRole("region", { name: "Implantation" });
   await expect(sites).toContainText("Avenue des Tilleuls");
   await expect(sites).toContainText("Central optique");
-  await expect(sites.getByRole("listitem").filter({ hasText: /^PTO1 \(Prise terminale optique \(PTO\)\) · Appartement 11$/ })).toBeVisible();
+  await expect(sites.getByRole("listitem").filter({ hasText: /^PTO1 \(Prise optique \(ONTP\)\) · Appartement 11$/ })).toBeVisible();
   await expect(sites.getByRole("listitem").filter({ hasText: /^ONT3 .*Appartement 21 · ✕ O1/ })).toBeVisible();
 
   // Implantation modifiée par le formulaire de l'équipement.
