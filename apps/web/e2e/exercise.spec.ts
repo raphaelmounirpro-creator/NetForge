@@ -1,5 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test("le parcours propose le PDF des réseaux d’accès", async ({ page }) => {
+  await page.goto("/parcours");
+  const section = page.getByRole("region", { name: "Schémas des réseaux d’accès" });
+  const link = section.getByRole("link", { name: "Télécharger les trois schémas (PDF)" });
+  const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+  expect(download.suggestedFilename()).toBe("Schemas-NetForge-Raphaël-Mounir-2026-11-27.pdf");
+  expect(await download.failure()).toBeNull();
+  const response = await page.request.get(download.url());
+  expect((await response.body()).subarray(0, 5).toString()).toBe("%PDF-");
+});
+
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 

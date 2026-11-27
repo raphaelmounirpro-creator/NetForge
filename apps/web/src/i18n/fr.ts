@@ -2035,6 +2035,11 @@ export const fr = {
   },
   exercises: {
     title: "Parcours",
+    accessDiagrams: {
+      title: "Schémas des réseaux d’accès",
+      summary: "Suivez le câblage HFC, xDSL et FTTH du central de l’opérateur jusqu’à la box. Les schémas identifient les câbles, les prises et les équipements actifs ou passifs.",
+      download: "Télécharger les trois schémas (PDF)",
+    },
     intro: "Exercices guidés : observer, formuler une hypothèse, mesurer, corriger, retester, puis comprendre. Chaque exercice crée un projet à part, que vous pouvez modifier librement.",
     local: "Entraînement local : la correction est faite dans ce navigateur et le score n'est pas une note vérifiée.",
     levels: { beginner: "Débutant", intermediate: "Intermédiaire", advanced: "Avancé" },

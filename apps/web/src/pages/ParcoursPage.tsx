@@ -21,6 +21,17 @@ export function ParcoursPage() {
         <p className="text-text-muted">{t.intro}</p>
         <p className="text-sm text-text-muted">{t.local}</p>
       </header>
+      <section aria-labelledby="access-diagrams" className="flex flex-col gap-3 rounded-md border border-border bg-surface p-5">
+        <h2 id="access-diagrams" className="text-lg font-semibold text-text">{t.accessDiagrams.title}</h2>
+        <p className="text-sm text-text-muted">{t.accessDiagrams.summary}</p>
+        <a
+          className="w-fit rounded-sm text-sm font-semibold text-text underline underline-offset-4"
+          href={`${import.meta.env.BASE_URL}parcours/schemas-acces-hfc-xdsl-ftth.pdf`}
+          download="Schemas-NetForge-Raphaël-Mounir-2026-11-27.pdf"
+        >
+          {t.accessDiagrams.download}
+        </a>
+      </section>
       {error && <Notice tone="danger">{t.startError}</Notice>}
       {invalidExercises.map((id) => (
         <Notice key={id} tone="warning">

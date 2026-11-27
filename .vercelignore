@@ -5,6 +5,7 @@ node_modules
 **/dist
 *.tsbuildinfo
 coverage
+output/
 apps/api/src/generated
 apps/api/.local-db
 apps/web/test-results
