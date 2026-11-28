@@ -8,7 +8,7 @@ import { PIN_PAIRS, PINS, chainCableModel, linkCableModel, pairPaths, tdr, wirem
  * valeurs normatives, ni une certification (docs/protocols/cuivre.md).
  */
 
-export type TestProfileId = "10BASE-T" | "100BASE-TX" | "1000BASE-T" | "10GBASE-T";
+export type TestProfileId = "10BASE-T" | "100BASE-TX" | "1000BASE-T" | "2.5GBASE-T" | "5GBASE-T" | "10GBASE-T";
 
 /** Profil de test : débit Ethernet modélisé, fréquence de mesure, paires exigées et limites NetForge. */
 export interface TestProfile {
@@ -28,6 +28,8 @@ export const TEST_PROFILES: readonly TestProfile[] = [
   { id: "10BASE-T", speed: 10, frequencyMHz: 10, pairs: TWO_PAIRS, insertionLossMaxDb: 6.5, nextMinDb: 45, returnLossMinDb: null },
   { id: "100BASE-TX", speed: 100, frequencyMHz: 100, pairs: TWO_PAIRS, insertionLossMaxDb: 20.5, nextMinDb: 32, returnLossMinDb: null },
   { id: "1000BASE-T", speed: 1000, frequencyMHz: 100, pairs: PIN_PAIRS, insertionLossMaxDb: 20.5, nextMinDb: 32, returnLossMinDb: 9 },
+  { id: "2.5GBASE-T", speed: 2500, frequencyMHz: 100, pairs: PIN_PAIRS, insertionLossMaxDb: 20.5, nextMinDb: 32, returnLossMinDb: 9 },
+  { id: "5GBASE-T", speed: 5000, frequencyMHz: 200, pairs: PIN_PAIRS, insertionLossMaxDb: 28, nextMinDb: 38, returnLossMinDb: 10 },
   { id: "10GBASE-T", speed: 10000, frequencyMHz: 500, pairs: PIN_PAIRS, insertionLossMaxDb: 40.5, nextMinDb: 33, returnLossMinDb: 6 },
 ];
 

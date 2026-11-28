@@ -36,6 +36,27 @@ const onLink = (trace: readonly TraceEntry[], linkId: string) =>
 const codes = (trace: readonly TraceEntry[]) => new Set(trace.map((entry) => entry.code));
 
 describe("VLAN 802.1Q", () => {
+  it("transporte le VLAN autorisé entre deux modèles Campus et isole le VLAN retiré", () => {
+    const base = vlanScenario();
+    const doc: NfgDocument = {
+      ...base,
+      topology: {
+        ...base.topology,
+        devices: base.topology.devices.map((device) =>
+          device.id === "sw1" ? { ...device, model: "CAMPUS-24T-4X" } :
+            device.id === "sw2" ? { ...device, model: "CAMPUS-48P-4X" } : device,
+        ),
+      },
+    };
+    expect(ping(doc, "pc1", VLAN_SCENARIO.pc3).replies).toBe(2);
+    const restricted = ok(setSwitchport(doc, {
+      deviceId: "sw1", portId: "ge24", switchport: { mode: "trunk", nativeVlan: 1, allowedVlans: [20] },
+    }));
+    const run = ping(restricted, "pc1", VLAN_SCENARIO.pc3);
+    expect(run.replies).toBe(0);
+    expect(onLink(run.trace, "l5").some((frame) => frame.vlan === 10)).toBe(false);
+  });
+
   it("relient deux postes du même VLAN à travers un trunk, trames étiquetées sur le trunk seulement", () => {
     const run = ping(vlanScenario(), "pc1", VLAN_SCENARIO.pc3);
     expect([run.replies, run.sent]).toEqual([2, 2]);

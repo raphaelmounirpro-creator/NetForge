@@ -16,6 +16,17 @@ const device = (doc: NfgDocument, id: string) => {
 };
 
 describe("Modules : emplacements et support effectif", () => {
+  it("le Campus 2Y accepte les modules de 1, 10 et 25 Gb/s sur deux emplacements", () => {
+    const doc = projectWith(["sw1", "CAMPUS-24PXG-2Y"], ["sw2", "CAMPUS-48PXG-4X"]);
+    const first = expectOk(setModule(doc, { deviceId: "sw1", portId: "sfp1", module: "SFP-SX" }));
+    const second = expectOk(setModule(first, { deviceId: "sw1", portId: "sfp2", module: "SFP+-SR" }));
+    const upgraded = expectOk(setModule(second, { deviceId: "sw1", portId: "sfp1", module: "SFP28-SR" }));
+    expect(effectiveSpeed(device(upgraded, "sw1"), "sfp1")).toBe(25000);
+    expect(effectiveSpeed(device(upgraded, "sw1"), "sfp2")).toBe(10000);
+    expect(codes(setModule(doc, { deviceId: "sw1", portId: "sfp3", module: "SFP-SX" }))).toEqual(["module.not-a-cage"]);
+    expect(codes(setModule(doc, { deviceId: "sw2", portId: "sfp1", module: "SFP28-SR" }))).toEqual(["module.unsupported"]);
+  });
+
   it("S-24S à quatre emplacements remplaçables à chaud, R-300 à deux emplacements qui ne le sont pas ; support et débit du module inséré", () => {
     expect(getModel("S-24S").ports.filter((port) => port.medium === "sfp").map((port) => port.id)).toEqual(["sfp1", "sfp2", "sfp3", "sfp4"]);
     let doc = projectWith(["sw1", "S-24S"], ["r1", "R-300"]);
@@ -27,6 +38,13 @@ describe("Modules : emplacements et support effectif", () => {
     expect([effectiveMedium(device(doc, "sw1"), "sfp2"), effectiveSpeed(device(doc, "sw1"), "sfp2")]).toEqual(["rj45", 1000]);
     expect(MODULES["SFP-T"].kind === "copper" && MODULES["SFP-T"].copper.speeds).toEqual([1000]);
     expect(codes(setModule(doc, { deviceId: "sw1", portId: "ge1", module: "SFP-T" }))).toEqual(["module.not-a-cage"]);
+  });
+
+  it("le Campus 4G accepte un SFP gigabit et refuse un SFP+ 10 Gb/s", () => {
+    const doc = projectWith(["sw1", "CAMPUS-24P-4G"]);
+    const configured = expectOk(setModule(doc, { deviceId: "sw1", portId: "sfp1", module: "SFP-SX" }));
+    expect(effectiveSpeed(device(configured, "sw1"), "sfp1")).toBe(1000);
+    expect(codes(setModule(configured, { deviceId: "sw1", portId: "sfp1", module: "SFP+-SR" }))).toEqual(["module.unsupported"]);
   });
 
   it("raccordement : fibre multimode OM3 entre deux modules multimodes, fibre monomode par défaut sinon, câble cuivre sur un module SFP-T ; emplacement vide refusé", () => {

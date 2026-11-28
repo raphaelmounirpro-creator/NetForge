@@ -50,12 +50,14 @@ export type PhyReason =
   | "dsl-ends"
   | "filtered";
 
+export type LinkSpeed = EthernetSpeed | 25000;
+
 export interface PhyLink {
   readonly status: PhyStatus;
   /** Débit établi (null sans lien). */
-  readonly speedMbps: EthernetSpeed | null;
+  readonly speedMbps: LinkSpeed | null;
   /** Plus haut débit commun aux deux ports (null s'il n'y en a aucun). */
-  readonly maxSpeedMbps: EthernetSpeed | null;
+  readonly maxSpeedMbps: LinkSpeed | null;
   readonly reason: PhyReason | null;
   /** Câble croisé : la paire 1-2 d'une extrémité arrive sur la paire 3-6 de l'autre. */
   readonly crossover: boolean;
@@ -146,7 +148,7 @@ export function resolvePhy(model: CableModel, a: CopperProfile, b: CopperProfile
  * pas plus longue que sa portée. Sinon, aucun lien, cause expliquée.
  */
 export function resolveOpticalPhy(a: ModuleSpec | null, b: ModuleSpec | null, fiber: Fiber): PhyLink {
-  const none = (reason: PhyReason, max: EthernetSpeed | null = null): PhyLink => ({ status: "no-link", speedMbps: null, maxSpeedMbps: max, reason, crossover: false, autoMdix: false });
+  const none = (reason: PhyReason, max: LinkSpeed | null = null): PhyLink => ({ status: "no-link", speedMbps: null, maxSpeedMbps: max, reason, crossover: false, autoMdix: false });
   if (a?.kind !== "optical" || b?.kind !== "optical") return none("no-module");
   if (a.standard !== b.standard) return none("module-mismatch");
   const reach = a.reachM[fiber.type];

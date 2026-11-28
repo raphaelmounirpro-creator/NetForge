@@ -3,7 +3,7 @@ import { copperChain, copperFaultKey, faultParametersValid, isCopperFault, shiel
 import { checkPhysical } from "./physical.js";
 import { lineLength } from "./dsl.js";
 import { isFictionalNumber, VOICE_PRIORITY_KINDS } from "./telephony.js";
-import { effectiveMedium, isCage, isMultimode } from "./modules.js";
+import { effectiveMedium, isCage, isMultimode, supportsModule } from "./modules.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
@@ -649,8 +649,9 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
     for (const portId of Object.keys(device.portLabels)) {
       if (!findPort(device.model, portId)) issues.push(error("label.unknown-port", { deviceName: device.name, portId }));
     }
-    for (const portId of Object.keys(device.modules)) {
+    for (const [portId, module] of Object.entries(device.modules)) {
       if (!isCage(device, portId)) issues.push(error("module.not-a-cage", { deviceName: device.name, portId }));
+      else if (!supportsModule(device.model, module)) issues.push(error("module.unsupported", { deviceName: device.name, portId, module }));
     }
     devices.set(device.id, device);
     const key = device.name.toLowerCase();

@@ -161,6 +161,7 @@ export const ISSUE_CODES = [
   "pbx.too-many-extensions",
   "qos.not-supported",
   "module.not-a-cage",
+  "module.unsupported",
   "link.multimode-ftth",
   "physical.invalid-parent",
   "physical.duplicate-name",

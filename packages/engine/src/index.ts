@@ -19,6 +19,7 @@ export * from "./ospf.js";
 export * from "./pon.js";
 export * from "./parameters.js";
 export * from "./pdu.js";
+export * from "./pcap.js";
 export * from "./phy.js";
 export * from "./wiring.js";
 export * from "./cable-test.js";

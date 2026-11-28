@@ -14,7 +14,7 @@ export const CHANNEL_MAX_LENGTH_M = 100;
 
 /**
  * Conditions de câble de chaque débit :
- * - paires utilisées : deux pour 10BASE-T et 100BASE-TX, quatre pour 1000BASE-T et 10GBASE-T ;
+ * - paires utilisées : deux pour 10BASE-T et 100BASE-TX, quatre à partir de 1000BASE-T ;
  * - longueur maximale selon la catégorie ; une catégorie absente ne permet pas le débit.
  * 10BASE-T, 100BASE-TX et 1000BASE-T : 100 m dès la catégorie 5 (donc sur toutes les catégories
  * modélisées). 10GBASE-T : catégorie 6 jusqu'à 55 m, 6A et au-delà jusqu'à 100 m.
@@ -23,6 +23,8 @@ export const SPEED_REQUIREMENTS: Readonly<Record<EthernetSpeed, { readonly pairs
   10: { pairs: 2, maxLengthM: { "5e": 100, "6": 100, "6A": 100, "7": 100, "7A": 100 } },
   100: { pairs: 2, maxLengthM: { "5e": 100, "6": 100, "6A": 100, "7": 100, "7A": 100 } },
   1000: { pairs: 4, maxLengthM: { "5e": 100, "6": 100, "6A": 100, "7": 100, "7A": 100 } },
+  2500: { pairs: 4, maxLengthM: { "5e": 100, "6": 100, "6A": 100, "7": 100, "7A": 100 } },
+  5000: { pairs: 4, maxLengthM: { "6": 100, "6A": 100, "7": 100, "7A": 100 } },
   10000: { pairs: 4, maxLengthM: { "6": 55, "6A": 100, "7": 100, "7A": 100 } },
 };
 

@@ -26,6 +26,10 @@ Statuts : **prévu**, **en cours**, **disponible**, **disponible avec limites**,
 | 17 | Classes, partage et collaboration | 6 |
 | 18 | PWA hors ligne, accessibilité, tutoriel, licence | toutes |
 
+## Couverture par constructeur
+
+Le [bilan Cisco, Meraki et Fortinet](constructeurs.md) recense les fonctions génériques déjà disponibles et les parcours à vérifier pour les futurs profils constructeur.
+
 ## Matrice de couverture
 
 ### Socle (phase 0)
@@ -156,9 +160,9 @@ Statuts : **prévu**, **en cours**, **disponible**, **disponible avec limites**,
 | CU-02 | Défauts de paires, atténuation, NEXT, return loss pédagogiques | 12 | atteint ([fiche](protocols/cuivre.md) : paire ouverte, court-circuit, câble écrasé, paire inversée, paires croisées, paire dédoublée ; effet sur le lien selon le profil, repli de débit ; testeur de la vue Câblage — schéma de câblage, distance au défaut, atténuation, NEXT, return loss d'un modèle NetForge affiché, verdict par profil, pas une certification ; `cable-test` à la console ; réparations par l'élève à venir) | CU-01 | Valeurs et hypothèses affichées |
 | TEL-01 | ADSL2+/VDSL2 estimés, téléphonie analogique | 13 | atteint ([fiche xDSL](protocols/xdsl.md) : lignes 4/10 et 6/10 mm, DSLAM ADSL2+ et VDSL2, modem en pont, débits estimés avec hypothèses et sources, sérialisation au débit de chaque sens, ligne coupée ; [téléphonie analogique](protocols/telephonie-analogique.md) : poste, filtre ADSL et central simulé, numéros des tranches de fiction, tonalités, sonnerie, conversation, occupé, numéro non attribué, voix et VDSL2 sur la même paire) | CU-01 | Hypothèses affichées |
 | TEL-02 | SIP simplifié, extensions, VLAN voix, PoE, QoS, score de qualité simulé | 13 | atteint ([SIP](protocols/sip.md) : téléphones IP alimentés en PoE, IPBX registrar et agent dos à dos, enregistrement, appels, 404, 480, 486, CANCEL, 408, messages SIP dans la trace et l'inspecteur ; [voix et qualité](protocols/voix-qualite.md) : VLAN voix, RTP marqué EF, files bornées et priorité stricte, générateur de trafic, score simulé du modèle E simplifié avec hypothèses) | P-01 | Score explicitement simulé |
-| SUP-01 | État, débits, compteurs, alertes, flux, captures sur lien | 14 | prévu | M-10 | Captures limitées documentées |
-| SUP-02 | Calculateurs IPv4/IPv6/VLSM, binaire/hexa, IPAM, calculateur optique | 14 | prévu | — | Références calculées indépendamment |
-| SUP-03 | Export PCAP des unités correctement sérialisées (journal JSON avant) | 14 | prévu | SUP-01 | Ouverture vérifiée dans un lecteur compatible |
+| SUP-01 | État, débits, compteurs, alertes, flux, captures sur lien | 14 | disponible avec limites | M-10 | État et débit établi issus du moteur ; débit observé, compteurs, alertes, flux Ethernet et capture JSON bornés à la fenêtre du journal conservé |
+| SUP-02 | Calculateurs IPv4/IPv6/VLSM, binaire/hexa, IPAM, calculateur optique | 14 | disponible avec limites | — | Références calculées indépendamment et parcours Edge ; IPAM en lecture des configurations statiques du projet, calcul optique simplifié |
+| SUP-03 | Export PCAP des unités correctement sérialisées (journal JSON avant) | 14 | atteint | SUP-01 | Ethernet et VLAN, ARP et échos ICMPv4, ouverture vérifiée avec libpcapng ; trames hors périmètre comptées |
 | DOC-01 | Exports PNG/SVG/PDF, plan d'adressage, synoptique FTTH, brassage | 15 | prévu | A-EQ-04 | Fichiers ouverts |
 | DOC-02 | Nomenclature CSV/Excel, quantités, longueurs, prix modifiables, dossier technique | 15 | prévu | A-EQ-04 | Quantités issues du modèle physique |
 | AUT-01 | API de configuration, scénarios de scripts déclaratifs, IoT, SDN simplifié | 16 | prévu | O-05 | Isolation et arrêt testés, aucun `eval` |

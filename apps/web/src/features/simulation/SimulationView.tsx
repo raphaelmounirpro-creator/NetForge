@@ -10,6 +10,8 @@ import { ConsolePanel } from "./ConsolePanel";
 import { PingResults } from "./PingResults";
 import { simulation, useIsStale } from "./services";
 import { SimulationBar } from "./SimulationBar";
+import { LinkSupervision } from "./LinkSupervision";
+import { NetworkCalculators } from "./NetworkCalculators";
 import { useSimulationStore, type SimulationSession } from "./store";
 import { TraceJournal } from "./TraceJournal";
 import { WaitingHint } from "./WaitingHint";
@@ -140,6 +142,8 @@ export function SimulationView({ projectId, project }: { projectId: string; proj
                 { id: "journal", label: t.journal },
                 { id: "pings", label: t.pings },
                 { id: "console", label: messages.console.tab },
+                { id: "supervision", label: t.supervision.tab },
+                { id: "calculators", label: t.calculators.tab },
               ]}
               selected={dock}
               onSelect={(tab) => {
@@ -154,6 +158,10 @@ export function SimulationView({ projectId, project }: { projectId: string; proj
                     <TraceJournal session={own} />
                   ) : dock === "pings" ? (
                     <PingResults session={own} />
+                  ) : dock === "supervision" ? (
+                    <LinkSupervision session={own} />
+                  ) : dock === "calculators" ? (
+                    <NetworkCalculators document={project.document} />
                   ) : (
                     <ConsolePanel projectId={projectId} project={project} />
                   )}

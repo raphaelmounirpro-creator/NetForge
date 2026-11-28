@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moduleScenario } from "./scenarios.js";
+import { moduleScenario, ScenarioBuilder } from "./scenarios.js";
 import type { Simulation } from "./simulation.js";
 import { command, find, ping, settle, start } from "./test-support/helpers.js";
 import type { TraceEntry } from "./trace.js";
@@ -21,6 +21,27 @@ function initial(options: Parameters<typeof moduleScenario>[0]) {
 }
 
 describe("Modules : lien Ethernet optique", () => {
+  it.each([
+    ["SFP28-SR", "OM3", 70, "ok"],
+    ["SFP28-SR", "OM3", 71, "fiber-reach"],
+    ["SFP28-SR", "OM4", 100, "ok"],
+    ["SFP28-SR", "G.652.D", 70, "fiber-mode"],
+    ["SFP28-LR", "G.652.D", 10000, "ok"],
+    ["SFP28-LR", "G.652.D", 10001, "fiber-reach"],
+  ] as const)("Campus 2Y : %s sur %s à %s m donne %s", (module, type, length, result) => {
+    const doc = new ScenarioBuilder("campus-25g", "Liaison Campus 25 Gb/s")
+      .device("sw1", "CAMPUS-24PXG-2Y", 0, 0)
+      .device("sw2", "CAMPUS-48PXG-2Y", 200, 0)
+      .module("sw1", "sfp1", module)
+      .module("sw2", "sfp1", module)
+      .link("sw1", "sfp1", "sw2", "sfp1")
+      .fiber(length, type)
+      .build();
+    const sim = start(doc);
+    if (result === "ok") expect(phyOf(sim, "l1")).toMatchObject({ status: "ok", speedMbps: 25000 });
+    else expect(phyOf(sim, "l1")).toMatchObject({ status: "no-link", maxSpeedMbps: 25000, reason: result });
+  });
+
   it("1000BASE-SX aux deux bouts sur 300 m d'OM3 : lien à 1 Gb/s, ping de bout en bout, sérialisation mesurée", () => {
     const { sim } = initial({});
     expect(phyOf(sim, "l2")).toMatchObject({ status: "ok", speedMbps: 1000 });
@@ -59,6 +80,26 @@ describe("Modules : lien Ethernet optique", () => {
 });
 
 describe("Modules : remplacement à chaud selon le profil", () => {
+  it("Campus 4G : le moteur refuse un SFP+ et conserve la liaison gigabit", () => {
+    const doc = moduleScenario({});
+    doc.topology.devices = doc.topology.devices.map((device) =>
+      device.id === "sw2" ? { ...device, model: "CAMPUS-24T-4G" } : device,
+    );
+    const sim = start(doc);
+    settle(sim);
+    expect(sim.enqueue({ type: "set-module", deviceId: "sw2", portId: "sfp1", module: "SFP+-SR" })).toMatchObject({
+      ok: false, code: "command.unsupported-module",
+    });
+    expect(phyOf(sim, "l2")).toMatchObject({ status: "ok", speedMbps: 1000 });
+  });
+
+  it("un emplacement SFP+ refuse un SFP28 pendant la simulation", () => {
+    const { sim } = initial({});
+    expect(sim.enqueue({ type: "set-module", deviceId: "sw1", portId: "sfp1", module: "SFP28-SR" })).toMatchObject({
+      ok: false, code: "command.unsupported-module",
+    });
+  });
+
   it("S-24S : module retiré puis remplacé pendant la simulation ; le lien tombe puis revient, le reste du switch continue", () => {
     const { sim } = initial({});
     command(sim, { type: "set-module", deviceId: "sw2", portId: "sfp1", module: null });

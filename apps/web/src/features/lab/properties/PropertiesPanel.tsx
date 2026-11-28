@@ -318,8 +318,8 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                 {port.medium === "wifi" && <p className="mt-2 text-xs text-text-muted">{t.wirelessPort}</p>}
                 {port.medium === "sfp" && (
                   <div className="mt-2 flex flex-col gap-1">
-                    <span className="text-xs text-text-muted">{t.cagePort}</span>
-                    <ModuleForm key={`${port.id}:${device.modules[port.id] ?? "-"}`} projectId={projectId} deviceId={device.id} portId={port.id} current={device.modules[port.id] ?? null} disabled={!editable} />
+                    <span className="text-xs text-text-muted">{model.cages?.maxSpeedMbps === 25000 ? t.cagePort25G : model.cages?.maxSpeedMbps === 1000 ? t.cagePortGigabit : t.cagePort}</span>
+                    <ModuleForm key={`${port.id}:${device.modules[port.id] ?? "-"}`} projectId={projectId} deviceId={device.id} model={device.model} portId={port.id} current={device.modules[port.id] ?? null} disabled={!editable} />
                   </div>
                 )}
                 {isCopperMedium(effectiveMedium(device, port.id) ?? port.medium) && (

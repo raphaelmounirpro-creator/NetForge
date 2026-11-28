@@ -1,16 +1,16 @@
-import type { PhyLink, TraceParams } from "@netforge/engine";
-import { isModuleId, MODULES, SPEED_REQUIREMENTS, type CopperCategory, type DeviceModelSpec, type EthernetSpeed } from "@netforge/project";
+import type { LinkSpeed, PhyLink, TraceParams } from "@netforge/engine";
+import { isModuleId, MODULES, SPEED_REQUIREMENTS, type CopperCategory, type DeviceModelSpec } from "@netforge/project";
 import { fill, messages } from "./index";
 import { dslLedShort, dslLedText } from "./dsl";
 
 /** Textes du câblage cuivre : débits, causes d'un lien absent ou limité, voyants, ports d'un modèle. */
 const c = messages.copper;
 
-function isSpeed(value: unknown): value is EthernetSpeed {
-  return value === 10 || value === 100 || value === 1000 || value === 10000;
+function isSpeed(value: unknown): value is LinkSpeed {
+  return typeof value === "number" && Object.hasOwn(c.speeds, value);
 }
 
-export function speedText(speed: EthernetSpeed): string {
+export function speedText(speed: LinkSpeed): string {
   return c.speeds[speed];
 }
 
@@ -99,7 +99,7 @@ export function phyValues(params: TraceParams): Record<string, string> {
     ...moduleFields(params),
   };
   values["reasonText"] = fill(c.reasons[key], fields);
-  if (key === "cable-limited" && isSpeed(max) && typeof category === "string") {
+  if (key === "cable-limited" && isSpeed(max) && max !== 25000 && typeof category === "string") {
     const maxLength = SPEED_REQUIREMENTS[max].maxLengthM[category as CopperCategory];
     values["reasonTechnical"] =
       maxLength === undefined ? fill(c.technical["cable-limited-category"], fields) : fill(c.technical["cable-limited"], { ...fields, maxLength: String(maxLength) });

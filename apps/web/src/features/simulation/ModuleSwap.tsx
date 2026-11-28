@@ -1,5 +1,5 @@
 import type { DeviceView } from "@netforge/engine";
-import { getModel, MODULE_IDS, type ModuleId } from "@netforge/project";
+import { getModel, MODULE_IDS, supportsModule, type ModuleId } from "@netforge/project";
 import { useState } from "react";
 import { Button } from "../../components/ui/Button";
 import { SelectField } from "../../components/ui/SelectField";
@@ -42,7 +42,7 @@ export function ModuleSwap({ projectId, device, disabled }: { projectId: string;
                     label={fill(t.moduleSelect, { port: cage.id })}
                     value={selected}
                     disabled={disabled}
-                    options={[{ value: "", label: t.moduleEmpty }, ...MODULE_IDS.map((id) => ({ value: id, label: messages.modules[id] }))]}
+                    options={[{ value: "", label: t.moduleEmpty }, ...MODULE_IDS.filter((id) => supportsModule(model, id)).map((id) => ({ value: id, label: messages.modules[id] }))]}
                     onChange={(event) => {
                       const value = MODULE_IDS.find((id) => id === event.target.value) ?? "";
                       setChoice((previous) => ({ ...previous, [cage.id]: value }));

@@ -1,6 +1,6 @@
 import { addDevice, connectPorts, disconnect, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
-import { wifiScenario } from "./scenarios.js";
+import { ScenarioBuilder, wifiScenario } from "./scenarios.js";
 import type { Simulation } from "./simulation.js";
 import { command, find, ping, settle, start } from "./test-support/helpers.js";
 
@@ -20,6 +20,42 @@ function ok(result: CommandResult): NfgDocument {
 }
 
 describe("PoE : budget de la source", () => {
+  it.each([
+    ["CAMPUS-CX-8P-2X2G", 8],
+    ["CAMPUS-CX-12P-2X2G", 12],
+    ["CAMPUS-CX-8P-2XGH", 8],
+    ["CAMPUS-CX-12P-2XGH", 12],
+  ] as const)("%s : le PoE est limité aux ports d’accès et à 240 W", (model, portCount) => {
+    const scenario = new ScenarioBuilder("poe-compact", "PoE du Campus compact").device("sw1", model, 0, 0)
+      .device("upstream", "AP-1", 0, 100).link("sw1", "up1", "upstream", "eth0");
+    for (let index = 1; index <= portCount; index += 1) {
+      const id = `ap${String(index)}`;
+      scenario.device(id, "AP-1", index * 100, 100).link("sw1", `ge${String(index)}`, id, "eth0");
+    }
+    const sim = start(scenario.build());
+    settle(sim);
+    expect(sim.snapshot().links.find((link) => link.linkId === "l1")?.phy.speedMbps).toBe(1000);
+    expect(poeOf(sim, "sw1")).toMatchObject({ budgetW: 240, usedW: 240 });
+    expect(poeOf(sim, "ap8")).toMatchObject({ powered: true, source: { portId: "ge8" } });
+    expect(poeOf(sim, "upstream")).toMatchObject({ powered: false, source: null, reason: "no-pse" });
+    if (portCount === 12) expect(poeOf(sim, "ap9")).toMatchObject({ powered: false, reason: "budget" });
+  });
+
+  it.each(["CAMPUS-48PL-4G", "CAMPUS-48PL-4X"] as const)("%s : partage 370 W sur les 48 ports cuivre", (model) => {
+    const scenario = new ScenarioBuilder("poe-campus", "Budget PoE Campus").device("sw1", model, 0, 0);
+    for (let index = 0; index < 13; index += 1) {
+      const id = `ap${String(index + 1)}`;
+      scenario.device(id, "AP-1", index * 100, 100).link("sw1", `ge${String(36 + index)}`, id, "eth0");
+    }
+    scenario.module("sw1", "sfp1", "SFP-T").device("ap14", "AP-1", 1300, 100).link("sw1", "sfp1", "ap14", "eth0");
+    const sim = start(scenario.build());
+    settle(sim);
+    expect(poeOf(sim, "sw1")).toMatchObject({ budgetW: 370, usedW: 360 });
+    expect(poeOf(sim, "ap12")).toMatchObject({ powered: true, source: { portId: "ge47" } });
+    expect(poeOf(sim, "ap13")).toMatchObject({ powered: false, reason: "budget" });
+    expect(poeOf(sim, "ap14")).toMatchObject({ powered: false, source: null, reason: "no-pse" });
+  });
+
   it("SW1 alimente AP1 et AP2 (60 W réservés sur 60) ; AP3, sans budget, reste éteint et invisible du contrôleur", () => {
     const sim = start(wifiScenario({ secondAp: true, thirdAp: true }));
     const trace = settle(sim);

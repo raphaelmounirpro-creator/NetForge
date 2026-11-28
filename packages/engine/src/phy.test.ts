@@ -54,6 +54,26 @@ describe("Couche physique : projets existants", () => {
   });
 });
 
+describe("Couche physique : ports Campus PXG", () => {
+  it.each([
+    ["6A", 100, 10000],
+    ["6", 55, 10000],
+    ["6", 100, 5000],
+    ["5e", 100, 2500],
+  ] as const)("négocie le débit de deux ports multigigabit sur Cat %s de %s m", (category, length, speedMbps) => {
+    const doc = new ScenarioBuilder("campus-pxg", "Liaison multigigabit")
+      .device("sw1", "CAMPUS-24PXG-4X", 0, 0)
+      .device("sw2", "CAMPUS-48PXG-4X", 200, 0)
+      .link("sw1", "ge17", "sw2", "ge37")
+      .copper({ category, length })
+      .link("sw1", "ge16", "sw2", "ge36")
+      .build();
+    const sim = start(doc);
+    expect(linkOf(sim, "l1")?.phy.speedMbps).toBe(speedMbps);
+    expect(linkOf(sim, "l2")?.phy.speedMbps).toBe(1000);
+  });
+});
+
 describe("Couche physique : croisement", () => {
   it("câble droit entre deux ports MDI-X sans croisement automatique : aucun lien, expliqué à 0 s ; trames non émises, ping en échec", () => {
     const sim = start(copperScenario());

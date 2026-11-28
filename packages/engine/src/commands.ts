@@ -120,6 +120,7 @@ export const COMMAND_ERROR_CODES = [
   "command.invalid-count",
   "command.unknown-link",
   "command.not-a-cage",
+  "command.unsupported-module",
   "command.not-hot-swappable",
   "command.wrong-table",
   "command.not-dhcp-client",

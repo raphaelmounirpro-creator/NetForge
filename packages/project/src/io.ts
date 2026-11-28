@@ -574,6 +574,61 @@ function migrateV41toV42(doc: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
+/** v42 → v43 : ajout de modèles au catalogue. */
+function migrateV47toV48(doc: Record<string, unknown>): Record<string, unknown> {
+  const models = doc["models"];
+  return {
+    ...doc,
+    schemaVersion: 48,
+    models: isRecord(models) && models["catalog"] === 21 ? { ...models, catalog: 22 } : models,
+  };
+}
+
+function migrateV46toV47(doc: Record<string, unknown>): Record<string, unknown> {
+  const models = doc["models"];
+  return {
+    ...doc,
+    schemaVersion: 47,
+    models: isRecord(models) && models["catalog"] === 20 ? { ...models, catalog: 21 } : models,
+  };
+}
+
+function migrateV45toV46(doc: Record<string, unknown>): Record<string, unknown> {
+  const models = doc["models"];
+  return {
+    ...doc,
+    schemaVersion: 46,
+    models: isRecord(models) && models["catalog"] === 19 ? { ...models, catalog: 20 } : models,
+  };
+}
+
+function migrateV44toV45(doc: Record<string, unknown>): Record<string, unknown> {
+  const models = doc["models"];
+  return {
+    ...doc,
+    schemaVersion: 45,
+    models: isRecord(models) && models["catalog"] === 18 ? { ...models, catalog: 19 } : models,
+  };
+}
+
+function migrateV43toV44(doc: Record<string, unknown>): Record<string, unknown> {
+  const models = doc["models"];
+  return {
+    ...doc,
+    schemaVersion: 44,
+    models: isRecord(models) && models["catalog"] === 17 ? { ...models, catalog: 18 } : models,
+  };
+}
+
+function migrateV42toV43(doc: Record<string, unknown>): Record<string, unknown> {
+  const models = doc["models"];
+  return {
+    ...doc,
+    schemaVersion: 43,
+    models: isRecord(models) && models["catalog"] === 16 ? { ...models, catalog: 17 } : models,
+  };
+}
+
 /**
  * Migrations explicites : MIGRATIONS[v] transforme un document de la version
  * v en version v + 1. Chaque nouvelle version ajoute ici une étape testée.
@@ -620,6 +675,12 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   39: migrateV39toV40,
   40: migrateV40toV41,
   41: migrateV41toV42,
+  42: migrateV42toV43,
+  43: migrateV43toV44,
+  44: migrateV44toV45,
+  45: migrateV45toV46,
+  46: migrateV46toV47,
+  47: migrateV47toV48,
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

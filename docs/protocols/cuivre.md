@@ -42,9 +42,12 @@ Pages publiques consultées le 2026-11-20 (texte source téléchargé), qui cite
   | 10BASE-T | 2 | 100 m | 3 |
   | 100BASE-TX | 2 | 100 m | 5 |
   | 1000BASE-T | 4 | 100 m | 5 |
+  | 2.5GBASE-T | 4 | 100 m | 5e |
+  | 5GBASE-T | 4 | 100 m | 6 |
   | 10GBASE-T | 4 | 100 m | 6A |
 - Wikipédia (anglais), « Category 6 cable » :
   - en 10GBASE-T, la catégorie 6 est limitée à 55 m ; la catégorie 6A permet 100 m ;
+  - pour le 5GBASE-T, NetForge retient la catégorie 6 au minimum. Le cas de la catégorie 5e à 5 Gb/s dépend notamment de la diaphonie exogène et reste hors du modèle. [Objectifs IEEE 802.3bz, consultés le 28 novembre 2026](https://www.ieee802.org/3/bz/public/mar16/diminico_3bz_01_0316.pdf)
   - en 10/100/1000BASE-T, 100 m au plus : un lien permanent de 90 m, câble d'installation rigide entre deux connecteurs (souvent le panneau de brassage et la prise murale), plus 10 m de cordons au total.
 - Wikipédia (anglais), « Category 5 cable » : 100 m entre équipements actifs, soit 90 m de câblage permanent, deux connecteurs et deux cordons de 5 m, un à chaque bout.
 - Wikipédia (anglais), « ISO/IEC 11801 » :
@@ -93,6 +96,7 @@ Migration v33 → v34 : chaque lien cuivre reçoit un cordon droit T568B de 2 m,
 | Poste 10/100 | PC-100 | 10, 100 Mb/s | MDI | non | non | sans objet | aucun lien |
 | Switch 10/100 | S-8 | 10, 100 Mb/s | MDI-X | non | non | sans objet | aucun lien |
 | Port 10GBASE-T | ports te de S-24X | 100 Mb/s, 1 et 10 Gb/s | MDI-X | oui | oui | oui | plus bas débit commun, hors spécification |
+| Port multigigabit | ports 17–24 du Campus 24PXG-4X, 37–48 du Campus 48PXG-4X | 100 Mb/s, 1, 2,5, 5 et 10 Gb/s | MDI-X | oui | oui | oui | plus bas débit commun, hors spécification |
 
 - Les modèles PC-100, S-8 et S-24X (tranche 1) rendent observables le croisement et la catégorie.
 - Le switch gigabit sans repli de débit est un choix du profil NetForge : il rend le repli observable (poste ↔ switch : repli ; switch ↔ switch : aucun lien).
@@ -130,7 +134,7 @@ Calculé une fois au démarrage (la configuration est figée par exécution, D-0
    - elles doivent arriver, droites ou croisées, sur les paires 1-2 et 3-6 de l'autre extrémité. Sinon, aucun lien, cause « wiring ».
 2. **Croisement** : sans croisement automatique aux deux extrémités, il faut un nombre impair de croisements (paire 1-2 arrivant sur 3-6, port MDI-X). Sinon, aucun lien, cause « crossing ».
 3. **Polarité** : une paire 1-2 ou 3-6 inversée exige la correction de polarité aux deux ports. Sinon, aucun lien, cause « polarity ».
-4. **Quatre paires** : 1000BASE-T et 10GBASE-T exigent aussi les paires 4-5 et 7-8 continues, chaque paire arrivant sur une paire. L'ordre des paires et leur polarité sont corrigés par le récepteur. Sinon :
+4. **Quatre paires** : à partir de 1000BASE-T, les paires 4-5 et 7-8 doivent aussi être continues, chaque paire arrivant sur une paire. L'ordre des paires et leur polarité sont corrigés par le récepteur. Sinon :
    - si le plus haut débit commun est à quatre paires, le lien n'existe que si l'un des ports a le **repli de débit**. L'autonégociation, qui passe par les paires 1-2 et 3-6, a convenu de ce débit sans voir le défaut. Sans repli, aucun lien, cause « four-pairs » ;
    - avec repli, seuls les débits à deux paires restent ; un lien limité a pour cause « four-pairs ».
 5. **Débit** : le plus haut débit restant dont le câble remplit les conditions. S'il est inférieur au plus haut débit commun, le lien est limité (`phy.limited`). Les conditions vérifiées :
@@ -233,6 +237,10 @@ Modules (`device.modules`, par emplacement) :
 | SFP-LX | 1000BASE-LX, 1 310 nm | LC | monomode 5 km ; OM1 à OM4 550 m |
 | SFP+-SR | 10GBASE-SR, 850 nm | LC | OM1 33 m, OM2 82 m, OM3 300 m, OM4 400 m |
 | SFP+-LR | 10GBASE-LR, 1 310 nm | LC | monomode 10 km |
+| SFP28-SR | 25GBASE-SR, 850 nm | LC | OM3 70 m, OM4 100 m |
+| SFP28-LR | 25GBASE-LR, 1 310 nm | LC | monomode 10 km |
+
+Les modules SFP28 sont réservés aux emplacements à 25 Gb/s. Les profils génériques simulent un débit fixe par module. Les portées à 25 Gb/s supposent une correction d’erreurs RS-FEC opérationnelle. Sa configuration et la négociation entre modules à plusieurs débits restent hors du modèle. [Fiche Cisco SFP28, consultée le 28 novembre 2026](https://www.cisco.com/c/en/us/products/collateral/interfaces-modules/transceiver-modules/datasheet-c78-736950.html)
 
 - La portée OM3 et OM4 du 1000BASE-SX est celle de la fibre 50 µm à 500 MHz·km (550 m), valeur la plus prudente : les fabricants annoncent davantage, la norme citée non.
 - Le cordon de conditionnement du 1000BASE-LX en multimode n'est pas modélisé.
@@ -322,6 +330,8 @@ Dans un canal :
 | 10BASE-T | 10 MHz | 1-2, 3-6 | ≤ 6,5 dB | ≥ 45 dB | sans limite |
 | 100BASE-TX | 100 MHz | 1-2, 3-6 | ≤ 20,5 dB | ≥ 32 dB | sans limite |
 | 1000BASE-T | 100 MHz | les quatre | ≤ 20,5 dB | ≥ 32 dB | ≥ 9 dB |
+| 2.5GBASE-T | 100 MHz | les quatre | ≤ 20,5 dB | ≥ 32 dB | ≥ 9 dB |
+| 5GBASE-T | 200 MHz | les quatre | ≤ 28 dB | ≥ 38 dB | ≥ 10 dB |
 | 10GBASE-T | 500 MHz | les quatre | ≤ 40,5 dB | ≥ 33 dB | ≥ 6 dB |
 
 - Les deux profils à deux paires n'ont pas de limite de return loss : ces débits ont une paire par sens de transmission.

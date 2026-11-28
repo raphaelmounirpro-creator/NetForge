@@ -7,10 +7,10 @@ import type { Device, FiberType } from "./schema.js";
  * Portées et longueurs d'onde : pages Wikipédia « Gigabit Ethernet » et
  * « 10 Gigabit Ethernet », citant IEEE 802.3 (docs/protocols/cuivre.md).
  */
-export const MODULE_IDS = ["SFP-T", "SFP-SX", "SFP-LX", "SFP+-SR", "SFP+-LR"] as const;
+export const MODULE_IDS = ["SFP-T", "SFP-SX", "SFP-LX", "SFP+-SR", "SFP+-LR", "SFP28-SR", "SFP28-LR"] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
-export type OpticalStandard = "1000BASE-SX" | "1000BASE-LX" | "10GBASE-SR" | "10GBASE-LR";
+export type OpticalStandard = "1000BASE-SX" | "1000BASE-LX" | "10GBASE-SR" | "10GBASE-LR" | "25GBASE-SR" | "25GBASE-LR";
 
 export type ModuleSpec =
   | {
@@ -22,7 +22,7 @@ export type ModuleSpec =
   | {
       readonly kind: "optical";
       readonly standard: OpticalStandard;
-      readonly speedMbps: 1000 | 10000;
+      readonly speedMbps: 1000 | 10000 | 25000;
       readonly wavelengthNm: 850 | 1310;
       /** Portée maximale par type de fibre (m) ; un type absent n'est pas admis par ce module. */
       readonly reachM: Readonly<Partial<Record<FiberType, number>>>;
@@ -38,7 +38,17 @@ export const MODULES: Readonly<Record<ModuleId, ModuleSpec>> = {
   "SFP+-SR": { kind: "optical", standard: "10GBASE-SR", speedMbps: 10000, wavelengthNm: 850, reachM: { OM1: 33, OM2: 82, OM3: 300, OM4: 400 } },
   /** 1 310 nm, monomode : 10 km. */
   "SFP+-LR": { kind: "optical", standard: "10GBASE-LR", speedMbps: 10000, wavelengthNm: 1310, reachM: { "G.652.D": 10000, "G.657.A2": 10000 } },
+  "SFP28-SR": { kind: "optical", standard: "25GBASE-SR", speedMbps: 25000, wavelengthNm: 850, reachM: { OM3: 70, OM4: 100 } },
+  "SFP28-LR": { kind: "optical", standard: "25GBASE-LR", speedMbps: 25000, wavelengthNm: 1310, reachM: { "G.652.D": 10000, "G.657.A2": 10000 } },
 };
+
+export function supportsModule(model: Device["model"], id: ModuleId): boolean {
+  const cages = getModel(model).cages;
+  if (cages === undefined) return false;
+  const spec = MODULES[id];
+  const speed = spec.kind === "copper" ? Math.max(...spec.copper.speeds) : spec.speedMbps;
+  return speed <= (cages.maxSpeedMbps ?? 10000);
+}
 
 export function isModuleId(value: string): value is ModuleId {
   return (MODULE_IDS as readonly string[]).includes(value);

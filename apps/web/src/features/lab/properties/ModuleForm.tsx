@@ -1,4 +1,4 @@
-import { MODULE_IDS, setModule, type ModuleId } from "@netforge/project";
+import { MODULE_IDS, setModule, supportsModule, type DeviceModelId, type ModuleId } from "@netforge/project";
 import { useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { SelectField } from "../../../components/ui/SelectField";
@@ -8,7 +8,7 @@ import { useLabStore } from "../store";
 const t = messages.properties;
 
 /** Module d'un emplacement SFP, enregistré dans le projet (même commande que l'import). */
-export function ModuleForm({ projectId, deviceId, portId, current, disabled }: { projectId: string; deviceId: string; portId: string; current: ModuleId | null; disabled: boolean }) {
+export function ModuleForm({ projectId, deviceId, model, portId, current, disabled }: { projectId: string; deviceId: string; model: DeviceModelId; portId: string; current: ModuleId | null; disabled: boolean }) {
   const [value, setValue] = useState<ModuleId | "">(current ?? "");
   const [error, setError] = useState<string | null>(null);
   return (
@@ -27,7 +27,7 @@ export function ModuleForm({ projectId, deviceId, portId, current, disabled }: {
           label={fill(t.moduleLabel, { port: portId })}
           value={value}
           disabled={disabled}
-          options={[{ value: "", label: t.moduleNone }, ...MODULE_IDS.map((id) => ({ value: id, label: messages.modules[id] }))]}
+          options={[{ value: "", label: t.moduleNone }, ...MODULE_IDS.filter((id) => supportsModule(model, id)).map((id) => ({ value: id, label: messages.modules[id] }))]}
           onChange={(event) => {
             setValue(MODULE_IDS.find((id) => id === event.target.value) ?? "");
           }}

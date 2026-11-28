@@ -25,8 +25,14 @@ import type { DslTechnology } from "./dsl.js";
  * Version 15 : téléphonie analogique ; poste analogique, filtre ADSL et central téléphonique (aucun
  * modèle existant modifié).
  * Version 16 : téléphonie sur IP ; téléphone IP alimenté en PoE et IPBX (aucun modèle existant modifié).
+ * Version 17 : quatre switches Campus fixes avec emplacements SFP/SFP+.
+ * Version 18 : quatre variantes Campus fixes avec liaisons montantes à 1 Gb/s.
+ * Version 19 : deux variantes Campus fixes à budget PoE partiel.
+ * Version 20 : deux variantes Campus fixes à ports cuivre multigigabit.
+ * Version 21 : deux variantes Campus fixes avec emplacements SFP28.
+ * Version 22 : quatre switches Campus compacts avec liaisons montantes cuivre et SFP+.
  */
-export const CATALOG_VERSION = 16;
+export const CATALOG_VERSION = 22;
 
 export type DeviceKind =
   | "pc"
@@ -65,8 +71,8 @@ export type PortMedium = "rj45" | "fiber" | "wifi" | "idc" | "sfp" | "rj11";
 /** Connecteur optique : format (SC, LC) et polissage (APC angle, UPC droit). */
 export type FiberConnector = "SC/APC" | "SC/UPC" | "LC/APC" | "LC/UPC";
 
-/** Débits Ethernet sur paires torsadées modélisés : 10BASE-T, 100BASE-TX, 1000BASE-T, 10GBASE-T. */
-export type EthernetSpeed = 10 | 100 | 1000 | 10000;
+/** Débits Ethernet sur paires torsadées modélisés : 10BASE-T, 100BASE-TX, 1000BASE-T, 2.5GBASE-T, 5GBASE-T, 10GBASE-T. */
+export type EthernetSpeed = 10 | 100 | 1000 | 2500 | 5000 | 10000;
 
 /**
  * Profil cuivre d'un port RJ45 (v9 du catalogue), explicite et propre au modèle :
@@ -100,6 +106,7 @@ export const COPPER_PROFILES = {
   /** Matériel 10/100 ancien : ni croisement ni correction de polarité automatiques, aucun lien hors spécification. */
   fastHost: { speeds: [10, 100], mdi: "mdi", autoMdix: false, outOfSpec: "no-link", autoPolarity: false, downshift: false },
   fastSwitch: { speeds: [10, 100], mdi: "mdi-x", autoMdix: false, outOfSpec: "no-link", autoPolarity: false, downshift: false },
+  multigigabitSwitch: { speeds: [100, 1000, 2500, 5000, 10000], mdi: "mdi-x", autoMdix: true, outOfSpec: "lowest-speed", autoPolarity: true, downshift: true },
   /** Port 10GBASE-T de switch : 100/1000/10000, croisement automatique, correction de polarité, repli de débit. */
   tenGigabitSwitch: { speeds: [100, 1000, 10000], mdi: "mdi-x", autoMdix: true, outOfSpec: "lowest-speed", autoPolarity: true, downshift: true },
 } as const satisfies Record<string, CopperProfile>;
@@ -111,6 +118,8 @@ export interface PortSpec {
   speedMbps: number;
   /** Port RJ45 : profil cuivre (v9 du catalogue). */
   copper?: CopperProfile;
+  /** Port cuivre réservé aux données sur un équipement qui peut fournir du PoE. */
+  poeOut?: false;
   /**
    * Port fibre à connecteur (une jarretière s'y branche : connexion appariée),
    * ou null pour une entrée de câble, dont la fibre est épissurée à l'intérieur.
@@ -156,7 +165,7 @@ export interface DeviceModelSpec {
    * Emplacements de modules SFP/SFP+ (v13) : profil commun aux emplacements du modèle. Remplacement à
    * chaud : un module s'insère ou se retire pendant le fonctionnement ; sinon, l'équipement doit être arrêté.
    */
-  cages?: { readonly hotSwap: boolean };
+  cages?: { readonly hotSwap: boolean; readonly maxSpeedMbps?: number };
   /**
    * Équipement xDSL (v14) : DSLAM (côté central, une technologie) ou modem (côté abonné, qui se
    * synchronise sur la technologie du DSLAM, ADSL2+ ou VDSL2).
@@ -287,6 +296,42 @@ function splitter(ratio: number): DeviceModelSpec {
   };
 }
 
+function campusSwitch(portCount: number, poeBudgetW?: number, maxSpeedMbps?: number, multigigPorts = 0, uplinkCount = 4): DeviceModelSpec {
+  const gigabitPorts = portCount - multigigPorts;
+  return {
+    kind: "switch",
+    namePrefix: "SW",
+    ipCapable: false,
+    ports: [
+      ...rj45Ports("ge", 1, gigabitPorts, COPPER_PROFILES.gigabitSwitch),
+      ...rj45Ports("ge", gigabitPorts + 1, portCount, COPPER_PROFILES.multigigabitSwitch),
+      ...cagePorts("sfp", 1, uplinkCount),
+    ],
+    rackUnits: 1,
+    cages: { hotSwap: true, ...(maxSpeedMbps === undefined ? {} : { maxSpeedMbps }) },
+    ...(poeBudgetW === undefined ? {} : { poeBudgetW }),
+  };
+}
+
+function campusCompactPoe(portCount: number): DeviceModelSpec {
+  const uplinks = rj45Ports("up", 1, 2, COPPER_PROFILES.gigabitSwitch).map((port) => ({ ...port, poeOut: false as const }));
+  return {
+    kind: "switch",
+    namePrefix: "SW",
+    ipCapable: false,
+    ports: [...rj45Ports("ge", 1, portCount, COPPER_PROFILES.gigabitSwitch), ...uplinks, ...cagePorts("sfp", 1, 2)],
+    cages: { hotSwap: true },
+    poeBudgetW: 240,
+  };
+}
+
+/** Une sortie PoE est un port RJ45 natif du modèle, sauf s’il est réservé aux données. */
+export function canSourcePoe(modelId: DeviceModelId, portId: string): boolean {
+  const model = getModel(modelId);
+  const port = model.ports.find((item) => item.id === portId);
+  return model.poeBudgetW !== undefined && port?.medium === "rj45" && port.poeOut !== false;
+}
+
 export const DEVICE_MODELS = {
   PC: { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost) },
   "PC-100": { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.fastHost) },
@@ -308,6 +353,24 @@ export const DEVICE_MODELS = {
     rackUnits: 1,
     cages: { hotSwap: true },
   },
+  "CAMPUS-24T-4G": campusSwitch(24, undefined, 1000),
+  "CAMPUS-24T-4X": campusSwitch(24),
+  "CAMPUS-48T-4G": campusSwitch(48, undefined, 1000),
+  "CAMPUS-48T-4X": campusSwitch(48),
+  "CAMPUS-24P-4G": campusSwitch(24, 370, 1000),
+  "CAMPUS-24P-4X": campusSwitch(24, 370),
+  "CAMPUS-48P-4G": campusSwitch(48, 740, 1000),
+  "CAMPUS-48P-4X": campusSwitch(48, 740),
+  "CAMPUS-48PL-4G": campusSwitch(48, 370, 1000),
+  "CAMPUS-48PL-4X": campusSwitch(48, 370),
+  "CAMPUS-24PXG-4X": campusSwitch(24, 370, undefined, 8),
+  "CAMPUS-48PXG-4X": campusSwitch(48, 740, undefined, 12),
+  "CAMPUS-24PXG-2Y": campusSwitch(24, 370, 25000, 8, 2),
+  "CAMPUS-48PXG-2Y": campusSwitch(48, 740, 25000, 8, 2),
+  "CAMPUS-CX-8P-2X2G": campusCompactPoe(8),
+  "CAMPUS-CX-12P-2X2G": campusCompactPoe(12),
+  "CAMPUS-CX-8P-2XGH": campusCompactPoe(8),
+  "CAMPUS-CX-12P-2XGH": campusCompactPoe(12),
   "DSLAM-A24": dslam("adsl2+"),
   "DSLAM-V24": dslam("vdsl2"),
   "BOX-DSL": {

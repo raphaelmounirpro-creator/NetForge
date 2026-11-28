@@ -5,7 +5,7 @@ import { SIP_REGISTER_EXPIRES, SIP_RTP_PORT, SIP_T1, SIP_T2, SIP_TRANSACTION_TIM
 import { voiceScore } from "./quality.js";
 import { SIP_PORT } from "@netforge/project";
 import { phyOfLink } from "./network.js";
-import { MODULES, findPort, getModel, lineAttenuationDb, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
+import { MODULES, canSourcePoe, findPort, getModel, lineAttenuationDb, supportsModule, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
 
 /** Portée d'un module sur un type de fibre (m), ou undefined s'il ne l'admet pas. */
 const moduleReach = (module: ModuleId, type: FiberType): number | undefined => {
@@ -1515,6 +1515,9 @@ export class Simulation {
     if (command.type === "set-module") {
       // Remplacement à chaud (v38) : seulement sur un emplacement d'un modèle qui l'admet.
       if (findPort(device.model as DeviceModelId, command.portId)?.medium !== "sfp") return reject("command.not-a-cage", { deviceName: device.name, portId: command.portId });
+      if (command.module !== null && !supportsModule(device.model as DeviceModelId, command.module)) {
+        return reject("command.unsupported-module", { deviceName: device.name, portId: command.portId, module: command.module });
+      }
       if (getModel(device.model as DeviceModelId).cages?.hotSwap !== true) return reject("command.not-hot-swappable", { deviceName: device.name, portId: command.portId });
       const normalized: SimCommand = { type: "set-module", deviceId: device.id, portId: command.portId, module: command.module };
       this.schedule(this.clock, { type: "command", command: normalized, sessionId: null });
@@ -2494,7 +2497,7 @@ export class Simulation {
     candidates.sort((a, b) => Number(b.wasPowered) - Number(a.wasPowered) || (a.pse?.id ?? "").localeCompare(b.pse?.id ?? "") || a.order - b.order || a.device.id.localeCompare(b.device.id));
     for (const { device, link, peer, pse } of candidates) {
       const demand = device.poeDemandW ?? 0;
-      const budget = pse?.poeBudgetW ?? null;
+      const budget = pse && peer && canSourcePoe(pse.model as DeviceModelId, peer.portId) ? pse.poeBudgetW : null;
       const reason: PoeReason | null =
         !link || !peer
           ? "no-link"
@@ -2818,7 +2821,7 @@ export class Simulation {
     if (device.poeBudgetW === null) return null;
     const ports: Array<{ portId: string; poe: boolean; deviceId: string | null; powerW: number; status: "powered" | "denied" | "off" }> = [];
     for (const port of device.ports) {
-      if (port.role !== "physical") continue;
+      if (port.role !== "physical" || !canSourcePoe(device.model as DeviceModelId, port.portId)) continue;
       const poe = this.poeOffPorts.get(device.id)?.has(port.portId) !== true;
       const link = port.linkId === null ? undefined : this.network.links.get(port.linkId);
       const peer = link ? peerOf(link, device.id, port.portId) : null;
@@ -5442,12 +5445,12 @@ export class Simulation {
     const where = { device, port, exchange, pdu: frame };
     if (switchport.mode === "access") {
       if (frame.vlan === undefined) return switchport.vlan;
-      this.emit("vlan.tagged-dropped", { vlan: frame.vlan, accessVlan: switchport.vlan }, where);
+      this.emit("vlan.tagged-dropped", { vlan: frame.vlan, accessVlan: switchport.vlan, linkId: port.linkId }, where);
       return null;
     }
     const vlan = frame.vlan ?? switchport.nativeVlan;
     if (carriesVlan(switchport, vlan)) return vlan;
-    this.emit("vlan.not-allowed", { vlan, tagged: frame.vlan !== undefined }, where);
+    this.emit("vlan.not-allowed", { vlan, tagged: frame.vlan !== undefined, linkId: port.linkId }, where);
     return null;
   }
 

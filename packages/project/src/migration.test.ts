@@ -5,6 +5,42 @@ import { setPonAuthorization, connectDevices, setDhcpPool, setDnsRecord, setInte
 import { parseNfgText, parseNfgValue, serializeNfg } from "./io.js";
 import { expectOk, projectWith } from "./test-helpers.js";
 
+it("ouvre un projet v42 en conservant ses équipements", () => {
+  const original = projectWith(["sw1", "S-24"]);
+  const migrated = parseNfgValue({ ...original, schemaVersion: 42, models: { catalog: 16 } });
+  expect(migrated.ok && migrated.document).toEqual(original);
+});
+
+it("ouvre un projet v43 avec son switch Campus 4X", () => {
+  const original = projectWith(["sw1", "CAMPUS-24P-4X"]);
+  const migrated = parseNfgValue({ ...original, schemaVersion: 43, models: { catalog: 17 } });
+  expect(migrated.ok && migrated.document).toEqual(original);
+});
+
+it("ouvre un projet v44 avec son switch Campus 4G", () => {
+  const original = projectWith(["sw1", "CAMPUS-48P-4G"]);
+  const migrated = parseNfgValue({ ...original, schemaVersion: 44, models: { catalog: 18 } });
+  expect(migrated.ok && migrated.document).toEqual(original);
+});
+
+it("ouvre un projet v45 avec son switch Campus PoE partiel", () => {
+  const original = projectWith(["sw1", "CAMPUS-48PL-4G"]);
+  const migrated = parseNfgValue({ ...original, schemaVersion: 45, models: { catalog: 19 } });
+  expect(migrated.ok && migrated.document).toEqual(original);
+});
+
+it("ouvre un projet v46 avec son switch Campus multigigabit", () => {
+  const original = projectWith(["sw1", "CAMPUS-48PXG-4X"]);
+  const migrated = parseNfgValue({ ...original, schemaVersion: 46, models: { catalog: 20 } });
+  expect(migrated.ok && migrated.document).toEqual(original);
+});
+
+it("ouvre un projet v47 avec son switch Campus SFP28", () => {
+  const original = projectWith(["sw1", "CAMPUS-24PXG-2Y"]);
+  const migrated = parseNfgValue({ ...original, schemaVersion: 47, models: { catalog: 21 } });
+  expect(migrated.ok && migrated.document).toEqual(original);
+});
+
 /** Document écrit à la main au format version 1 (phase 1), sans routes statiques. */
 const versionOne = {
   format: "netforge-project",

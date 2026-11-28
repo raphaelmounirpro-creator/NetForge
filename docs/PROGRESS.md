@@ -23,9 +23,41 @@ Détail des preuves : commits `6b49de3` à `aff43fc`. Limites restantes : Docker
 
 Commit `8ecf05e`. Limites reportées : quota et conflits vérifiés par tests unitaires seulement ; éditeur prévu pour ≥ 1 024 px.
 
-## Phase active : 13 — Téléphonie et xDSL
+## Lot constructeur Campus — vérification locale
 
-**État : en cours.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088. Tranche 1 (lignes téléphoniques et xDSL estimé) terminée et vérifiée le 2026-11-21 ; choix : D-089. Tranche 2 (téléphonie analogique élémentaire) terminée et vérifiée le 2026-11-21 ; choix : D-090. Tranche 3 (SIP simplifié) terminée et vérifiée le 2026-11-21 ; choix : D-091. Tranche 4 (VLAN voix, QoS, congestion et score) terminée et vérifiée le 2026-11-21 ; choix : D-092. **Phase 13 terminée, en attente de validation du propriétaire.**
+Les 18 profils Campus présents dans le catalogue 22 sont visibles dans la palette. Le parcours Edge avec deux switches Campus vérifie la circulation du VLAN 10, son retrait sur le trunk par le formulaire, la décision de refus dans le journal, la continuité du VLAN 20 et le rétablissement du VLAN 10 par la console.
+
+Vérification ciblée : 56 tests du paquet projet (migrations jusqu’au format v48, modules et console), 47 tests du moteur (VLAN, modules, couche physique et PoE), trois parcours Edge VLAN. Le serveur Vite de cette exécution a nécessité un arrêt manuel après les parcours.
+
+## Phase active : 14 — Supervision et captures
+
+Le propriétaire a demandé l’ouverture du lot 2 (« lot2 ») le 28 novembre 2026 après la vérification technique du lot Campus. Cette demande vaut validation de la phase 13 et autorisation de démarrer la phase 14.
+
+Premier incrément : l’onglet Supervision montre l’état du lien simulé, les trames Ethernet et les octets comptés sur la fenêtre du journal, ainsi qu’une capture JSON limitée aux 200 dernières trames du lien. Le journal conserve au maximum 2 000 décisions. Le nombre de décisions hors de cette fenêtre est global et le nombre de trames hors de la capture ne concerne que les trames du lien présentes dans la fenêtre. L’export conserve le temps simulé en nanosecondes, les métadonnées et les unités modélisées. Les compteurs reflètent la fenêtre courante et peuvent diminuer lorsque des décisions sortent du journal.
+
+Vérification : typage et 186 tests web, lint ciblé et quatre parcours Edge VLAN réussis. Le parcours de supervision a vérifié le contenu du JSON téléchargé sur le trunk. Vite a nécessité un arrêt manuel après les parcours.
+
+Deuxième incrément : la supervision affiche le débit établi d’après le moteur, avec les deux sens pour le xDSL, et un débit moyen observé cumulé sur les deux sens. Ce débit divise les octets des décisions de transmission retenues par la durée simulée entre la première décision conservée et l’instant courant. Les flux Ethernet sont regroupés par MAC source, MAC destination et étiquette VLAN. La vue et le JSON retiennent les 20 premiers flux par volume et les 20 dernières alertes explicitement associées au lien. Les refus VLAN sur un port sont désormais rattachés au câble par le moteur.
+
+Vérification du deuxième incrément : typage du moteur et du web, lint ciblé, 435 tests moteur, 188 tests web et quatre parcours Edge. Le parcours Campus a vérifié le refus du VLAN 10 dans les alertes du trunk. Vite a nécessité un arrêt manuel après les parcours.
+
+Troisième incrément : l’onglet Calculateurs couvre les blocs IPv4 et IPv6, le VLSM par taille décroissante, la conversion d’entiers décimal/binaire/hexadécimal sans arrondi, l’inventaire IPv4 filtrable du projet et un budget optique simplifié. L’inventaire lit les configurations statiques et signale les adresses répétées, y compris dans des réseaux isolés. Il ne suit pas les baux DHCP. Le calcul optique reprend les pertes maximales du modèle NetForge pour la distribution, les connexions, les épissures et un coupleur, avec réserve modifiable. [Modèle optique](protocols/ftth-bilan-optique.md)
+
+Les formes IPv6 en entrée suivent la [RFC 4291](https://www.rfc-editor.org/rfc/rfc4291.html#section-2.2), avec sortie hexadécimale abrégée selon les règles de compression de la [RFC 5952](https://www.rfc-editor.org/rfc/rfc5952.html#section-4). Pour IPv4, le /31 est présenté comme un bloc sans diffusion pour un lien point à point. [RFC 3021](https://www.rfc-editor.org/rfc/rfc3021.html)
+
+Vérification du troisième incrément : typage, lint ciblé, 192 tests web et cinq parcours Edge réussis. Le parcours Calculateurs a vérifié les six outils. Vite a nécessité un arrêt manuel après les parcours.
+
+Quatrième incrément : la supervision exporte un PCAP 2.4 Ethernet à la nanoseconde simulée. L’export garde les trames ARP et les échos ICMPv4, avec les étiquettes 802.1Q présentes dans le modèle. Il trie les trames par instant de départ, calcule les sommes de contrôle IPv4 et ICMP et représente par des zéros les données d’écho dont le modèle ne conserve que la longueur. Le fichier omet le FCS et les protocoles sans sérialisation. L’interface indique le nombre de trames exportables et le nombre de trames écartées dans la capture courante. Le JSON reste disponible pour les autres trames. [Format PCAP](https://datatracker.ietf.org/doc/draft-ietf-opsawg-pcap/) · [Types de liens IANA](https://www.iana.org/assignments/pcap)
+
+Le parcours Edge a téléchargé une capture sur le trunk VLAN 10. Le lecteur indépendant libpcapng 0.19.7 a ouvert quatre enregistrements et reconnu la requête et la réponse ARP, puis la requête et la réponse ICMP. Les tests unitaires vérifient aussi les champs binaires, les sommes de contrôle, le tri et le comptage des exclusions. Les cinq parcours Edge ont réussi. Vite a nécessité un arrêt manuel après les parcours.
+
+Le contrôle global `pnpm check` a réussi avec 1 034 tests, le lint, le typage et les builds. Après leur réussite, les tests API ont nécessité l’arrêt manuel de la grappe PostgreSQL de test pour permettre à la commande de terminer.
+
+**Phase 14 terminée sur les critères de la feuille de route, en attente de validation du propriétaire avant la phase 15.**
+
+## Phase 13 — Téléphonie et xDSL
+
+**État : validée le 28 novembre 2026 à l’ouverture du lot 2.** Phase 12 validée par le propriétaire le 2026-11-21 (« lance la 13 »). Découpage et choix : D-088. Tranche 1 (lignes téléphoniques et xDSL estimé) terminée et vérifiée le 2026-11-21 ; choix : D-089. Tranche 2 (téléphonie analogique élémentaire) terminée et vérifiée le 2026-11-21 ; choix : D-090. Tranche 3 (SIP simplifié) terminée et vérifiée le 2026-11-21 ; choix : D-091. Tranche 4 (VLAN voix, QoS, congestion et score) terminée et vérifiée le 2026-11-21 ; choix : D-092.
 
 ### Périmètre retenu
 
