@@ -163,8 +163,8 @@ Le [bilan Cisco, Meraki et Fortinet](constructeurs.md) recense les fonctions gé
 | SUP-01 | État, débits, compteurs, alertes, flux, captures sur lien | 14 | disponible avec limites | M-10 | État et débit établi issus du moteur ; débit observé, compteurs, alertes, flux Ethernet et capture JSON bornés à la fenêtre du journal conservé |
 | SUP-02 | Calculateurs IPv4/IPv6/VLSM, binaire/hexa, IPAM, calculateur optique | 14 | disponible avec limites | — | Références calculées indépendamment et parcours Edge ; IPAM en lecture des configurations statiques du projet, calcul optique simplifié |
 | SUP-03 | Export PCAP des unités correctement sérialisées (journal JSON avant) | 14 | atteint | SUP-01 | Ethernet et VLAN, ARP et échos ICMPv4, ouverture vérifiée avec libpcapng ; trames hors périmètre comptées |
-| DOC-01 | Exports PNG/SVG/PDF, plan d'adressage, synoptique FTTH, brassage | 15 | prévu | A-EQ-04 | Fichiers ouverts |
-| DOC-02 | Nomenclature CSV/Excel, quantités, longueurs, prix modifiables, dossier technique | 15 | prévu | A-EQ-04 | Quantités issues du modèle physique |
+| DOC-01 | Exports PNG/SVG/PDF, plan d'adressage, synoptique FTTH, brassage | 15 | disponible | A-EQ-04 | Plan topologique SVG/PNG et dossier PDF vérifiés sur le projet VLAN |
+| DOC-02 | Nomenclature CSV/Excel, quantités, longueurs, prix modifiables, dossier technique | 15 | disponible | A-EQ-04 | CSV et SpreadsheetML issus du modèle, prix de session validés dans Excel |
 | AUT-01 | API de configuration, scénarios de scripts déclaratifs, IoT, SDN simplifié | 16 | prévu | O-05 | Isolation et arrêt testés, aucun `eval` |
 | SEC-01 | Attaques simulées (usurpation ARP, DHCP pirate, saturation MAC, scan, DoS) | 16 | prévu | P-03 | Aucun paquet réel émis |
 | SEC-02 | Protections (port security, DHCP snooping, inspection ARP, IPS) et rapports | 16 | prévu | SEC-01 | Symptômes, détection, blocage expliqués |

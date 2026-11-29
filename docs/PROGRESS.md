@@ -29,7 +29,15 @@ Les 18 profils Campus présents dans le catalogue 22 sont visibles dans la palet
 
 Vérification ciblée : 56 tests du paquet projet (migrations jusqu’au format v48, modules et console), 47 tests du moteur (VLAN, modules, couche physique et PoE), trois parcours Edge VLAN. Le serveur Vite de cette exécution a nécessité un arrêt manuel après les parcours.
 
-## Phase active : 14 — Supervision et captures
+## Phase active — 15 · Documentation et métré
+
+Le 29 novembre 2026, le propriétaire a demandé de poursuivre jusqu’à la fin sans validation entre phases. Le contrôle de la phase 14 est consigné ci-dessous.
+
+La vue Configuration exporte le plan de la topologie en SVG et PNG, le dossier PDF avec l’adressage IPv4 statique, les extrémités de brassage, les chemins FTTH et le métré. Le CSV et le classeur XML SpreadsheetML regroupent équipements, modules et câbles selon le projet. Les prix facultatifs sont saisis dans la vue, à la pièce ou au mètre, et repris dans les exports. Ils vivent dans la session de la vue et ne sont pas ajoutés au fichier du projet.
+
+Deux parcours Edge ont vérifié les téléchargements du nouveau dossier et la régression des bilans optiques. Le plan PNG et le PDF ont été inspectés visuellement après ouverture avec Pillow et Poppler. Les contenus SVG et CSV ont été relus avec des parseurs indépendants. Excel a ouvert le classeur et lu 4 PC à 12,50 € pour un total de 50 €.
+
+## Phase 14 — Supervision et captures
 
 Le propriétaire a demandé l’ouverture du lot 2 (« lot2 ») le 28 novembre 2026 après la vérification technique du lot Campus. Cette demande vaut validation de la phase 13 et autorisation de démarrer la phase 14.
 
@@ -53,7 +61,7 @@ Le parcours Edge a téléchargé une capture sur le trunk VLAN 10. Le lecteur in
 
 Le contrôle global `pnpm check` a réussi avec 1 034 tests, le lint, le typage et les builds. Après leur réussite, les tests API ont nécessité l’arrêt manuel de la grappe PostgreSQL de test pour permettre à la commande de terminer.
 
-**Phase 14 terminée sur les critères de la feuille de route, en attente de validation du propriétaire avant la phase 15.**
+**Phase 14 terminée sur les critères de la feuille de route.** La phase 15 a été ouverte sur instruction du propriétaire le 29 novembre 2026.
 
 ## Phase 13 — Téléphonie et xDSL
 
