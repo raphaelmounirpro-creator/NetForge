@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Put, UseGuards } from "@nestjs/common";
 import {
   createProjectRequestSchema,
+  configureProjectRequestSchema,
   createProjectShareSchema,
   publishShowcaseSchema,
   updateProjectRequestSchema,
@@ -91,6 +92,13 @@ export class ProjectsController {
   update(@CurrentUser() user: User, @Param("id") id: string, @Body() body: unknown): Promise<SaveResponse> {
     const { document, expectedRevision } = parseBody(updateProjectRequestSchema, body);
     return this.projects.update(user.id, user.emailKey, id, document, expectedRevision);
+  }
+
+  @Post(":id/configuration")
+  @HttpCode(HttpStatus.OK)
+  configure(@CurrentUser() user: User, @Param("id") id: string, @Body() body: unknown): Promise<SaveResponse> {
+    const { batch, expectedRevision } = parseBody(configureProjectRequestSchema, body);
+    return this.projects.configure(user.id, user.emailKey, id, batch, expectedRevision);
   }
 
   @Delete(":id")

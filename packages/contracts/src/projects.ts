@@ -31,6 +31,7 @@ export type ProjectResponse = z.infer<typeof projectResponseSchema>;
 export const createProjectRequestSchema = z.strictObject({ document: z.unknown() });
 /** Enregistrement d'une nouvelle révision : refusé si la révision enregistrée a changé. */
 export const updateProjectRequestSchema = z.strictObject({ document: z.unknown(), expectedRevision: z.int().min(1) });
+export const configureProjectRequestSchema = z.strictObject({ batch: z.string(), expectedRevision: z.int().min(1) });
 
 export const saveResponseSchema = z.strictObject({ revision: z.int().min(1), savedAt: z.iso.datetime() });
 export type SaveResponse = z.infer<typeof saveResponseSchema>;

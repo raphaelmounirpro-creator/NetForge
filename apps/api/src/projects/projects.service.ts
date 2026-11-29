@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { MAX_ACCOUNT_PROJECTS, MAX_PROJECT_SHARES, type ProjectResponse, type ProjectShareDto, type ProjectSummaryDto, type ReceivedProjects, type SaveResponse, type ShowcaseCard } from "@netforge/contracts";
-import { parseNfgValue, type NfgDocument } from "@netforge/project";
+import { applyConfigurationBatch, parseNfgValue, type NfgDocument } from "@netforge/project";
 import { apiError } from "../common/api-error.js";
 import { normalizeEmail } from "../auth/email.js";
 import { Prisma } from "../generated/prisma/client.js";
@@ -163,14 +163,32 @@ export class ProjectsService {
     const document = this.validate(raw);
     if (document.metadata.id !== id) throw apiError(HttpStatus.BAD_REQUEST, "project.invalid");
     const scope = { id, OR: [{ ownerId }, { shares: { some: { recipientKey: emailKey, canEdit: true } } }] };
-    const result = await this.prisma.project.updateMany({
+    const [updated] = await this.prisma.project.updateManyAndReturn({
       where: { ...scope, revision: expectedRevision },
       data: { name: document.metadata.name, schemaVersion: document.schemaVersion, content: document, revision: { increment: 1 } },
+      select: { revision: true, updatedAt: true },
     });
-    const stored = await this.prisma.project.findFirst({ where: scope, select: { revision: true, updatedAt: true } });
+    if (updated) return { revision: updated.revision, savedAt: updated.updatedAt.toISOString() };
+    const stored = await this.prisma.project.findFirst({ where: scope, select: { revision: true } });
     if (!stored) throw apiError(HttpStatus.NOT_FOUND, "project.not-found");
-    if (result.count === 0) throw apiError(HttpStatus.CONFLICT, "project.conflict", { storedRevision: stored.revision });
-    return { revision: stored.revision, savedAt: stored.updatedAt.toISOString() };
+    throw apiError(HttpStatus.CONFLICT, "project.conflict", { storedRevision: stored.revision });
+  }
+
+  async configure(ownerId: string, emailKey: string, id: string, batch: string, expectedRevision: number): Promise<SaveResponse> {
+    const stored = await this.get(ownerId, emailKey, id);
+    if (stored.revision !== expectedRevision) {
+      throw apiError(HttpStatus.CONFLICT, "project.conflict", { storedRevision: stored.revision });
+    }
+    const result = applyConfigurationBatch(this.validate(stored.document), batch);
+    if (!result.ok) {
+      if (result.reason === "command") {
+        throw apiError(HttpStatus.BAD_REQUEST, "project.invalid", {
+          issues: result.errors.slice(0, 50).map(({ code, params }) => ({ code, params })),
+        });
+      }
+      throw apiError(HttpStatus.BAD_REQUEST, "request.invalid");
+    }
+    return this.update(ownerId, emailKey, id, result.document, expectedRevision);
   }
 
   async remove(ownerId: string, id: string): Promise<void> {

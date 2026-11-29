@@ -1,4 +1,4 @@
-import { ftthScenario, lanScenario } from "@netforge/engine";
+import { ftthScenario, lanScenario, vlanScenario } from "@netforge/engine";
 import { CURRENT_SCHEMA_VERSION, parseNfgValue, renameProject, serializeNfg, type NfgDocument } from "@netforge/project";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Browser, expectStatus, signedIn, startTestApp, type TestApp } from "../test-support/test-app.js";
@@ -27,6 +27,65 @@ const ID_A = "5b0f8d2e-1c4a-4d7e-9b2a-3f6c8e1d0a11";
 const ID_B = "7c1e9f3a-2d5b-4e8f-8c3b-4a7d9f2e1b22";
 
 describe("projets du compte", () => {
+  it("applique un lot VLAN au compte et refuse les écritures invalides, périmées ou en lecture seule", async () => {
+    const owner = await signedIn(test, "proprietaire@exemple.test");
+    const reader = await signedIn(test, "lecteur@exemple.test");
+    const editor = await signedIn(test, "collaborateur@exemple.test");
+    const id = `/api/projects/${ID_A}`;
+    const path = `${id}/configuration`;
+    const document = withId(vlanScenario(), ID_A);
+    expectStatus(await owner.post("/api/projects", { document }), 201);
+    expectStatus(await owner.post(`${id}/partages`, { email: "lecteur@exemple.test" }), 201);
+    expectStatus(await owner.post(`${id}/partages`, { email: "collaborateur@exemple.test", canEdit: true }), 201);
+    expectStatus(await reader.get(`/api/projects/recus/${ID_A}`), 200);
+    const targets = [{ deviceId: "sw1", portId: "ge24" }, { deviceId: "sw2", portId: "ge24" }];
+    const batch = (selected = targets, allowedVlans = [20]) => JSON.stringify({
+      version: 1,
+      changes: [{ operation: "vlan-policy", targets: selected, switchport: { mode: "trunk", nativeVlan: 1, allowedVlans } }],
+    });
+    const initial: unknown = (await owner.get(id)).body;
+    expectStatus(await owner.agent.post(path).send({ batch: batch(), expectedRevision: 1 }), 403);
+    expectStatus(await reader.post(path, { batch: batch(), expectedRevision: 1 }), 404);
+    const invalid = await owner.post(path, {
+      batch: batch([{ deviceId: "sw1", portId: "ge24" }, { deviceId: "sw2", portId: "absent" }]),
+      expectedRevision: 1,
+    });
+    expectStatus(invalid, 400);
+    expect(invalid.body).toMatchObject({ code: "project.invalid", issues: [{ code: "config.unknown-port" }] });
+    expect((await owner.get(id)).body).toEqual(initial);
+
+    const saved = await editor.post(path, { batch: batch(), expectedRevision: 1 });
+    expectStatus(saved, 200);
+    expect(saved.headers["cache-control"]).toBe("no-store");
+    expect(saved.body).toMatchObject({ revision: 2 });
+    const configured: unknown = (await owner.get(id)).body;
+    expect(configured).toMatchObject({
+      revision: 2,
+      document: { configurations: {
+        sw1: { switchports: { ge24: { allowedVlans: [20] } } },
+        sw2: { switchports: { ge24: { allowedVlans: [20] } } },
+      } },
+    });
+    const stale = await owner.post(path, { batch: batch(targets, [10]), expectedRevision: 1 });
+    expectStatus(stale, 409);
+    expect(stale.body).toEqual({ code: "project.conflict", storedRevision: 2 });
+    expect((await owner.get(id)).body).toEqual(configured);
+
+    const concurrent = await Promise.all([
+      owner.post(path, { batch: batch(targets, [10]), expectedRevision: 2 }),
+      editor.post(path, { batch: batch(targets, [30]), expectedRevision: 2 }),
+    ]);
+    expect(concurrent.map((response) => response.status).sort()).toEqual([200, 409]);
+    const winningVlans = concurrent[0].status === 200 ? [10] : [30];
+    expect((await owner.get(id)).body).toMatchObject({
+      revision: 3,
+      document: { configurations: {
+        sw1: { switchports: { ge24: { allowedVlans: winningVlans } } },
+        sw2: { switchports: { ge24: { allowedVlans: winningVlans } } },
+      } },
+    });
+  });
+
   it("publie uniquement la fiche choisie par le propriétaire et la retire sur demande", async () => {
     const owner = await signedIn(test, "proprietaire@exemple.test");
     const visitor = new Browser(test);

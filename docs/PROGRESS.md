@@ -37,7 +37,7 @@ La vue Configuration exporte le plan de la topologie en SVG et PNG, le dossier P
 
 Deux parcours Edge ont vérifié les téléchargements du nouveau dossier et la régression des bilans optiques. Le plan PNG et le PDF ont été inspectés visuellement après ouverture avec Pillow et Poppler. Les contenus SVG et CSV ont été relus avec des parseurs indépendants. Excel a ouvert le classeur et lu 4 PC à 12,50 € pour un total de 50 €.
 
-## Phase active : 16 — Automatisation et défense
+## Phase 16 — Automatisation et défense
 
 La vue Configuration applique des lots JSON v1 de 32 changements au plus, sur un seul projet. Les opérations adressage statique IPv4, passerelle et port de switch passent par les mêmes commandes que l’éditeur. Un refus arrête le lot et préserve le projet d’origine. Un lot réussi correspond à une opération dans l’historique.
 
@@ -55,7 +55,9 @@ Le catalogue 23 et le format v52 ajoutent le capteur Ethernet IOT-1. Le scénari
 
 Le SDN simplifié ajoute l’opération `vlan-policy` aux lots JSON v1 de la vue Configuration. Une configuration access ou trunk s’applique aux ports explicitement ciblés dans le projet. Chaque cible compte dans la limite de 32 changements par lot. Le premier refus annule l’ensemble et indique le rang du changement dans la liste des ports à configurer.
 
-## Phase 17 — Classes et partage
+L’API du compte applique le même lot via `POST /api/projects/:id/configuration`. Le corps JSON contient `batch` (le lot JSON v1 sous forme de texte) et `expectedRevision` (la dernière révision lue). Le propriétaire ou un destinataire avec droit d’édition reçoit la nouvelle révision et sa date. Une cible invalide renvoie 400, un destinataire en lecture seule reçoit 404 et une révision périmée renvoie 409. L’enregistrement compare la révision et le droit d’édition dans la même écriture.
+
+## Phase active — 17 · Classes et partage
 
 Le catalogue local inclut des exercices LAN, VLAN, OSPF, NAT, FTTH et DMZ ainsi que des quiz Wi-Fi et SD-WAN. Les classes permettent à un formateur d’ajouter des élèves par adresse vérifiée, d’attribuer ses évaluations publiées et d’exporter les meilleures notes et le nombre de tentatives. Seul le formateur voit la liste des élèves et les notes. Le retrait d’un élève retire l’accès à la classe. Le cycle de vie du lien d’évaluation publié reste géré par le formateur dans l’éditeur d’évaluations.
 
