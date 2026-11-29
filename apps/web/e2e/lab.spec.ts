@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import lanFixture from "./fixtures/routed.nfg.json" with { type: "json" };
 import { addDevice, configureIpv4, connectSelectedTo, createProject, deviceList, expectSaved, propertiesPanel, selectDevice } from "./helpers";
 
 test("parcours invité : placer, relier, configurer puis retrouver le projet après rechargement", async ({ page }) => {
@@ -62,14 +63,15 @@ test("import invalide : refus expliqué et projet courant conservé", async ({ p
   await expectSaved(page);
 
   await page.getByRole("link", { name: "Projets" }).click();
+  const futureVersion = lanFixture.schemaVersion + 1;
   await page.getByTestId("import-input").setInputFiles({
     name: "futur.nfg.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ format: "netforge-project", schemaVersion: 43 })),
+    buffer: Buffer.from(JSON.stringify({ format: "netforge-project", schemaVersion: futureVersion })),
   });
   const alert = page.getByRole("alert");
   await expect(alert).toContainText("Import refusé");
-  await expect(alert).toContainText("version 43 du format");
+  await expect(alert).toContainText(`version ${String(futureVersion)} du format`);
   await expect(page.getByRole("row")).toHaveCount(2); // en-tête + projet existant
 
   await page.getByRole("link", { name: "Laboratoire", exact: true }).click();

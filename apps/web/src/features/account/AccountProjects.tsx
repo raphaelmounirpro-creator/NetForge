@@ -8,6 +8,7 @@ import { exportDocument } from "../lab/actions";
 import { projectService } from "../lab/services";
 import type { ProjectSummary } from "../storage/repository";
 import { useAccountStore } from "./store";
+import { ProjectSharing, ReceivedProjects } from "./ProjectSharing";
 
 const t = messages.account;
 const tp = messages.projects;
@@ -24,6 +25,7 @@ export function AccountProjects({ version }: { version: number }) {
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [problem, setProblem] = useState<string[] | null>(null);
   const [toDelete, setToDelete] = useState<ProjectSummary | null>(null);
+  const [toShare, setToShare] = useState<ProjectSummary | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -123,6 +125,7 @@ export function AccountProjects({ version }: { version: number }) {
                         <Button size="sm" onClick={() => void exportOne(project.id)}>
                           {tp.export}
                         </Button>
+                        <Button size="sm" onClick={() => { setToShare(project); }}>{messages.projectSharing.share}</Button>
                         <Button
                           size="sm"
                           variant="ghost"
@@ -165,6 +168,8 @@ export function AccountProjects({ version }: { version: number }) {
       >
         {tp.deleteBody}
       </Dialog>
+      {toShare && <ProjectSharing key={toShare.id} id={toShare.id} name={toShare.name} close={() => { setToShare(null); }} />}
+      <ReceivedProjects />
     </section>
   );
 }

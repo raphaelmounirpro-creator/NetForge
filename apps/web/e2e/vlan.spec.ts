@@ -197,6 +197,19 @@ test("Campus : retrait d’un VLAN sur le trunk, diagnostic et rétablissement �
   await pings(page).getByLabel("Lien à observer").selectOption("l5");
   await pings(page).getByText(/^Alertes du lien/).click();
   await expect(pings(page).getByRole("list", { name: "Alertes du lien" })).toContainText(/le VID 10.*du port ge24.*Trame refusée/);
+  await dockTab(page, "Diagnostic défensif").click();
+  const report = page.getByRole("region", { name: "Diagnostic défensif", exact: true });
+  await expect(report.getByRole("list")).toContainText(/le VID 10.*du port ge24.*Trame refusée/);
+  const [diagnostic] = await Promise.all([
+    page.waitForEvent("download"),
+    report.getByRole("button", { name: "Exporter le diagnostic en JSON" }).click(),
+  ]);
+  const diagnosticPath = await diagnostic.path();
+  expect(await readFile(diagnosticPath, "utf8")).toContain('"code": "vlan.not-allowed"');
+  await report.getByText("Comparer les protections sur des états prédéfinis", { exact: true }).click();
+  await expect(report.getByRole("status")).toContainText("Bloqué");
+  await report.getByRole("checkbox", { name: "Protection activée" }).uncheck();
+  await expect(report.getByRole("status")).toContainText("Observé");
 
   await actions(page).getByLabel("Depuis", { exact: true }).selectOption("pc2");
   await ping(page, "192.168.20.14");

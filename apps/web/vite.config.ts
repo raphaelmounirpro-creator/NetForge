@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vitest/config";
 import securityHeaders from "./security-headers.json" with { type: "json" };
+import { offlineShell } from "./offline/build.ts";
 
 // Les paquets du monorepo exposent leurs sources TypeScript sous la condition
 // « source » : l'interface et ses tests les consomment sans build préalable.
@@ -13,7 +14,7 @@ const API_ORIGIN = process.env["NETFORGE_API_ORIGIN"] ?? "http://localhost:3000"
 const proxy = { "/api": API_ORIGIN };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), offlineShell()],
   resolve: {
     conditions: [SOURCE_CONDITION, ...defaultClientConditions],
   },

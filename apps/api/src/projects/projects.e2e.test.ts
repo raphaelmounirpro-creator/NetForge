@@ -27,6 +27,80 @@ const ID_A = "5b0f8d2e-1c4a-4d7e-9b2a-3f6c8e1d0a11";
 const ID_B = "7c1e9f3a-2d5b-4e8f-8c3b-4a7d9f2e1b22";
 
 describe("projets du compte", () => {
+  it("publie uniquement la fiche choisie par le propriétaire et la retire sur demande", async () => {
+    const owner = await signedIn(test, "proprietaire@exemple.test");
+    const visitor = new Browser(test);
+    const other = await signedIn(test, "autre@exemple.test");
+    const id = `/api/projects/${ID_A}`;
+    const path = `${id}/fiche-publique`;
+    await owner.post("/api/projects", { document: withId(lanScenario(), ID_A, "Nom privé") });
+    expect((await visitor.get("/api/galerie")).body).toEqual({ cards: [] });
+    expectStatus(await other.post(path, { title: "Refusé" }), 404);
+    expectStatus(await owner.post(path, { title: "Fiche du réseau" }), 201);
+    const publicResult = await visitor.get("/api/galerie");
+    expectStatus(publicResult, 200);
+    expect(publicResult.headers["cache-control"]).toBe("no-store");
+    expect(publicResult.body).toEqual({ cards: [{ projectId: ID_A, title: "Fiche du réseau", deviceCount: 3, linkCount: 2 }] });
+    expectStatus(await other.get(id), 404);
+    expectStatus(await other.delete(path), 404);
+    expectStatus(await owner.delete(path), 200);
+    expect((await visitor.get("/api/galerie")).body).toEqual({ cards: [] });
+  });
+
+  it("applique le droit d’édition explicite et refuse une révision concurrente", async () => {
+    const owner = await signedIn(test, "proprietaire@exemple.test");
+    const editor = await signedIn(test, "collaborateur@exemple.test");
+    const id = `/api/projects/${ID_A}`;
+    const doc = withId(lanScenario(), ID_A);
+    expectStatus(await owner.post("/api/projects", { document: doc }), 201);
+    const granted = await owner.post(`${id}/partages`, { email: "collaborateur@exemple.test", canEdit: true });
+    expectStatus(granted, 201);
+    const { id: shareId } = granted.body as { id: string };
+    expectStatus(await editor.get(id), 200);
+    expectStatus(await owner.put(id, { document: withId(doc, ID_A, "Version du propriétaire"), expectedRevision: 1 }), 200);
+    const proposed = withId(doc, ID_A, "Version du collaborateur");
+    expect((await editor.put(id, { document: proposed, expectedRevision: 1 })).body).toEqual({ code: "project.conflict", storedRevision: 2 });
+    expect((await editor.get(id)).body).toMatchObject({ document: { metadata: { name: "Version du propriétaire" } } });
+    expectStatus(await editor.put(id, { document: proposed, expectedRevision: 2 }), 200);
+    expectStatus(await editor.delete(id), 404);
+    expectStatus(await editor.get(`${id}/partages`), 404);
+    expectStatus(await owner.delete(`${id}/partages/${shareId}`), 200);
+    expectStatus(await editor.get(id), 404);
+    expectStatus(await editor.put(id, { document: doc, expectedRevision: 3 }), 404);
+    expect((await owner.get(id)).body).toMatchObject({ revision: 3, document: { metadata: { name: "Version du collaborateur" } } });
+  });
+
+  it("accorde et révoque une lecture privée pour le seul destinataire vérifié", async () => {
+    const owner = await signedIn(test, "proprietaire@exemple.test");
+    const recipient = await signedIn(test, "destinataire@exemple.test");
+    const outsider = await signedIn(test, "autre@exemple.test");
+    const document = withId(lanScenario(), ID_A);
+    const url = `/api/projects/${ID_A}/partages`;
+    const copy = `/api/projects/recus/${ID_A}`;
+    expectStatus(await owner.post("/api/projects", { document }), 201);
+    expect((await recipient.get("/api/projects/recus")).body).toEqual({ projects: [] });
+    expectStatus(await recipient.get(copy), 404);
+    expectStatus(await owner.post(url, { email: "proprietaire@exemple.test" }), 400);
+    expectStatus(await outsider.post(url, { email: "destinataire@exemple.test" }), 404);
+    const granted = await owner.post(url, { email: "Destinataire@EXEMPLE.test" });
+    expectStatus(granted, 201);
+    const share = granted.body as { id: string; email: string };
+    expect(share.email).toBe("destinataire@exemple.test");
+    expect((await owner.post(url, { email: share.email })).body).toEqual(share);
+    expect((await owner.get(url)).body).toEqual({ shares: [share] });
+    expect((await recipient.get("/api/projects/recus")).body).toMatchObject({ projects: [{ id: ID_A }] });
+    const received = await recipient.get(copy);
+    expectStatus(received, 200);
+    expect(received.headers["cache-control"]).toBe("no-store");
+    expect(received.body).toMatchObject({ document });
+    expectStatus(await recipient.put(`/api/projects/${ID_A}`, { document, expectedRevision: 1 }), 404);
+    expectStatus(await outsider.get(copy), 404);
+    expectStatus(await outsider.delete(`${url}/${share.id}`), 404);
+    expectStatus(await owner.delete(`${url}/${share.id}`), 200);
+    expectStatus(await recipient.get(copy), 404);
+    expect((await recipient.get("/api/projects/recus")).body).toEqual({ projects: [] });
+  });
+
   it("refuse tout accès sans session", async () => {
     const anonymous = new Browser(test);
     expect((await anonymous.get("/api/projects")).status).toBe(401);

@@ -774,3 +774,10 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
   - catalogue 16 inchangé ;
   - moteur 0.39.0 ;
   - correcteur v15 et exercices v5 inchangés.
+
+## D-093 — Modèle retenu avant la mise en œuvre de la collaboration
+
+- PostgreSQL et le service des projets du compte font autorité sur le document et sa révision. Le propriétaire conserve les droits de partage et de suppression. Un collaborateur doit recevoir un droit d’édition distinct du droit actuel de télécharger une copie.
+- Les écritures utilisent la révision attendue. Si elle a changé, le serveur refuse l’écriture. L’interface doit garder les changements en mémoire et permettre à l’utilisateur de relire la version distante ou d’exporter son travail. La fusion automatique est reportée.
+- Le premier transport utilise l’API HTTPS authentifiée et une actualisation explicite. La présence et la mise à jour instantanée du canevas seront traitées séparément. Aucun projet du compte n’entre dans le cache hors ligne.
+- Le parcours d’acceptation couvre deux éditeurs, un conflit de révision, la préservation de leurs changements et une révocation qui interdit les nouvelles lectures et écritures.

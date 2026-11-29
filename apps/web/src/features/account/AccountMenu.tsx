@@ -76,6 +76,7 @@ export function AccountMenu() {
       {open && (
         <div id={menuId} className="absolute right-0 z-20 mt-1 flex w-64 flex-col gap-1 rounded-md border border-border bg-surface p-2 shadow-lg">
           <p className="truncate px-2 py-1 text-xs text-text-muted">{account.email}</p>
+          <Link to="/classes" onClick={() => { setOpen(false); }} className="rounded-sm px-2 py-2 text-sm text-text hover:bg-surface-raised">{messages.classrooms.title}</Link>
           <button type="button" disabled={busy} onClick={() => void run(false)} className="rounded-sm px-2 py-2 text-left text-sm text-text hover:bg-surface-raised disabled:opacity-60">
             {t.signOut}
           </button>

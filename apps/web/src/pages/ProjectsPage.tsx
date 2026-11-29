@@ -1,7 +1,7 @@
 import type { Issue, NfgDocument } from "@netforge/project";
 import { FileUp, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { navigate } from "../app/router";
+import { Link, navigate } from "../app/router";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
 import { Notice } from "../components/ui/Notice";
@@ -128,6 +128,7 @@ export function ProjectsPage() {
         <div className="max-w-2xl">
           <h1 className="text-3xl font-semibold text-text">{t.title}</h1>
           <p className="mt-2 text-text-muted">{t.intro}</p>
+          <Link className="mt-2 inline-block text-sm text-accent-text underline" to="/galerie">{messages.gallery.title}</Link>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button

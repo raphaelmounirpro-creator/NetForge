@@ -29,13 +29,31 @@ Les 18 profils Campus présents dans le catalogue 22 sont visibles dans la palet
 
 Vérification ciblée : 56 tests du paquet projet (migrations jusqu’au format v48, modules et console), 47 tests du moteur (VLAN, modules, couche physique et PoE), trois parcours Edge VLAN. Le serveur Vite de cette exécution a nécessité un arrêt manuel après les parcours.
 
-## Phase active — 15 · Documentation et métré
+## Phase 15 — Documentation et métré
 
 Le 29 novembre 2026, le propriétaire a demandé de poursuivre jusqu’à la fin sans validation entre phases. Le contrôle de la phase 14 est consigné ci-dessous.
 
 La vue Configuration exporte le plan de la topologie en SVG et PNG, le dossier PDF avec l’adressage IPv4 statique, les extrémités de brassage, les chemins FTTH et le métré. Le CSV et le classeur XML SpreadsheetML regroupent équipements, modules et câbles selon le projet. Les prix facultatifs sont saisis dans la vue, à la pièce ou au mètre, et repris dans les exports. Ils vivent dans la session de la vue et ne sont pas ajoutés au fichier du projet.
 
 Deux parcours Edge ont vérifié les téléchargements du nouveau dossier et la régression des bilans optiques. Le plan PNG et le PDF ont été inspectés visuellement après ouverture avec Pillow et Poppler. Les contenus SVG et CSV ont été relus avec des parseurs indépendants. Excel a ouvert le classeur et lu 4 PC à 12,50 € pour un total de 50 €.
+
+## Phase active : 16 — Automatisation et défense
+
+La vue Configuration applique des lots JSON v1 de 32 changements au plus, sur un seul projet. Les opérations adressage statique IPv4, passerelle et port de switch passent par les mêmes commandes que l’éditeur. Un refus arrête le lot et préserve le projet d’origine. Un lot réussi correspond à une opération dans l’historique.
+
+Le diagnostic défensif recense les refus VLAN, pare-feu et VPN dans la fenêtre du journal. La liste et l’export JSON présentent au plus 40 décisions, avec l’instant simulé, le code et son explication. La comparaison de protections utilise des constats prédéfinis indépendants de la topologie. L’IoT, le SDN, l’intégration des protections d’accès au chemin des trames et les autres scénarios de sécurité restent ouverts.
+
+## Phase 17 — Classes et partage
+
+Le catalogue local inclut des exercices LAN, VLAN, OSPF, NAT, FTTH et DMZ ainsi que des quiz Wi-Fi et SD-WAN. Les classes permettent à un formateur d’ajouter des élèves par adresse vérifiée, d’attribuer ses évaluations publiées et d’exporter les meilleures notes et le nombre de tentatives. Seul le formateur voit la liste des élèves et les notes. Le retrait d’un élève retire l’accès à la classe. Le cycle de vie du lien d’évaluation publié reste géré par le formateur dans l’éditeur d’évaluations.
+
+Le propriétaire d’un projet du compte peut accorder et révoquer le téléchargement pour un destinataire identifié par son adresse vérifiée. Un nouveau projet est privé. Une autorisation d’édition distincte ouvre la collaboration par révision et actualisation explicite (D-093). La révocation empêche les nouvelles lectures et écritures. Les copies déjà téléchargées restent chez leurs destinataires. La galerie affiche uniquement les fiches publiées explicitement, avec le titre saisi et les quantités relevées à la publication. Le partage privé ne met pas les projets en cache. La présence en temps réel reste hors du premier modèle de collaboration.
+
+## Phase 18 — Livraison et accessibilité
+
+Le build de production génère un manifeste d’installation et un service worker. Il met en cache le shell public versionné, le moteur et les ressources publiques répertoriées au build. Les routes API, le compte, les évaluations distantes et les URL comportant une chaîne de requête sont exclus du cache hors ligne. La bannière de connexion signale les fonctions disponibles. Un tutoriel est intégré aux Parcours, et un lien d’évitement permet d’atteindre le contenu principal au clavier. Le parcours hors ligne vérifie le rechargement sans réseau et le calcul d’un ping dans un exercice local. La CI a été étendue pour exécuter les parcours hors ligne et compte. Il reste à vérifier la CI distante, l’audit au lecteur d’écran et le choix explicite de licence.
+
+Vérification locale du 29 novembre 2026 : `pnpm check` a réussi avec 1 046 tests, dont 57 tests API sur PostgreSQL. Deux parcours de compte ont vérifié les classes, le partage privé, l’édition et la fiche de galerie. Le parcours hors ligne a vérifié le cache public, le lien d’évitement au clavier et le calcul dans le worker. La suite Edge générale a réussi 94 parcours sur 96 au premier passage. Les deux assertions obsolètes sur les formats v42 et v43 ont été corrigées et les deux parcours concernés ont réussi à leur relance. La fermeture des serveurs Vite et des grappes PostgreSQL de test a nécessité une intervention locale.
 
 ## Phase 14 — Supervision et captures
 

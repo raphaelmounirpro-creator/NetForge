@@ -165,14 +165,14 @@ Le [bilan Cisco, Meraki et Fortinet](constructeurs.md) recense les fonctions gé
 | SUP-03 | Export PCAP des unités correctement sérialisées (journal JSON avant) | 14 | atteint | SUP-01 | Ethernet et VLAN, ARP et échos ICMPv4, ouverture vérifiée avec libpcapng ; trames hors périmètre comptées |
 | DOC-01 | Exports PNG/SVG/PDF, plan d'adressage, synoptique FTTH, brassage | 15 | disponible | A-EQ-04 | Plan topologique SVG/PNG et dossier PDF vérifiés sur le projet VLAN |
 | DOC-02 | Nomenclature CSV/Excel, quantités, longueurs, prix modifiables, dossier technique | 15 | disponible | A-EQ-04 | CSV et SpreadsheetML issus du modèle, prix de session validés dans Excel |
-| AUT-01 | API de configuration, scénarios de scripts déclaratifs, IoT, SDN simplifié | 16 | prévu | O-05 | Isolation et arrêt testés, aucun `eval` |
+| AUT-01 | API de configuration, scénarios de scripts déclaratifs, IoT, SDN simplifié | 16 | en cours | O-05 | Lots JSON bornés et atomiques pour l’IPv4, les passerelles et les ports de switch |
 | SEC-01 | Attaques simulées (usurpation ARP, DHCP pirate, saturation MAC, scan, DoS) | 16 | prévu | P-03 | Aucun paquet réel émis |
-| SEC-02 | Protections (port security, DHCP snooping, inspection ARP, IPS) et rapports | 16 | prévu | SEC-01 | Symptômes, détection, blocage expliqués |
-| J-01 | Bibliothèque d'exercices (LAN, VLAN, OSPF, NAT, FTTH, Wi-Fi, DMZ, SD-WAN), quiz | 17 | prévu | X-01 | Exercices jouables |
-| J-02 | Classes, attributions, scores, progression, export des notes | 17 | prévu | X-03 | Droits formateur/élève vérifiés côté API |
-| J-03 | Projets partagés, galerie publique sur action explicite, révocation | 17 | prévu | A-09 | Privé par défaut |
-| J-04 | Collaboration (décision dédiée : autorité, conflits, transport) | 17 | prévu | J-03 | Décision documentée avant développement |
-| K-01 | PWA installable, laboratoire hors ligne, fonctions indisponibles signalées | 18 | prévu | E-05 | Aucune donnée privée en cache |
-| K-02 | Accessibilité complète, documentation intégrée, tutoriel | 18 | prévu | toutes | Audit clavier et lecteur d'écran |
-| K-03 | CI étendue, tests E2E, politique de données | 18 | prévu | S-02 | Pipeline complet |
+| SEC-02 | Protections (port security, DHCP snooping, inspection ARP, IPS) et rapports | 16 | en cours | SEC-01 | Rapport des refus du moteur et comparaison pédagogique indépendante sur des états prédéfinis |
+| J-01 | Bibliothèque d'exercices (LAN, VLAN, OSPF, NAT, FTTH, Wi-Fi, DMZ, SD-WAN), quiz | 17 | disponible avec limites | X-01 | Exercices corrigés par le moteur, Wi-Fi et SD-WAN sous forme de quiz |
+| J-02 | Classes, attributions, scores, progression, export des notes | 17 | disponible avec limites | X-03 | Export CSV des meilleures notes depuis les tentatives du moteur |
+| J-03 | Projets partagés, galerie publique sur action explicite, révocation | 17 | disponible avec limites | A-09 | Partages privés révocables et fiches publiques séparées du fichier projet |
+| J-04 | Collaboration (décision dédiée : autorité, conflits, transport) | 17 | disponible avec limites | J-03 | D-093, droit d’édition révocable et conflits de révision, actualisation explicite |
+| K-01 | PWA installable, laboratoire hors ligne, fonctions indisponibles signalées | 18 | disponible avec limites | E-05 | Manifeste et service worker de production, parcours Edge hors ligne avec calcul dans le worker |
+| K-02 | Accessibilité complète, documentation intégrée, tutoriel | 18 | en cours | toutes | Tutoriel intégré et lien d’évitement, audit lecteur d’écran restant |
+| K-03 | CI étendue, tests E2E, politique de données | 18 | en cours | S-02 | Suites compte et hors ligne ajoutées au workflow, exécution distante à vérifier |
 | K-04 | Choix explicite d'une licence avant publication sous licence | 18 | prévu | — | Décision du propriétaire |

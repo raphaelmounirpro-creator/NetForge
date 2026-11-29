@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Link, navigate, usePathname } from "./app/router";
 import { LogoMark } from "./components/brand/Logo";
 import { AccountMenu } from "./features/account/AccountMenu";
+import { Gallery } from "./features/account/ProjectShowcase";
 import { ThemeToggle } from "./features/theme/ThemeToggle";
 import { messages } from "./i18n";
 import { ConfirmEmailPage } from "./pages/ConfirmEmailPage";
@@ -9,6 +10,7 @@ import { EvaluationPage } from "./pages/EvaluationPage";
 import { ExercisesPage } from "./pages/ExercisesPage";
 import { LabPage } from "./pages/LabPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { ClassroomsPage } from "./pages/ClassroomsPage";
 import { ParcoursPage } from "./pages/ParcoursPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordRecoveryPages";
 import { ProjectsPage } from "./pages/ProjectsPage";
@@ -23,10 +25,23 @@ const NAV_ITEMS = [
   { to: "/parcours", label: nav.courses },
 ] as const;
 
+function subscribeConnection(onChange: () => void): () => void {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
+const online = () => navigator.onLine;
+
 function CurrentPage({ pathname }: { pathname: string }) {
   if (pathname === "/laboratoire") return <LabPage />;
   if (pathname === "/projets") return <ProjectsPage />;
   if (pathname === "/parcours") return <ParcoursPage />;
+  if (pathname === "/classes") return <ClassroomsPage />;
+  if (pathname === "/galerie") return <Gallery />;
   if (pathname === "/exercices") return <ExercisesPage exerciseId={null} />;
   const exercise = /^\/exercices\/([0-9a-f-]{36})$/.exec(pathname);
   if (exercise?.[1]) return <ExercisesPage exerciseId={exercise[1]} />;
@@ -44,6 +59,7 @@ function CurrentPage({ pathname }: { pathname: string }) {
 
 export function App() {
   const pathname = usePathname();
+  const connected = useSyncExternalStore(subscribeConnection, online);
 
   useEffect(() => {
     // L'accès invité ouvre directement le laboratoire.
@@ -52,6 +68,7 @@ export function App() {
 
   return (
     <div className="flex h-dvh flex-col">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-canvas focus:p-2 focus:text-text">{app.skipNavigation}</a>
       <header className="shrink-0 border-b border-border bg-canvas">
         {/* Petit écran : la navigation passe sur une seconde ligne, rien ne déborde à 360 px. */}
         <div className="flex min-h-12 flex-wrap items-center gap-x-6 gap-y-1 px-4 py-1 sm:py-0">
@@ -79,7 +96,8 @@ export function App() {
           </div>
         </div>
       </header>
-      <main className="min-h-0 flex-1 overflow-y-auto">
+      {!connected && <p role="status" className="shrink-0 border-b border-border bg-surface px-4 py-2 text-sm text-text">{app.offline}</p>}
+      <main id="main-content" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto">
         <CurrentPage pathname={pathname} />
       </main>
     </div>

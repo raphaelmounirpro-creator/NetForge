@@ -50,6 +50,8 @@ jobs:
       - name: Installer Chromium pour Playwright
         run: pnpm --filter @netforge/web exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      - run: pnpm test:e2e:offline
+      - run: pnpm test:e2e:accounts
       - name: Conserver les traces en cas d'échec
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

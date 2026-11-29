@@ -88,13 +88,19 @@ En production : compte Gmail dédié à NetForge, mot de passe d'application (va
 | Modification depuis une origine étrangère ou sans CSRF | refus | `auth.e2e.test.ts` |
 | HTML/script dans un nom | conservé comme texte (JSON, `nosniff`) | `projects.e2e.test.ts` ; échappement React |
 | Accès aux projets d'un autre compte | refus côté API | `projects.e2e.test.ts` |
-| Consultation après déconnexion | projets du compte fermés, aucune donnée privée en cache (aucun service worker) | `accounts.spec.ts` |
+| Consultation après déconnexion | projets du compte fermés, cache hors ligne limité aux fichiers publics | `accounts.spec.ts` et `offline.spec.ts` |
 | Panne ou absence du courrier | aucun faux succès, aucun compte créé | `auth.e2e.test.ts` |
 | Score déclaré par le navigateur | refusé, note recalculée par le serveur | `exercises.e2e.test.ts` |
 | Critères, réponses, retours, bilans, indices non demandés | absents de toute réponse destinée à l'élève | `exercises.e2e.test.ts` ; `evaluations.spec.ts` |
 | Exercice, publication ou tentative d'un autre compte | 404, fermeture refusée | `exercises.e2e.test.ts` |
 
-Classes et rôles formateur (phase 17) n'existent pas encore : leurs contrôles d'accès seront ajoutés avec eux.
+## Projets partagés et classes
+
+Un projet du compte est privé par défaut. Son propriétaire peut accorder le téléchargement à une adresse vérifiée et, séparément, l’édition. La lecture et l’écriture sont contrôlées par l’API. La révision empêche d’écraser une sauvegarde déjà acceptée. Seul le propriétaire modifie les autorisations ou supprime le projet. Une révocation bloque les nouvelles requêtes et ne peut effacer les copies déjà téléchargées.
+
+Dans une classe, le propriétaire peut gérer les inscriptions, attribuer ses publications et recevoir le suivi des tentatives et des notes. Un élève voit les évaluations de ses classes sans la liste des adresses ni les notes de ses camarades. CSV de notes et copies de projets sont produits sur demande et peuvent contenir des données privées. Ils ne sont pas conservés par le service worker. Les tests d’API vérifient les accès avant attribution, après attribution et après révocation.
+
+L’installation Web conserve des ressources publiques versionnées dans Cache Storage. Les projets locaux sont distincts de ce cache et restent dans IndexedDB sur l’appareil. Les requêtes API et les réponses de compte, de classe ou d’évaluation ne sont jamais ajoutées au cache hors ligne.
 
 ## Limites résiduelles
 

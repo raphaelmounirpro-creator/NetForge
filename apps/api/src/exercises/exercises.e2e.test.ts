@@ -112,6 +112,35 @@ function expectNoSecret(response: { body: unknown }, revealed: readonly (string 
 }
 
 describe("exercices de l'auteur", () => {
+  it("attribue une évaluation en classe et réserve le suivi des notes au formateur", async () => {
+    const owner = await signedIn(test, "formateur@exemple.test");
+    const student = await signedIn(test, "eleve@exemple.test");
+    const stranger = await signedIn(test, "autre@exemple.test");
+    const { code: evaluation } = await publishAs(owner);
+    const created = await owner.post("/api/classes", { name: "Réseaux" });
+    expectStatus(created, 201);
+    const url = `/api/classes/${body<{ id: string }>(created).id}`;
+    expectStatus(await student.get(url), 404);
+    expectStatus(await owner.post(`${url}/membres`, { email: "ELEVE@exemple.test" }), 201);
+    expectStatus(await student.post(`${url}/attributions`, { code: evaluation }), 404);
+    expectStatus(await owner.post(`${url}/attributions`, { code: evaluation }), 201);
+    expect(body(await student.get(url))).toMatchObject({ role: "learner", assignments: [{ code: evaluation }], members: [], grades: [] });
+    expectStatus(await stranger.get(url), 404);
+
+    const { id } = body<{ id: string }>(await student.post(`/api/evaluations/${evaluation}/attempts`));
+    const submitted = await student.post(`/api/attempts/${id}/submission`, { project: exactRoute, answers: rightAnswers });
+    expectStatus(submitted, 200);
+    const { score, max: maxScore } = body<{ result: { score: number; max: number } }>(submitted).result;
+    expect(score).toBe(70);
+    expect(body(await owner.get(url))).toMatchObject({
+      role: "trainer", members: ["eleve@exemple.test"],
+      grades: [{ email: "eleve@exemple.test", code: evaluation, attempts: 1, score, maxScore }],
+    });
+    expectStatus(await owner.post(`${url}/membres/revocation`, { email: "eleve@exemple.test" }), 200);
+    expectStatus(await student.get(url), 404);
+    expect(body(await student.get("/api/classes"))).toEqual({ classes: [] });
+  });
+
   it("exigent une session sur un compte validé", async () => {
     const anonymous = new Browser(test);
     expect((await anonymous.get("/api/exercises")).status).toBe(401);

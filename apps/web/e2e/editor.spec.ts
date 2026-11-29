@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import lanFixture from "./fixtures/routed.nfg.json" with { type: "json" };
 import { createProject, deviceList, expectSaved, propertiesPanel } from "./helpers";
 
 test("notes libres : rédaction, liste, export/réimport, sans effet sur la simulation", async ({ page }) => {
@@ -29,7 +30,7 @@ test("notes libres : rédaction, liste, export/réimport, sans effet sur la simu
   await page.getByRole("button", { name: "Exporter" }).click();
   const text = await (await (await download).createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString("utf8"));
   const exported = JSON.parse(text) as { schemaVersion: number; layout: { annotations: Array<{ text: string }> } };
-  expect(exported.schemaVersion).toBe(42);
+  expect(exported.schemaVersion).toBe(lanFixture.schemaVersion);
   expect(exported.layout.annotations.map((note) => note.text)).toEqual(["Baie B2"]);
   await page.getByRole("link", { name: "Projets" }).click();
   await page.getByTestId("import-input").setInputFiles({ name: "plan.nfg.json", mimeType: "application/json", buffer: Buffer.from(text) });

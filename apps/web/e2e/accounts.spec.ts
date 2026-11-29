@@ -7,6 +7,108 @@ import { PASSWORD, confirm, freshPage, lastLink, register, signIn, uniqueEmail }
  */
 const NEW_PASSWORD = "une toute nouvelle phrase de passe";
 
+test("une classe est accessible à l’élève invité, puis disparaît après son retrait", async ({ page, browser }) => {
+  const ownerEmail = uniqueEmail();
+  const studentEmail = uniqueEmail();
+  const student = await freshPage(browser);
+  try {
+    await register(page, ownerEmail);
+    await confirm(page, ownerEmail);
+    await signIn(page, ownerEmail);
+    await register(student, studentEmail);
+    await confirm(student, studentEmail);
+    await signIn(student, studentEmail);
+
+    await page.getByRole("button", { name: `Compte ${ownerEmail}` }).click();
+    await page.getByRole("link", { name: "Classes", exact: true }).click();
+    await page.getByLabel("Nom de la classe").fill("Télécom");
+    await page.getByRole("button", { name: "Créer la classe" }).click();
+    const classroom = page.getByRole("region", { name: "Télécom" });
+    await classroom.getByLabel("Adresse e-mail de l’élève").fill(studentEmail);
+    await classroom.getByRole("button", { name: "Ajouter l’élève" }).click();
+    await expect(classroom.getByText(studentEmail, { exact: true })).toBeVisible();
+
+    await student.goto("/classes");
+    const learner = student.getByRole("button", { name: "Télécom · Élève" });
+    await learner.click();
+    const studentClass = student.getByRole("region", { name: "Télécom" });
+    await expect(studentClass.getByText("Aucune évaluation attribuée.")).toBeVisible();
+    await expect(studentClass.getByRole("button", { name: "Ajouter l’élève" })).toHaveCount(0);
+
+    await classroom.getByRole("button", { name: `Retirer ${studentEmail} de la classe` }).click();
+    await expect(classroom.getByText(studentEmail, { exact: true })).toHaveCount(0);
+    await student.reload();
+    await expect(student.getByRole("button", { name: "Créer la classe" })).toBeEnabled();
+    await expect(learner).toHaveCount(0);
+  } finally {
+    await student.close();
+  }
+});
+
+test("partage privé entre deux comptes, téléchargement et révocation", async ({ page, browser }) => {
+  const ownerEmail = uniqueEmail();
+  const recipientEmail = uniqueEmail();
+  const recipient = await freshPage(browser);
+  try {
+    await register(page, ownerEmail);
+    await confirm(page, ownerEmail);
+    await signIn(page, ownerEmail);
+    await register(recipient, recipientEmail);
+    await confirm(recipient, recipientEmail);
+    await signIn(recipient, recipientEmail);
+
+    await page.getByRole("button", { name: "Nouveau projet" }).first().click();
+    const create = page.getByRole("dialog", { name: "Nouveau projet" });
+    await create.getByLabel("Nom du projet").fill("Atelier partagé");
+    await create.getByRole("button", { name: "Créer" }).click();
+    await page.getByRole("link", { name: "Projets", exact: true }).click();
+    await page.getByRole("button", { name: "Enregistrer une copie de Atelier partagé dans mon compte" }).click();
+    const owned = page.getByRole("region", { name: "Projets de mon compte" });
+    await owned.getByRole("row", { name: /Atelier partagé/ }).getByRole("button", { name: "Partager", exact: true }).click();
+    const sharing = page.getByRole("dialog", { name: "Partager « Atelier partagé »" });
+    await expect(sharing).toContainText("Ce projet est privé.");
+    await sharing.getByLabel("Titre public").fill("Fiche de l’atelier");
+    await sharing.getByRole("button", { name: "Publier la fiche", exact: true }).click();
+    await expect(sharing).toContainText("Fiche visible dans la galerie publique.");
+    await recipient.goto("/galerie");
+    await expect(recipient.getByRole("heading", { name: "Fiche de l’atelier" })).toBeVisible();
+    await sharing.getByRole("button", { name: "Retirer la fiche", exact: true }).click();
+    await expect(sharing.getByRole("button", { name: "Publier la fiche", exact: true })).toBeEnabled();
+    await recipient.reload();
+    await expect(recipient.getByText("Aucune fiche publique.")).toBeVisible();
+    await sharing.getByLabel("Adresse du destinataire").fill(recipientEmail);
+    await sharing.getByRole("button", { name: "Accorder l’accès" }).click();
+    await expect(sharing.getByRole("list")).toContainText(recipientEmail);
+
+    await recipient.goto("/projets");
+    const received = recipient.getByRole("region", { name: "Projets partagés avec moi" });
+    await expect(received).toContainText("Atelier partagé");
+    const downloadButton = received.getByRole("button", { name: "Télécharger une copie" });
+    const [copy] = await Promise.all([recipient.waitForEvent("download"), downloadButton.click()]);
+    expect(copy.suggestedFilename()).toBe("atelier-partage.nfg.json");
+    await expect(received.getByRole("button", { name: "Ouvrir pour modifier" })).toHaveCount(0);
+    await sharing.getByLabel("Adresse du destinataire").fill(recipientEmail);
+    await sharing.getByRole("checkbox", { name: "Autoriser aussi la modification" }).check();
+    await sharing.getByRole("button", { name: "Accorder l’accès" }).click();
+    await expect(sharing.getByRole("list")).toContainText("Édition");
+    await recipient.reload();
+    await received.getByRole("button", { name: "Ouvrir pour modifier" }).click();
+    await expect(recipient).toHaveURL(/\/laboratoire$/);
+    await recipient.getByRole("region", { name: "Ajouter un équipement" }).getByRole("button", { name: /^PC / }).click();
+    await expect(recipient.getByRole("status").filter({ hasText: "Enregistré dans le compte" })).toBeVisible();
+    await recipient.getByRole("link", { name: "Projets", exact: true }).click();
+    await expect(downloadButton).toBeVisible();
+    await sharing.getByRole("button", { name: `Révoquer l’accès de ${recipientEmail}`, exact: true }).click();
+    await expect(sharing).toContainText("Ce projet est privé.");
+    await downloadButton.click();
+    await expect(received.getByRole("alert")).toContainText("Projet introuvable");
+    await recipient.reload();
+    await expect(received).toContainText("Aucun projet reçu.");
+  } finally {
+    await recipient.close();
+  }
+});
+
 test("inscription, validation par courrier, connexion, projet du compte relu depuis un autre navigateur", async ({ page, browser }) => {
   const email = uniqueEmail();
   await register(page, email);

@@ -14,6 +14,11 @@ if (!rootElement) {
 
 installUnloadProtection();
 installSimulationLifecycle();
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/service-worker.js").catch(() => {
+    // Le laboratoire en ligne reste utilisable lorsque le cache est indisponible.
+  });
+}
 // Session du compte (si l'API répond), puis réouverture des projets de la dernière visite :
 // ceux du compte ne sont relus que si la session est valide.
 void useAccountStore

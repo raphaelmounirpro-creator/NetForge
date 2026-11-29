@@ -1,5 +1,5 @@
-import { evaluateCriteria, measurePower, sameDecibel, type Exercise } from "@netforge/engine";
-import { addStaticRoute, repair, type CommandResult, type NfgDocument } from "@netforge/project";
+import { evaluateCriteria, firewallScenario, lanScenario, measurePower, natScenario, ospfScenario, sameDecibel, type Exercise } from "@netforge/engine";
+import { addStaticRoute, repair, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { exercises, findExercise, invalidExercises } from "./index";
 
@@ -21,12 +21,20 @@ function exercise(id: string): Exercise {
 describe("catalogue des exercices embarqués", () => {
   it("charge tous les exercices sans erreur de format", () => {
     expect(invalidExercises).toEqual([]);
-    expect(exercises.map((item) => item.id)).toEqual(["retour-manquant", "abonne-sans-service"]);
+    expect(exercises.map((item) => item.id)).toEqual([
+      "lan-sans-adresse", "retour-manquant", "abonne-sans-service", "vlan-absent", "ospf-sans-voisins",
+      "nat-retour", "dmz-sans-zone", "wifi-ssid-et-vlan", "sdwan-sondes",
+    ]);
   });
 
   it("chaque critère de correction échoue sur la topologie de départ", () => {
     for (const item of exercises) {
-      const result = evaluateCriteria(item.project, fixCriteria(item));
+      const criteria = fixCriteria(item);
+      if (criteria.length === 0) {
+        expect(item.steps.some((step) => step.kind === "hypothesis")).toBe(true);
+        continue;
+      }
+      const result = evaluateCriteria(item.project, criteria);
       expect(result.ok && result.results.some((criterion) => !criterion.passed), item.id).toBe(true);
     }
   });
@@ -35,6 +43,28 @@ describe("catalogue des exercices embarqués", () => {
     const item = exercise("retour-manquant");
     const fixed = ok(addStaticRoute(item.project, { deviceId: "r2", route: { destination: "10.0.1.0", prefixLength: 24, nextHop: "10.0.12.1" } }));
     const result = evaluateCriteria(fixed, fixCriteria(item));
+    expect(result.ok && result.results.every((criterion) => criterion.passed)).toBe(true);
+  });
+
+  it("« Le VLAN absent du trunk » exige une correction aux deux extrémités", () => {
+    const item = exercise("vlan-absent");
+    const configure = (doc: NfgDocument, deviceId: string) => ok(setSwitchport(doc, {
+      deviceId, portId: "ge24", switchport: { mode: "trunk", nativeVlan: 1, allowedVlans: [10, 20] },
+    }));
+    const half = configure(item.project, "sw1");
+    const unfinished = evaluateCriteria(half, fixCriteria(item));
+    expect(unfinished.ok && unfinished.results.every((criterion) => criterion.passed)).toBe(false);
+    const complete = evaluateCriteria(configure(half, "sw2"), fixCriteria(item));
+    expect(complete.ok && complete.results.every((criterion) => criterion.passed)).toBe(true);
+  });
+
+  it.each([
+    ["lan-sans-adresse", lanScenario()],
+    ["ospf-sans-voisins", ospfScenario()],
+    ["nat-retour", natScenario()],
+    ["dmz-sans-zone", firewallScenario()],
+  ] as const)("%s accepte le réseau corrigé", (id, fixed) => {
+    const result = evaluateCriteria(fixed, fixCriteria(exercise(id)));
     expect(result.ok && result.results.every((criterion) => criterion.passed)).toBe(true);
   });
 

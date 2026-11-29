@@ -109,7 +109,7 @@ const dhcpPoolSchema = z.strictObject({
 const vlanIdSchema = z.int().min(VLAN_MIN).max(VLAN_MAX);
 
 /** Port de switch (v5) : accès dans un VLAN, ou trunk 802.1Q (VLAN natif sans étiquette, VLAN autorisés). */
-const switchportSchema = z.discriminatedUnion("mode", [
+export const switchportSchema = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("access"), vlan: vlanIdSchema }),
   z.strictObject({
     mode: z.literal("trunk"),

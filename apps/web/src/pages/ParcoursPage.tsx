@@ -21,6 +21,12 @@ export function ParcoursPage() {
         <p className="text-text-muted">{t.intro}</p>
         <p className="text-sm text-text-muted">{t.local}</p>
       </header>
+      <details className="rounded-md border border-border bg-surface p-4">
+        <summary className="cursor-pointer font-semibold text-text">{t.firstLab.title}</summary>
+        <ol className="mt-3 list-decimal space-y-2 pl-6 text-sm text-text">
+          {t.firstLab.steps.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+      </details>
       <section aria-labelledby="access-diagrams" className="flex flex-col gap-3 rounded-md border border-border bg-surface p-5">
         <h2 id="access-diagrams" className="text-lg font-semibold text-text">{t.accessDiagrams.title}</h2>
         <p className="text-sm text-text-muted">{t.accessDiagrams.summary}</p>

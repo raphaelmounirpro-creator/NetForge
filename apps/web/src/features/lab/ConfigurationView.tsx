@@ -7,6 +7,7 @@ import { formatLength } from "../optics/format";
 import { formatMeters } from "../../i18n/copper";
 import { useLabStore, type OpenProject } from "./store";
 import { ProjectDocuments } from "./ProjectDocuments";
+import { ConfigurationBatch } from "./ConfigurationBatch";
 
 const t = messages.configuration;
 const cell = "border-b border-border px-3 py-2 text-left align-top";
@@ -28,6 +29,7 @@ export function ConfigurationView({ projectId, project }: { projectId: string; p
   return (
     <div className="h-full overflow-auto p-4">
       <ProjectDocuments key={doc.metadata.id} doc={doc} />
+      <ConfigurationBatch key={`batch-${projectId}`} projectId={projectId} disabled={project.access !== "editor"} />
       <section aria-labelledby="config-devices">
         <h2 id="config-devices" className="text-base font-semibold text-text">
           {t.devicesTitle}

@@ -16,6 +16,7 @@ import { useSimulationStore, type SimulationSession } from "./store";
 import { TraceJournal } from "./TraceJournal";
 import { WaitingHint } from "./WaitingHint";
 import { useObservationStore, type DockTab } from "./observation";
+import { DefensiveReport } from "./DefensiveReport";
 import { HOST_TIMING } from "@netforge/engine";
 
 const t = messages.simulation;
@@ -144,6 +145,7 @@ export function SimulationView({ projectId, project }: { projectId: string; proj
                 { id: "console", label: messages.console.tab },
                 { id: "supervision", label: t.supervision.tab },
                 { id: "calculators", label: t.calculators.tab },
+                { id: "defense", label: messages.defensiveReport.tab },
               ]}
               selected={dock}
               onSelect={(tab) => {
@@ -162,6 +164,8 @@ export function SimulationView({ projectId, project }: { projectId: string; proj
                     <LinkSupervision session={own} />
                   ) : dock === "calculators" ? (
                     <NetworkCalculators document={project.document} />
+                  ) : dock === "defense" ? (
+                    <DefensiveReport session={own} />
                   ) : (
                     <ConsolePanel projectId={projectId} project={project} />
                   )}
