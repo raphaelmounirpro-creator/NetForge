@@ -58,6 +58,7 @@ import {
   type Fiber,
   type Copper,
   type StaticRoute,
+  arpBindingsSchema,
 } from "./schema.js";
 import { STP_DEFAULT_PRIORITY, STP_PRIORITY_MAX, STP_PRIORITY_STEP, isStpPriority } from "./stp.js";
 import { validateDocument } from "./validation.js";
@@ -579,6 +580,19 @@ export function setDhcpGuard(doc: NfgDocument, params: { deviceId: string; trust
   const current = doc.configurations[deviceId] ?? emptyConfig();
   const { dhcpTrustedPorts: _previous, ...config } = current;
   const updated = ports === null ? config : { ...config, dhcpTrustedPorts: ports };
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [deviceId]: updated } });
+}
+
+/** Associations ARP statiques, au format VLAN/IPv4=MAC. */
+export function setArpBindings(doc: NfgDocument, params: { deviceId: string; bindings: readonly string[] }): CommandResult {
+  const { deviceId, bindings } = params;
+  const device = findDevice(doc, deviceId);
+  if (!device) return deviceNotFound(deviceId);
+  const current = doc.configurations[deviceId] ?? emptyConfig();
+  const { arpBindings: _previous, ...config } = current;
+  const rules = [...new Set(bindings.map((value) => value.toLowerCase()))].sort();
+  if (!arpBindingsSchema.safeParse(rules).success) return fail(error("config.invalid-arp-bindings", { deviceId, deviceName: device.name }));
+  const updated = rules.length === 0 ? config : { ...config, arpBindings: rules };
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [deviceId]: updated } });
 }
 

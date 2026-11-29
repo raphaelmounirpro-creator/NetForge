@@ -186,6 +186,7 @@ const LOSS_OR_ERROR_CODES: ReadonlySet<TraceCode> = new Set<TraceCode>([
   "vlan.not-allowed",
   "switch.mac-limit",
   "switch.dhcp-untrusted",
+  "switch.arp-binding",
   "vlan.no-subinterface",
   "nic.tagged-dropped",
   "arp.queue-full",

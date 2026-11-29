@@ -29,6 +29,7 @@ import {
   setPortLabel,
   setMacLimit,
   setDhcpGuard,
+  setArpBindings,
   effectiveMedium,
   FILTER_PORTS,
   isLineFilter,
@@ -121,6 +122,7 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
   const technology = ponTechnologyOf(device.model);
   const serial = project.document.configurations[device.id]?.serialNumber ?? "";
   const trustedPorts = project.document.configurations[device.id]?.dhcpTrustedPorts;
+  const arpBindings = project.document.configurations[device.id]?.arpBindings?.join(",") ?? "";
   return (
     <div className="flex flex-col gap-4 p-4">
       <SingleFieldForm
@@ -205,6 +207,20 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
             const ports = text === "" ? null : text === t.noTrustedPort ? [] : text.split(",").map((port) => port.trim());
             return useLabStore.getState().apply(projectId, (doc) => setDhcpGuard(doc, { deviceId: device.id, trustedPorts: ports }));
           }}
+        />
+      )}
+      {model.kind === "switch" && !isManagedModel(device.model) && (
+        <SingleFieldForm
+          key={`arp-bindings-${arpBindings}`}
+          label={t.arpBindings}
+          hint={t.arpBindingsHint}
+          initial={arpBindings}
+          submitText={t.saveArpBindings}
+          disabled={!editable}
+          onApply={(value) => useLabStore.getState().apply(projectId, (doc) => setArpBindings(doc, {
+            deviceId: device.id,
+            bindings: value.trim() === "" ? [] : value.split(",").map((binding) => binding.trim()),
+          }))}
         />
       )}
       {model.kind === "switch" && (

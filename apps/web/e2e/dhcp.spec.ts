@@ -33,6 +33,25 @@ test("le switch journalise le refus d'une réponse DHCP sur un port hors de la l
   await expect(journal.getByRole("button", { name: /SW1 bloque la réponse DHCP OFFER/ }).first()).toBeVisible();
 });
 
+test("le diagnostic défensif explique le refus d’une association ARP statique", async ({ page }) => {
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  await selectDevice(page, "SW1");
+  const panel = propertiesPanel(page);
+  await panel.getByRole("tab", { name: "Général", exact: true }).click();
+  await panel.getByLabel("Associations ARP autorisées", { exact: true }).fill("1/192.168.1.101=02:aa:bb:cc:dd:ee");
+  await panel.getByRole("button", { name: "Régler l’inspection ARP", exact: true }).click();
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await finish(page);
+  await tab(page, "Console").click();
+  await dock(page).getByLabel("Équipement", { exact: true }).selectOption({ label: "PC1" });
+  await line(page, "ping 192.168.1.101 -n 1");
+  await finish(page);
+  await tab(page, "Diagnostic défensif").click();
+  await expect(dock(page).getByRole("list").getByText(/192\.168\.1\.101.*VLAN 1/).first()).toBeVisible();
+});
+
 test("DHCP : DORA inspectable, baux, routage, libération et renouvellement par formulaire et console", async ({ page }) => {
   await page.goto("/projets");
   await page.getByTestId("import-input").setInputFiles(fixture);

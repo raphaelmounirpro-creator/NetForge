@@ -47,6 +47,8 @@ Le format v49 ajoute une limite de 1 à 64 adresses MAC distinctes par port Ethe
 
 Le format v50 ajoute une liste de ports DHCP de confiance aux switches non gérés. Le moteur vérifie les réponses DHCP avant apprentissage MAC et explique les refus dans le journal, la supervision du lien et le diagnostic défensif. Les projets existants gardent le filtrage désactivé.
 
+Le format v51 ajoute l’inspection d’associations IPv4–MAC statiques par VLAN. Le formulaire Général du switch et la console appliquent la même configuration. Le switch signale un écart dans le journal, la supervision du lien et le diagnostic défensif. La prochaine tranche porte sur les règles de prévention d’intrusion du simulateur et leur justification dans le diagnostic.
+
 ## Phase 17 — Classes et partage
 
 Le catalogue local inclut des exercices LAN, VLAN, OSPF, NAT, FTTH et DMZ ainsi que des quiz Wi-Fi et SD-WAN. Les classes permettent à un formateur d’ajouter des élèves par adresse vérifiée, d’attribuer ses évaluations publiées et d’exporter les meilleures notes et le nombre de tentatives. Seul le formateur voit la liste des élèves et les notes. Le retrait d’un élève retire l’accès à la classe. Le cycle de vie du lien d’évaluation publié reste géré par le formateur dans l’éditeur d’évaluations.

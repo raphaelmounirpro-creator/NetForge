@@ -85,6 +85,7 @@ export const TRACE_CODES = [
   "vlan.not-allowed",
   "switch.mac-limit",
   "switch.dhcp-untrusted",
+  "switch.arp-binding",
   "vlan.no-subinterface",
   "nic.tagged-dropped",
   // Spanning Tree 802.1D

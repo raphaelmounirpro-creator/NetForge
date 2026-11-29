@@ -49,6 +49,7 @@ export const ISSUE_CODES = [
   "config.not-ip-capable",
   "config.gateway-not-supported",
   "config.invalid-subinterface",
+  "config.invalid-arp-bindings",
   "config.subinterface-not-supported",
   "config.switchports-not-supported",
   "config.stp-not-supported",

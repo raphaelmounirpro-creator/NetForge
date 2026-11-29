@@ -33,7 +33,7 @@ import { compareExtensions, PHONE_NUMBER_PATTERN, SIP_EXTENSION_PATTERN, SIP_MAX
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 50;
+export const CURRENT_SCHEMA_VERSION = 51;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -78,6 +78,10 @@ const portIdSchema = z.string().regex(/^[a-z]{1,8}\d{0,3}$/, "identifiant de por
 /** Interface : port physique, ou sous-interface « port.vlan » d'un routeur (v6). */
 const interfaceIdSchema = z.string().regex(/^[a-z]{1,8}\d{0,3}(?:\.\d{1,4})?$/, "identifiant d'interface invalide");
 const ipv4AddressSchema = z.string().refine(isIpv4Address, "adresse IPv4 invalide");
+export const arpBindingsSchema = z.array(z.string().refine((rule) => {
+  const match = /^([1-9][0-9]{0,3})\/([0-9.]+)=([0-9a-f]{2}(?::[0-9a-f]{2}){5})$/.exec(rule);
+  return match !== null && Number(match[1]) <= 4094 && isIpv4Address(match[2] ?? "");
+}, "association ARP invalide")).max(64);
 const ponSerialSchema = z.string().regex(PON_SERIAL_PATTERN, "numéro de série PON invalide");
 const cloudSerialSchema = z.string().regex(CLOUD_SERIAL_PATTERN, "numéro de série d'équipement géré invalide");
 /** Débits d'un service en kbit/s (v14). */
@@ -294,6 +298,7 @@ const deviceConfigSchema = z.strictObject({
   switchports: z.record(portIdSchema, switchportSchema),
   macLimits: z.record(portIdSchema, z.int().min(1).max(64)).optional(),
   dhcpTrustedPorts: z.array(portIdSchema).max(64).optional(),
+  arpBindings: arpBindingsSchema.optional(),
   /** Spanning Tree 802.1D (switches uniquement ; null ailleurs) : activation et priorité du pont. */
   stp: z
     .strictObject({

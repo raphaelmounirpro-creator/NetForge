@@ -167,7 +167,7 @@ Le [bilan Cisco, Meraki et Fortinet](constructeurs.md) recense les fonctions gé
 | DOC-02 | Nomenclature CSV/Excel, quantités, longueurs, prix modifiables, dossier technique | 15 | disponible | A-EQ-04 | CSV et SpreadsheetML issus du modèle, prix de session validés dans Excel |
 | AUT-01 | API de configuration, scénarios de scripts déclaratifs, IoT, SDN simplifié | 16 | en cours | O-05 | Lots JSON bornés et atomiques pour l’IPv4, les passerelles et les ports de switch |
 | SEC-01 | Attaques simulées (usurpation ARP, DHCP pirate, saturation MAC, scan, DoS) | 16 | prévu | P-03 | Aucun paquet réel émis |
-| SEC-02 | Protections (port security, DHCP snooping, inspection ARP, IPS) et rapports | 16 | en cours | SEC-01 | Limite MAC et filtrage des réponses DHCP à l’entrée du switch, rapport du moteur et comparaison pédagogique sur des états prédéfinis |
+| SEC-02 | Protections (port security, DHCP snooping, inspection ARP, IPS) et rapports | 16 | en cours | SEC-01 | Limite MAC, réponses DHCP et associations ARP statiques à l’entrée du switch. IPS à vérifier ensuite avec le diagnostic du moteur. |
 | J-01 | Bibliothèque d'exercices (LAN, VLAN, OSPF, NAT, FTTH, Wi-Fi, DMZ, SD-WAN), quiz | 17 | disponible avec limites | X-01 | Exercices corrigés par le moteur, Wi-Fi et SD-WAN sous forme de quiz |
 | J-02 | Classes, attributions, scores, progression, export des notes | 17 | disponible avec limites | X-03 | Export CSV des meilleures notes depuis les tentatives du moteur |
 | J-03 | Projets partagés, galerie publique sur action explicite, révocation | 17 | disponible avec limites | A-09 | Partages privés révocables et fiches publiques séparées du fichier projet |

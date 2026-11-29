@@ -73,6 +73,7 @@ import {
   setSwitchport,
   setMacLimit,
   setDhcpGuard,
+  setArpBindings,
   type CommandResult,
   setCopper,
 } from "./commands.js";
@@ -972,6 +973,19 @@ const COMMANDS: readonly CommandSpec[] = [
       if (sub && ports.includes(sub.parent)) return ok({ kind: "interface", portId: subinterfaceId(sub.parent, sub.vlan) });
       if (!ports.includes(port)) return fail(mode, "cli.unknown-port", { port: args[0] ?? "", ports: ports.join(", ") });
       return ok({ kind: "interface", portId: port });
+    },
+  },
+  {
+    id: "arp-inspection",
+    words: ["arp-inspection"],
+    syntax: "<vlan/ipv4=mac,...|off>",
+    modes: ["config"],
+    devices: ["switch"],
+    required: ["associations"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      const value = args[0] ?? "";
+      return ok(mode, { edit: (doc) => setArpBindings(doc, { deviceId: device.id, bindings: value === "off" ? [] : value.split(",") }) });
     },
   },
   {
@@ -2822,6 +2836,7 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     lines.push(`route add ${route.destination}/${String(route.prefixLength)} via ${route.nextHop}`);
   }
   if (config?.dhcpTrustedPorts !== undefined) lines.push(`dhcp-guard ${config.dhcpTrustedPorts.join(",") || "none"}`);
+  if (config?.arpBindings?.length) lines.push(`arp-inspection ${config.arpBindings.join(",")}`);
   // Service DNS : activé (même sans nom), puis ses enregistrements par nom.
   if (config?.dnsRecords) {
     lines.push("dns enable");

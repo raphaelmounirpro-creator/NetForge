@@ -5412,6 +5412,14 @@ export class Simulation {
           return;
         }
       }
+      if (packet.kind === "arp" && config?.arpBindings !== undefined) {
+        const source = `${String(vlan)}/${packet.senderIp}=`;
+        const bindings = config.arpBindings.filter((binding) => binding.startsWith(source));
+        if (bindings.length > 0 && !bindings.includes(source + packet.senderMac)) {
+          this.emit("switch.arp-binding", { ip: packet.senderIp, mac: packet.senderMac, vlan, linkId }, { device, port, exchange, pdu: frame });
+          return;
+        }
+      }
       const limit = config?.macLimits?.[portId];
       if (limit !== undefined && (!stp || stp.state === "learning" || stp.state === "forwarding")) {
         const learned = new Set<MacAddress>();

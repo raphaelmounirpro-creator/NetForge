@@ -239,6 +239,16 @@ describe("console : VLAN", () => {
     expect(session(noTrust, "sw1", ["configure", "dhcp-guard off", "end"]).doc.configurations["sw1"]?.dhcpTrustedPorts).toBeUndefined();
   });
 
+  it("inspection ARP : configure, rejoue et retire une association statique", () => {
+    const initial = base();
+    const binding = "1/192.168.1.11=02:aa:bb:cc:dd:ee";
+    const configured = session(initial, "sw1", ["configure", `arp-inspection ${binding}`, "end"]).doc;
+    expect(configured.configurations["sw1"]?.arpBindings).toEqual([binding]);
+    expect(session(initial, "sw1", configurationCommands(configured, "sw1")).doc).toEqual(configured);
+    expect(session(configured, "sw1", ["configure", "arp-inspection off", "end"]).doc).toEqual(initial);
+    expect(() => session(initial, "sw1", ["configure", "arp-inspection 4095/192.168.1.11=02:aa:bb:cc:dd:ee"])).toThrow("config.invalid-arp-bindings");
+  });
+
   it("sous-interface de routeur : invite, adresse, document identique au formulaire", () => {
     const run = session(base(), "r1", ["configure", "interface ge0.10", "address 192.168.10.1/24"]);
     const router = base().topology.devices.find((device) => device.id === "r1");

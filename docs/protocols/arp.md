@@ -36,3 +36,9 @@ Entre la couche 3 (adresse IP du prochain saut) et la couche 2 (adresse MAC de l
 
 - [lan.test.ts](../../packages/engine/src/lan.test.ts) : résolution ARP avant l'écho ICMP (ordre des décisions), réutilisation avant expiration, expiration à 60 s puis nouvelle résolution, abandon après 3 requêtes vers un PC non câblé.
 - [routing.test.ts](../../packages/engine/src/routing.test.ts) : résolution du prochain saut (la passerelle, pas la destination), « hôte inaccessible » renvoyé par le routeur.
+
+## Inspection des associations ARP
+
+Dans l’onglet Général d’un switch non géré, renseigner jusqu’à 64 associations au format `VLAN/IPv4=MAC`, séparées par des virgules. La console accepte la même liste avec `arp-inspection` et la retire avec `arp-inspection off`.
+
+Un switch compare l’adresse MAC annoncée par l’émetteur dans une requête ou une réponse ARP aux valeurs autorisées pour l’adresse IP dans le VLAN d’entrée. En cas d’écart, il journalise le refus et écarte la trame avant l’apprentissage MAC. Les adresses IP sans association déclarée suivent la commutation habituelle. Les associations sont statiques et l’inspection est désactivée par défaut.

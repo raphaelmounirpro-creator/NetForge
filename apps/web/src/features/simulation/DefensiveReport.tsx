@@ -11,6 +11,7 @@ const limit = 40;
 const blocked = new Set<TraceCode>([
   "fw.local-denied", "fw.no-session", "fw.deny", "fw.reject", "fw.blocked",
   "fw.domain-isolated", "vlan.tagged-dropped", "vlan.not-allowed", "vpn.esp-dropped", "switch.mac-limit", "switch.dhcp-untrusted",
+  "switch.arp-binding",
 ]);
 
 export function DefensiveReport({ session }: { session: SimulationSession }) {
