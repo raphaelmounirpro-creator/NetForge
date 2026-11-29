@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { propertiesPanel, selectDevice } from "./helpers";
 
 /*
@@ -23,6 +24,29 @@ async function request(page: Page, url: string): Promise<void> {
   await form.getByRole("button", { name: "Envoyer la requête", exact: true }).click();
   await finish(page);
 }
+
+test("IPS simulé : requête normale, signature fictive et motif du diagnostic exporté", async ({ page }) => {
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  const results = actions(page).getByRole("list", { name: "Résultats des tests de connexion" });
+  await request(page, "http://actu.example/");
+  await expect(results).toContainText("Réponse 200");
+  await request(page, "http://actu.example/?test=%3Cscript");
+  await expect(results).toContainText("signature IPS : NF-1002");
+  await dock(page).getByRole("tab", { name: "Diagnostic défensif", exact: true }).click();
+  const report = dock(page).getByRole("region", { name: "Diagnostic défensif", exact: true });
+  await expect(report.getByRole("list").getByRole("listitem")).toHaveCount(1);
+  await expect(report.getByRole("list")).toContainText("signature IPS : NF-1002");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    report.getByRole("button", { name: "Exporter le diagnostic en JSON", exact: true }).click(),
+  ]);
+  const exported = await readFile(await download.path(), "utf8");
+  expect(exported).toContain('"code": "fw.blocked"');
+  expect(exported).toContain('signature IPS : NF-1002');
+});
 
 test("profils de sécurité : site autorisé, catégorie bloquée, fichier de test arrêté ; profil au formulaire, journal et console", async ({ page }) => {
   await page.goto("/projets");

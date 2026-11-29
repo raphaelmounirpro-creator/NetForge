@@ -47,7 +47,9 @@ Le format v49 ajoute une limite de 1 à 64 adresses MAC distinctes par port Ethe
 
 Le format v50 ajoute une liste de ports DHCP de confiance aux switches non gérés. Le moteur vérifie les réponses DHCP avant apprentissage MAC et explique les refus dans le journal, la supervision du lien et le diagnostic défensif. Les projets existants gardent le filtrage désactivé.
 
-Le format v51 ajoute l’inspection d’associations IPv4–MAC statiques par VLAN. Le formulaire Général du switch et la console appliquent la même configuration. Le switch signale un écart dans le journal, la supervision du lien et le diagnostic défensif. La prochaine tranche porte sur les règles de prévention d’intrusion du simulateur et leur justification dans le diagnostic.
+Le format v51 ajoute l’inspection d’associations IPv4–MAC statiques par VLAN. Le formulaire Général du switch et la console appliquent la même configuration. Le switch signale un écart dans le journal, la supervision du lien et le diagnostic défensif.
+
+Le parcours Edge de l’IPS vérifie une réponse HTTP 200 pour une requête normale, le refus d’une requête contenant la signature fictive NF-1002 et la présence du motif dans le diagnostic affiché et l’export JSON.
 
 ## Phase 17 — Classes et partage
 
