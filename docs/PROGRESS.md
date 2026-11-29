@@ -51,7 +51,9 @@ Le format v51 ajoute l’inspection d’associations IPv4–MAC statiques par VL
 
 Le parcours Edge de l’IPS vérifie une réponse HTTP 200 pour une requête normale, le refus d’une requête contenant la signature fictive NF-1002 et la présence du motif dans le diagnostic affiché et l’export JSON.
 
-Le catalogue 23 et le format v52 ajoutent le capteur Ethernet IOT-1. Le scénario de référence envoie un relevé par requête HTTP simulée vers un collecteur du VLAN 30. Le retrait du VLAN 30 sur le trunk d’arrivée empêche l’échange et déclenche le refus VLAN dans le journal. Le capteur utilise la pile IPv4 existante et le collecteur est un hôte HTTP simulé. Le SDN reste ouvert.
+Le catalogue 23 et le format v52 ajoutent le capteur Ethernet IOT-1. Le scénario de référence envoie un relevé par requête HTTP simulée vers un collecteur du VLAN 30. Le retrait du VLAN 30 sur le trunk d’arrivée empêche l’échange et déclenche le refus VLAN dans le journal. Le capteur utilise la pile IPv4 existante et le collecteur est un hôte HTTP simulé.
+
+Le SDN simplifié ajoute l’opération `vlan-policy` aux lots JSON v1 de la vue Configuration. Une configuration access ou trunk s’applique aux ports explicitement ciblés dans le projet. Chaque cible compte dans la limite de 32 changements par lot. Le premier refus annule l’ensemble et indique le rang du changement dans la liste des ports à configurer.
 
 ## Phase 17 — Classes et partage
 

@@ -16,6 +16,63 @@ const side = (page: Page) => page.getByRole("complementary", { name: "État d'ex
 const dockTab = (page: Page, name: string) => page.getByRole("tablist", { name: "Résultats de la simulation" }).getByRole("tab", { name });
 const pings = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });
 
+test("une politique VLAN centralisée configure deux switches et refuse une cible inconnue sans effet", async ({ page }) => {
+  const project = {
+    ...vlanFixture,
+    configurations: {
+      ...vlanFixture.configurations,
+      pc4: {
+        ...vlanFixture.configurations.pc4,
+        interfaces: { eth0: { ipv4: { address: "192.168.20.14", prefixLength: 24 }, dhcp: false } },
+      },
+    },
+  };
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles({
+    name: "politique-vlan.nfg.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(project)),
+  });
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  const policy = {
+    operation: "vlan-policy",
+    targets: [{ deviceId: "sw1", portId: "ge24" }, { deviceId: "sw2", portId: "ge24" }],
+    switchport: { mode: "trunk", nativeVlan: 1, allowedVlans: [20] },
+  };
+  const batch = page.getByRole("region", { name: "Configuration par lot", exact: true });
+  async function apply(value: typeof policy) {
+    await page.getByRole("tab", { name: "Configuration", exact: true }).click();
+    await batch.getByLabel("Lot JSON", { exact: true }).fill(JSON.stringify({ version: 1, changes: [value] }));
+    await batch.getByRole("button", { name: "Appliquer le lot", exact: true }).click();
+  }
+
+  await apply({ ...policy, targets: [{ deviceId: "sw1", portId: "ge24" }, { deviceId: "sw2", portId: "absent" }] });
+  await expect(batch.getByRole("alert")).toContainText("Le changement 2 a été refusé");
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await dockTab(page, "Pings").click();
+  await ping(page, "192.168.10.13");
+  await expect(pings(page)).toContainText("1 reçu(s), 0 perdu(s)");
+  await apply(policy);
+  await expect(batch.getByRole("status")).toContainText("Changements traités : 2");
+
+  await page.getByRole("tab", { name: "Topologie", exact: true }).click();
+  const panel = propertiesPanel(page);
+  for (const name of ["SW1", "SW2"]) {
+    await selectDevice(page, name);
+    await panel.getByRole("tab", { name: "Interfaces", exact: true }).click();
+    await expect(panel.getByRole("group", { name: "Port ge24", exact: true }).getByLabel("VLAN autorisés", { exact: true })).toHaveValue("20");
+  }
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration", exact: true }).click();
+  await dockTab(page, "Pings").click();
+  await actions(page).getByLabel("Depuis", { exact: true }).selectOption("pc1");
+  await ping(page, "192.168.10.13");
+  await expect(pings(page)).toContainText("0 reçu(s), 1 perdu(s)");
+  await actions(page).getByLabel("Depuis", { exact: true }).selectOption("pc2");
+  await ping(page, "192.168.20.14");
+  await expect(pings(page)).toContainText("1 reçu(s), 0 perdu(s)");
+});
+
 test("la limite MAC réglée au formulaire peut être retirée à la console", async ({ page }) => {
   await page.goto("/projets");
   await page.getByTestId("import-input").setInputFiles(fixture("vlan.nfg.json"));

@@ -37,6 +37,10 @@ export function ConfigurationBatch({ projectId, disabled }: { projectId: string;
         <summary>{t.example}</summary>
         <pre className="overflow-auto py-2 font-mono text-xs">{t.exampleJson}</pre>
       </details>
+      <details className="text-sm">
+        <summary>{t.policyTitle}</summary>
+        <pre className="overflow-auto py-2 font-mono text-xs">{t.policyExample}</pre>
+      </details>
       <label htmlFor="configuration-batch-input" className="block text-sm text-text">{t.input}</label>
       <textarea
         id="configuration-batch-input"

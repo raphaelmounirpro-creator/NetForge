@@ -32,4 +32,18 @@ describe("configuration déclarative", () => {
       expect(applyConfigurationBatch(doc, text)).toEqual({ ok: false, reason: "shape" });
     }
   });
+
+  it("applique une politique VLAN commune à plusieurs switches et annule le lot si une cible est invalide", () => {
+    const original = projectWith(["sw1", "S-24"], ["sw2", "S-24"]);
+    const snapshot = JSON.stringify(original);
+    const targets = [{ deviceId: "sw1", portId: "ge1" }, { deviceId: "sw2", portId: "ge1" }];
+    const policy = { operation: "vlan-policy", targets, switchport: vlan.switchport };
+    const expected = targets.reduce((doc, target) => expectOk(setSwitchport(doc, { ...target, switchport: vlan.switchport })), original);
+    expect(applyConfigurationBatch(original, batch(policy))).toMatchObject({ ok: true, count: 2, document: expected });
+    expect(applyConfigurationBatch(original, batch({ ...policy, targets: [...targets, { deviceId: "sw2", portId: "absent" }] })))
+      .toMatchObject({ ok: false, reason: "command", index: 3 });
+    expect(applyConfigurationBatch(original, batch({ ...policy, targets: [...targets, targets[0]] }))).toEqual({ ok: false, reason: "shape" });
+    expect(applyConfigurationBatch(original, batch(...Array.from({ length: 17 }, () => policy)))).toEqual({ ok: false, reason: "shape" });
+    expect(JSON.stringify(original)).toBe(snapshot);
+  });
 });
