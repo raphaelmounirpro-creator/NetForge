@@ -35,6 +35,11 @@ async function line(page: Page, device: string, command: string): Promise<void> 
   await dock(page).getByRole("textbox").press("Enter");
 }
 
+async function pingFromConsole(page: Page): Promise<void> {
+  await line(page, "SRV", "ping 10.0.0.2 -n 1");
+  await bar(page).getByRole("button", { name: "Terminer les échanges", exact: true }).click();
+}
+
 async function simulate(page: Page, reset: boolean): Promise<void> {
   await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();
   if (reset) await page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration" }).click();
@@ -52,8 +57,7 @@ test("ligne VDSL2 : synchronisation estimée expliquée, ping à travers modem e
   await simulate(page, false);
   await expect(dock(page)).toContainText("La ligne DSLAM1 dsl1 ↔ BOX1 dsl0 se synchronise en VDSL2 (17a) : 30,0 Mbit/s descendant, 6,0 Mbit/s montant");
   await expect(actions(page)).toContainText("VDSL2 (17a) 30,0 ↓ 6,0 ↑ Mbit/s");
-  await line(page, "SRV", "ping 10.0.0.2 -n 1");
-  await finish(page);
+  await pingFromConsole(page);
   await expect(log(page)).toContainText("1 envoyé(s), 1 reçu(s)");
   await line(page, "BOX1", "show dsl");
   await expect(log(page)).toContainText("VDSL2 (17a) synchronisé : 30,0 Mbit/s descendant, 6,0 Mbit/s montant (estimation NetForge)");
@@ -83,8 +87,7 @@ test("ligne coupée par le formateur : aucune synchronisation expliquée, ping e
   await expect(faults).toContainText("Ligne coupée à 400 m de DSLAM1");
   await simulate(page, false);
   await expect(dock(page)).toContainText("Aucun lien sur le câble DSLAM1 dsl1 ↔ BOX1 dsl0 : aucun signal reçu : la ligne est interrompue.");
-  await line(page, "SRV", "ping 10.0.0.2 -n 1");
-  await finish(page);
+  await pingFromConsole(page);
   await expect(log(page)).toContainText("0 reçu(s)");
 
   await selectLine(page);
