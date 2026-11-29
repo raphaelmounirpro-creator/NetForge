@@ -40,6 +40,7 @@ const IP_ENTRIES: readonly Entry[] = [
   { model: "CAMPUS-CX-12P-2XGH", label: t.campusCx12P2XGH, hint: t.campusCx12P2XGHHint, icon: Network },
   { model: "CAMPUS-48P-4X", label: t.campus48P, hint: t.campus48PHint, icon: Network },
   { model: "PC-100", label: t.pcFast, hint: t.pcFastHint, icon: Monitor },
+  { model: "IOT-1", label: t.iotSensor, hint: t.iotSensorHint, icon: Monitor },
   { model: "SC-24P", label: t.managedSwitch, hint: t.managedSwitchHint, icon: CloudCog },
   { model: "R-200", label: t.router, hint: t.routerHint, icon: Router },
   { model: "R-300", label: t.routerSfp, hint: t.routerSfpHint, icon: Router },

@@ -263,6 +263,8 @@ export const fr = {
     switchFast: "Switch S-8",
     switchFastHint: "Ancien commutateur 10/100, 8 ports, sans croisement automatique",
     pcFast: "PC-100",
+    iotSensor: "Capteur IoT Ethernet",
+    iotSensorHint: "Capteur simulé avec un port RJ45 10/100 Mb/s.",
     pcFastHint: "Ancien poste 10/100, sans croisement automatique",
     router: "Routeur R-200",
     routerHint: "Routeur 4 ports",

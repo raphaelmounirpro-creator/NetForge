@@ -51,6 +51,8 @@ Le format v51 ajoute l’inspection d’associations IPv4–MAC statiques par VL
 
 Le parcours Edge de l’IPS vérifie une réponse HTTP 200 pour une requête normale, le refus d’une requête contenant la signature fictive NF-1002 et la présence du motif dans le diagnostic affiché et l’export JSON.
 
+Le catalogue 23 et le format v52 ajoutent le capteur Ethernet IOT-1. Le scénario de référence envoie un relevé par requête HTTP simulée vers un collecteur du VLAN 30. Le retrait du VLAN 30 sur le trunk d’arrivée empêche l’échange et déclenche le refus VLAN dans le journal. Le capteur utilise la pile IPv4 existante et le collecteur est un hôte HTTP simulé. Le SDN reste ouvert.
+
 ## Phase 17 — Classes et partage
 
 Le catalogue local inclut des exercices LAN, VLAN, OSPF, NAT, FTTH et DMZ ainsi que des quiz Wi-Fi et SD-WAN. Les classes permettent à un formateur d’ajouter des élèves par adresse vérifiée, d’attribuer ses évaluations publiées et d’exporter les meilleures notes et le nombre de tentatives. Seul le formateur voit la liste des élèves et les notes. Le retrait d’un élève retire l’accès à la classe. Le cycle de vie du lien d’évaluation publié reste géré par le formateur dans l’éditeur d’évaluations.

@@ -1,0 +1,300 @@
+{
+  "format": "netforge-project",
+  "schemaVersion": 52,
+  "models": {
+    "catalog": 23
+  },
+  "metadata": {
+    "id": "scenario-iot",
+    "name": "Capteur et collecteur IoT",
+    "description": "",
+    "createdAt": "2026-11-11T08:00:00.000Z",
+    "updatedAt": "2026-11-11T08:00:00.000Z"
+  },
+  "topology": {
+    "devices": [
+      {
+        "id": "sensor",
+        "model": "IOT-1",
+        "name": "SENSOR",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      },
+      {
+        "id": "collector",
+        "model": "PC",
+        "name": "COLLECTOR",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      },
+      {
+        "id": "sw1",
+        "model": "S-24",
+        "name": "SW1",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      },
+      {
+        "id": "sw2",
+        "model": "S-24",
+        "name": "SW2",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "endpoints": [
+          {
+            "deviceId": "sensor",
+            "portId": "eth0"
+          },
+          {
+            "deviceId": "sw1",
+            "portId": "ge1"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null,
+        "line": null
+      },
+      {
+        "id": "l2",
+        "endpoints": [
+          {
+            "deviceId": "collector",
+            "portId": "eth0"
+          },
+          {
+            "deviceId": "sw2",
+            "portId": "ge1"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null,
+        "line": null
+      },
+      {
+        "id": "l3",
+        "endpoints": [
+          {
+            "deviceId": "sw1",
+            "portId": "ge24"
+          },
+          {
+            "deviceId": "sw2",
+            "portId": "ge24"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null,
+        "line": null
+      }
+    ]
+  },
+  "configurations": {
+    "sensor": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.0.2.10",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": [],
+      "voicePriority": false
+    },
+    "collector": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.0.2.20",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [
+        {
+          "protocol": "tcp",
+          "port": 80
+        }
+      ],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": [],
+      "voicePriority": false
+    },
+    "sw1": {
+      "interfaces": {},
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {
+        "ge1": {
+          "mode": "access",
+          "vlan": 30
+        },
+        "ge24": {
+          "mode": "trunk",
+          "nativeVlan": 1,
+          "allowedVlans": [
+            30
+          ]
+        }
+      },
+      "stp": {
+        "enabled": false,
+        "priority": 32768
+      },
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": [],
+      "voicePriority": false
+    },
+    "sw2": {
+      "interfaces": {},
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {
+        "ge1": {
+          "mode": "access",
+          "vlan": 30
+        },
+        "ge24": {
+          "mode": "trunk",
+          "nativeVlan": 1,
+          "allowedVlans": [
+            30
+          ]
+        }
+      },
+      "stp": {
+        "enabled": false,
+        "priority": 32768
+      },
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": [],
+      "voicePriority": false
+    }
+  },
+  "faults": [],
+  "physical": {
+    "places": [],
+    "racks": [],
+    "placements": {}
+  },
+  "cloud": null,
+  "layout": {
+    "devices": {
+      "sensor": {
+        "x": 100,
+        "y": 320
+      },
+      "collector": {
+        "x": 640,
+        "y": 320
+      },
+      "sw1": {
+        "x": 100,
+        "y": 150
+      },
+      "sw2": {
+        "x": 640,
+        "y": 150
+      }
+    },
+    "annotations": []
+  }
+}

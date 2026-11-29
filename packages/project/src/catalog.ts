@@ -32,7 +32,7 @@ import type { DslTechnology } from "./dsl.js";
  * Version 21 : deux variantes Campus fixes avec emplacements SFP28.
  * Version 22 : quatre switches Campus compacts avec liaisons montantes cuivre et SFP+.
  */
-export const CATALOG_VERSION = 22;
+export const CATALOG_VERSION = 23;
 
 export type DeviceKind =
   | "pc"
@@ -335,6 +335,7 @@ export function canSourcePoe(modelId: DeviceModelId, portId: string): boolean {
 export const DEVICE_MODELS = {
   PC: { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost) },
   "PC-100": { kind: "pc", namePrefix: "PC", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.fastHost) },
+  "IOT-1": { kind: "pc", namePrefix: "IOT", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.fastHost) },
   "CLOUD-1": { kind: "cloud", namePrefix: "CLOUD", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
   "S-24": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), rackUnits: 1 },
   "S-8": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("fe", 1, 8, COPPER_PROFILES.fastSwitch), rackUnits: 1 },

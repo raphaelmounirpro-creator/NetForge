@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 51,
+  "schemaVersion": 52,
   "models": {
-    "catalog": 22
+    "catalog": 23
   },
   "metadata": {
     "id": "vrrp",

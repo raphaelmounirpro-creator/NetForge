@@ -48,6 +48,33 @@ test("IPS simulé : requête normale, signature fictive et motif du diagnostic e
   expect(exported).toContain('signature IPS : NF-1002');
 });
 
+test("le capteur envoie un relevé au collecteur puis le trunk isole le VLAN 30", async ({ page }) => {
+  const iotFixture = new URL("./fixtures/iot.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(iotFixture);
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  const client = actions(page).getByLabel("Client", { exact: true });
+  await client.selectOption("sensor");
+  await request(page, "http://192.0.2.20/?temperature=21");
+  await expect(actions(page).getByRole("list", { name: "Résultats des tests de connexion" })).toContainText("Réponse 200");
+
+  await page.getByRole("tab", { name: "Topologie", exact: true }).click();
+  await selectDevice(page, "SW2");
+  const panel = propertiesPanel(page);
+  await panel.getByRole("tab", { name: "Interfaces", exact: true }).click();
+  const trunk = panel.getByRole("group", { name: "Port ge24", exact: true });
+  await trunk.getByLabel("VLAN autorisés", { exact: true }).fill("40");
+  await trunk.getByRole("button", { name: "Appliquer", exact: true }).click();
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration", exact: true }).click();
+  await client.selectOption("sensor");
+  await request(page, "http://192.0.2.20/?temperature=21");
+  await dock(page).getByRole("tab", { name: "Journal", exact: true }).click();
+  const journal = page.getByRole("list", { name: "Journal des décisions du moteur", exact: true });
+  await expect(journal.getByRole("button", { name: /SW2 refuse sur ge24 une trame du VLAN 30/ }).first()).toBeVisible();
+});
+
 test("profils de sécurité : site autorisé, catégorie bloquée, fichier de test arrêté ; profil au formulaire, journal et console", async ({ page }) => {
   await page.goto("/projets");
   await page.getByTestId("import-input").setInputFiles(fixture);

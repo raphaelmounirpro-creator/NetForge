@@ -25,6 +25,12 @@ describe("export puis import .nfg.json", () => {
     expect(result.ok && result.document).toEqual(doc);
   });
 
+  it("ouvre un projet v51 du catalogue 22 avec le catalogue qui contient le capteur", () => {
+    const doc = sampleProject();
+    const migrated = parseNfgText(JSON.stringify({ ...doc, schemaVersion: 51, models: { catalog: 22 } }));
+    expect(migrated.ok && migrated.document).toEqual(doc);
+  });
+
   it("produit un nom de fichier sûr", () => {
     const doc = { ...sampleProject(), metadata: { ...sampleProject().metadata, name: "Fibre · Immeuble Été" } };
     expect(exportFileName(doc)).toBe("fibre-immeuble-ete.nfg.json");

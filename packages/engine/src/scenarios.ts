@@ -134,6 +134,18 @@ export function appsScenario(options: { serverGateway?: boolean } = {}): NfgDocu
   return builder.build();
 }
 
+export function iotScenario(options: { isolated?: boolean } = {}): NfgDocument {
+  return new ScenarioBuilder("scenario-iot", "Capteur et collecteur IoT")
+    .device("sensor", "IOT-1", 100, 320).device("collector", "PC", 640, 320)
+    .device("sw1", "S-24", 100, 150).device("sw2", "S-24", 640, 150)
+    .link("sensor", "eth0", "sw1", "ge1").link("collector", "eth0", "sw2", "ge1")
+    .link("sw1", "ge24", "sw2", "ge24")
+    .access("sw1", "ge1", 30).access("sw2", "ge1", 30)
+    .trunk("sw1", "ge24", [30]).trunk("sw2", "ge24", options.isolated ? [40] : [30])
+    .ip("sensor", "eth0", "192.0.2.10/24").ip("collector", "eth0", "192.0.2.20/24")
+    .listen("collector", "tcp", 80).build();
+}
+
 /**
  * Pare-feu NG-100 (v18) : LAN 192.168.1.0/24 (PC1, admin ping sur ge0), DMZ
  * 10.0.0.0/24 (SRV : TCP 80 et 443, UDP 123), WAN 203.0.113.0/30 vers R1 et
