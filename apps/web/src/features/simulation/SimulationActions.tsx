@@ -4,7 +4,7 @@ import { useId, useMemo, useState, type SubmitEvent } from "react";
 import { Button } from "../../components/ui/Button";
 import { TextField } from "../../components/ui/TextField";
 import { compareNames, messages } from "../../i18n";
-import { formatCommandError } from "../../i18n/simulation";
+import { formatCommandError, pingResolutionLine, pingSummary } from "../../i18n/simulation";
 import { ConnectionTest } from "./ConnectionTest";
 import { VpnClient } from "./VpnClient";
 import { WifiClient } from "./WifiClient";
@@ -31,7 +31,9 @@ function PingForm({ session, disabled }: { session: SimulationSession; disabled:
   const [error, setError] = useState<string | null>(null);
   /** Ping programmé alors que la simulation est en pause : rappel tant qu'il n'a pas démarré. */
   const [queuedId, setQueuedId] = useState<string | null>(null);
-  const waiting = queuedId !== null && session.pings[queuedId]?.done === false;
+  const queued = queuedId === null ? undefined : session.pings[queuedId];
+  const waiting = queued?.done === false;
+  const result = queued?.done ? (pingSummary(queued)?.summary ?? pingResolutionLine(queued)?.text) : undefined;
   const selected = pcs.some((pc) => pc.deviceId === source) ? source : (pcs[0]?.deviceId ?? "");
 
   if (pcs.length === 0) return <p className="text-sm text-text-muted">{t.pingNoPc}</p>;
@@ -102,6 +104,7 @@ function PingForm({ session, disabled }: { session: SimulationSession; disabled:
       <p aria-live="polite" className="text-xs text-text-muted">
         {waiting && session.mode === "paused" ? t.pingQueued : ""}
       </p>
+      <p role="status" className="sr-only">{result}</p>
     </form>
   );
 }

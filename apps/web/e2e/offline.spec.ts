@@ -68,11 +68,12 @@ test("le laboratoire et son moteur restent utilisables hors ligne sans cache des
   const pings = page.getByRole("tab", { name: "Pings", exact: true });
   await expect(pings).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByText(/1 envoyé.*0 reçu.*1 perdu/)).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Pings", exact: true }).getByText(/1 envoyé.*0 reçu.*1 perdu/)).toBeVisible();
   const guide = page.getByRole("region", { name: "Guide de l'exercice", exact: true });
   await focusWithTab(page, guide.getByRole("button", { name: "Vérifier", exact: true }));
   await page.keyboard.press("Enter");
   await expect(guide).toContainText("Étape 2 sur 5");
+  await expect(guide.getByRole("status").filter({ hasText: "Constaté" })).toContainText("Étape 2 sur 5 : Identifier le blocage");
   await expect(guide.getByRole("heading", { name: "Exercice : Le VLAN absent du trunk", exact: true })).toBeVisible();
   await expect(guide.getByRole("group", { name: /Que faut-il comparer à chaque extrémité du lien/ })
     .getByRole("radio", { name: "Les VLAN autorisés sur les ports trunk.", exact: true })).toBeVisible();

@@ -24,7 +24,7 @@ import { useExerciseStore } from "./progress";
 
 const t = messages.exercises;
 
-type Feedback = { readonly tone: "success" | "error"; readonly lines: readonly string[] } | null;
+type Feedback = { readonly tone: "success" | "error"; readonly lines: readonly string[]; readonly nextStep?: string } | null;
 
 interface StepProps<K extends ExerciseStep["kind"]> {
   readonly projectId: string;
@@ -37,7 +37,7 @@ interface StepProps<K extends ExerciseStep["kind"]> {
 
 function FeedbackLine({ feedback }: { feedback: Feedback }) {
   return (
-    <div role="status" aria-live="polite" className="text-sm">
+    <div role="status" aria-live="polite" aria-atomic="true" className="text-sm">
       {feedback && (
         <div className={feedback.tone === "success" ? "text-success" : "text-danger"}>
           {feedback.lines.map((line, index) => (
@@ -46,6 +46,7 @@ function FeedbackLine({ feedback }: { feedback: Feedback }) {
               {line}
             </p>
           ))}
+          {feedback.nextStep && <span className="sr-only">{feedback.nextStep}</span>}
         </div>
       )}
     </div>
@@ -247,8 +248,11 @@ function Guide({ projectId, project, exercise, progress }: { projectId: string; 
   const succeed = (points: number, message: string) => {
     const earned = [...progress.earned];
     earned[index] = points;
-    save({ ...progress, earned, step: Math.min(index + 1, exercise.steps.length - 1) });
-    setFeedback({ tone: "success", lines: [message] });
+    const nextIndex = Math.min(index + 1, exercise.steps.length - 1);
+    save({ ...progress, earned, step: nextIndex });
+    const next = exercise.steps[nextIndex];
+    const nextStep = next ? fill(t.stepOf, { current: nextIndex + 1, total: exercise.steps.length, title: next.title }) : undefined;
+    setFeedback({ tone: "success", lines: [message], ...(nextStep ? { nextStep } : {}) });
   };
   const fail = (lines: readonly string[]) => {
     const attempts = [...progress.attempts];
