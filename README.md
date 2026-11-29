@@ -150,4 +150,4 @@ docs/               Suivi, feuille de route, décisions, design, protocoles
 
 ## Licence
 
-Non choisie. Aucune licence n'est accordée tant qu'elle n'a pas été décidée explicitement (voir la feuille de route, K-04).
+Le code et la documentation originale de NetForge sont distribués sous [licence MIT](LICENSE). Les composants tiers sont soumis à leurs licences respectives.
