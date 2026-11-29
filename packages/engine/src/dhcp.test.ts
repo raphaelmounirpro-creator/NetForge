@@ -1,4 +1,4 @@
-import { setDhcpPool, setInterfaceDhcp, type NfgDocument } from "@netforge/project";
+import { setDhcpGuard, setDhcpPool, setInterfaceDhcp, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { dhcpScenario, ScenarioBuilder } from "./scenarios.js";
 import { advanceTo, command, find, ping, settle, start } from "./test-support/helpers.js";
@@ -9,6 +9,24 @@ const client = (sim: Simulation, id = "pc1") => sim.snapshot().devices.find((d) 
 const server = (sim: Simulation) => sim.snapshot().devices.find((d) => d.deviceId === "r1")?.dhcpServer;
 
 describe("DHCP : attribution déterministe et échanges réels", () => {
+  it.each([["ge3", true], ["ge1", false]] as const)("filtre les réponses DHCP avec %s comme port de confiance", (port, allowed) => {
+    const doc = setDhcpGuard(dhcpScenario(), { deviceId: "sw1", trustedPorts: [port] });
+    if (!doc.ok) throw new Error("Configuration du switch refusée");
+    const sim = start(doc.document);
+    const trace = settle(sim);
+    const rejects = find(trace, "switch.dhcp-untrusted", "sw1");
+    expect(find(trace, "dhcp.offer-sent", "r1").length).toBeGreaterThan(0);
+    if (allowed) {
+      expect(rejects).toEqual([]);
+      expect(client(sim)?.lease?.address).toBe("192.168.1.100");
+      expect(client(sim, "pc2")?.lease?.address).toBe("192.168.1.101");
+    } else {
+      expect(rejects[0]).toMatchObject({ params: { message: "OFFER", linkId: "l3" } });
+      expect(client(sim)).toMatchObject({ phase: "failed", lease: null });
+      expect(client(sim, "pc2")).toMatchObject({ phase: "failed", lease: null });
+    }
+  });
+
   it("échange DORA, attribue deux adresses distinctes et route vers un réseau distant sans modifier le projet", () => {
     const doc = dhcpScenario();
     const original = JSON.stringify(doc);

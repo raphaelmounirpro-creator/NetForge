@@ -5402,7 +5402,17 @@ export class Simulation {
       if (vlan === null) return;
       // STP : un port qui ne transmet pas écarte la trame (en apprentissage, il retient la source).
       const stp = this.stpPorts.get(stpPortKey(device.id, port.portId));
-      const limit = this.configurations[device.id]?.macLimits?.[portId];
+      const config = this.configurations[device.id];
+      const trusted = config?.dhcpTrustedPorts;
+      const packet = frame.payload;
+      if (trusted !== undefined && !trusted.includes(portId) && packet.kind === "ipv4" && packet.payload.kind === "udp") {
+        const dhcp = packet.payload.payload;
+        if (dhcp.kind === "dhcp" && (dhcp.type === "offer" || dhcp.type === "ack" || dhcp.type === "nak")) {
+          this.emit("switch.dhcp-untrusted", { message: dhcp.type.toUpperCase(), vlan, linkId }, { device, port, exchange, pdu: frame });
+          return;
+        }
+      }
+      const limit = config?.macLimits?.[portId];
       if (limit !== undefined && (!stp || stp.state === "learning" || stp.state === "forwarding")) {
         const learned = new Set<MacAddress>();
         for (const entry of this.state(device.id).macTable.values()) {

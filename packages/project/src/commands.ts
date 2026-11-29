@@ -563,6 +563,25 @@ export function setDhcpPool(doc: NfgDocument, params: { deviceId: string; interf
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, dhcpPools } } });
 }
 
+/** Filtrage DHCP actif avec la liste des ports de confiance, ou null pour le désactiver. */
+export function setDhcpGuard(doc: NfgDocument, params: { deviceId: string; trustedPorts: readonly string[] | null }): CommandResult {
+  const { deviceId, trustedPorts } = params;
+  const device = findDevice(doc, deviceId);
+  if (!device) return deviceNotFound(deviceId);
+  const issue = { deviceId, deviceName: device.name };
+  const model = getModel(device.model);
+  if (model.kind !== "switch") return fail(error("config.switchports-not-supported", issue));
+  if (isManagedModel(device.model)) return fail(error("cloud.managed-device", issue));
+  const ports = trustedPorts === null ? null : [...new Set(trustedPorts)].sort();
+  for (const portId of ports ?? []) {
+    if (!findPort(device.model, portId)) return fail(error("config.unknown-port", { ...issue, portId }));
+  }
+  const current = doc.configurations[deviceId] ?? emptyConfig();
+  const { dhcpTrustedPorts: _previous, ...config } = current;
+  const updated = ports === null ? config : { ...config, dhcpTrustedPorts: ports };
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [deviceId]: updated } });
+}
+
 /** Limite d’apprentissage d’un port de switch, ou null pour la retirer. */
 export function setMacLimit(doc: NfgDocument, params: { deviceId: string; portId: string; limit: number | null }): CommandResult {
   const { deviceId, portId, limit } = params;

@@ -28,6 +28,7 @@ import {
   setLinkLabel,
   setPortLabel,
   setMacLimit,
+  setDhcpGuard,
   effectiveMedium,
   FILTER_PORTS,
   isLineFilter,
@@ -119,6 +120,7 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
   const editable = project.access === "editor";
   const technology = ponTechnologyOf(device.model);
   const serial = project.document.configurations[device.id]?.serialNumber ?? "";
+  const trustedPorts = project.document.configurations[device.id]?.dhcpTrustedPorts;
   return (
     <div className="flex flex-col gap-4 p-4">
       <SingleFieldForm
@@ -188,6 +190,21 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
           initial={serial}
           disabled={!editable}
           onApply={(value) => useLabStore.getState().apply(projectId, (doc) => setOntSerial(doc, { deviceId: device.id, serial: value }))}
+        />
+      )}
+      {model.kind === "switch" && !isManagedModel(device.model) && (
+        <SingleFieldForm
+          key={`dhcp-guard-${JSON.stringify(trustedPorts)}`}
+          label={t.dhcpGuard}
+          hint={t.dhcpGuardHint}
+          initial={trustedPorts === undefined ? "" : trustedPorts.join(",") || t.noTrustedPort}
+          submitText={t.saveDhcpGuard}
+          disabled={!editable}
+          onApply={(value) => {
+            const text = value.trim().toLowerCase();
+            const ports = text === "" ? null : text === t.noTrustedPort ? [] : text.split(",").map((port) => port.trim());
+            return useLabStore.getState().apply(projectId, (doc) => setDhcpGuard(doc, { deviceId: device.id, trustedPorts: ports }));
+          }}
         />
       )}
       {model.kind === "switch" && (

@@ -45,6 +45,8 @@ Le diagnostic défensif recense les refus VLAN, pare-feu et VPN dans la fenêtre
 
 Le format v49 ajoute une limite de 1 à 64 adresses MAC distinctes par port Ethernet de switch non géré. Le formulaire, la console et les commandes de rejeu utilisent la même configuration. Le moteur applique la limite avant apprentissage et retransmission. Une source déjà apprise reste admise et une entrée expirée libère une place. Le comptage est commun aux VLAN d’un même port. Le refus est expliqué dans le journal, le diagnostic défensif et la supervision du lien. Les anciens projets importés conservent leur comportement. L’IoT, le SDN et les autres protections d’accès restent ouverts.
 
+Le format v50 ajoute une liste de ports DHCP de confiance aux switches non gérés. Le moteur vérifie les réponses DHCP avant apprentissage MAC et explique les refus dans le journal, la supervision du lien et le diagnostic défensif. Les projets existants gardent le filtrage désactivé.
+
 ## Phase 17 — Classes et partage
 
 Le catalogue local inclut des exercices LAN, VLAN, OSPF, NAT, FTTH et DMZ ainsi que des quiz Wi-Fi et SD-WAN. Les classes permettent à un formateur d’ajouter des élèves par adresse vérifiée, d’attribuer ses évaluations publiées et d’exporter les meilleures notes et le nombre de tentatives. Seul le formateur voit la liste des élèves et les notes. Le retrait d’un élève retire l’accès à la classe. Le cycle de vie du lien d’évaluation publié reste géré par le formateur dans l’éditeur d’évaluations.

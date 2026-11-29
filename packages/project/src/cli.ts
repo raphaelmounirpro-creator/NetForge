@@ -72,6 +72,7 @@ import {
   setStp,
   setSwitchport,
   setMacLimit,
+  setDhcpGuard,
   type CommandResult,
   setCopper,
 } from "./commands.js";
@@ -971,6 +972,20 @@ const COMMANDS: readonly CommandSpec[] = [
       if (sub && ports.includes(sub.parent)) return ok({ kind: "interface", portId: subinterfaceId(sub.parent, sub.vlan) });
       if (!ports.includes(port)) return fail(mode, "cli.unknown-port", { port: args[0] ?? "", ports: ports.join(", ") });
       return ok({ kind: "interface", portId: port });
+    },
+  },
+  {
+    id: "dhcp-guard",
+    words: ["dhcp-guard"],
+    syntax: "<ports|none|off>",
+    modes: ["config"],
+    devices: ["switch"],
+    required: ["ports"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      const value = args[0] ?? "";
+      const trustedPorts = value === "off" ? null : value === "none" ? [] : value.split(",");
+      return ok(mode, { edit: (doc) => setDhcpGuard(doc, { deviceId: device.id, trustedPorts }) });
     },
   },
   {
@@ -2806,6 +2821,7 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
   for (const route of config?.staticRoutes ?? []) {
     lines.push(`route add ${route.destination}/${String(route.prefixLength)} via ${route.nextHop}`);
   }
+  if (config?.dhcpTrustedPorts !== undefined) lines.push(`dhcp-guard ${config.dhcpTrustedPorts.join(",") || "none"}`);
   // Service DNS : activé (même sans nom), puis ses enregistrements par nom.
   if (config?.dnsRecords) {
     lines.push("dns enable");

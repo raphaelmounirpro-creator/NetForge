@@ -40,3 +40,9 @@ Le journal relie les décisions d'une transaction `dhcp-N`. Le panneau d'exécut
 - `packages/engine/src/evaluation.test.ts` : changements DHCP interdits sans fonction « addressing ».
 - `apps/web/src/i18n/simulation.test.ts` : explications sur traces réelles et couches UDP/DHCP.
 - `apps/web/e2e/dhcp.spec.ts` : formulaires, console, baux, inspecteur, ping distant et épuisement.
+
+## Filtrage des réponses sur le switch
+
+Le filtrage est désactivé par défaut. Dans les propriétés du switch non géré, renseigner les ports de confiance séparés par des virgules. La valeur `aucun` active le filtrage sans autoriser de port. En mode configuration de la console, utiliser `dhcp-guard ge3`, `dhcp-guard none` ou `dhcp-guard off`.
+
+Le contrôle s'applique à tous les VLAN du switch. Les réponses OFFER, ACK et NAK sont admises sur les ports de confiance. Les requêtes des clients suivent les règles habituelles de commutation. Ce modèle ne tient pas de table de liaisons DHCP et ne traite pas l'option 82. [Référence Cisco sur le DHCP snooping](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9200/software/release/26-x/configuration_guide/ip/b_26x_ip_9200_cg/configuring_dhcp.html)

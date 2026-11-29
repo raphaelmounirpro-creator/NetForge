@@ -229,6 +229,16 @@ describe("console : VLAN", () => {
     expect(session(viaCli, "sw1", ["configure", "interface ge1", "mac-limit off", "end"]).doc).toEqual(initial);
   });
 
+  it("filtrage DHCP : liste de confiance, rejeu, liste vide et désactivation", () => {
+    const initial = base();
+    const viaCli = session(initial, "sw1", ["configure", "dhcp-guard ge2,ge1,ge2", "end"]).doc;
+    expect(viaCli.configurations["sw1"]?.dhcpTrustedPorts).toEqual(["ge1", "ge2"]);
+    expect(session(initial, "sw1", configurationCommands(viaCli, "sw1")).doc).toEqual(viaCli);
+    const noTrust = session(viaCli, "sw1", ["configure", "dhcp-guard none", "end"]).doc;
+    expect(noTrust.configurations["sw1"]?.dhcpTrustedPorts).toEqual([]);
+    expect(session(noTrust, "sw1", ["configure", "dhcp-guard off", "end"]).doc.configurations["sw1"]?.dhcpTrustedPorts).toBeUndefined();
+  });
+
   it("sous-interface de routeur : invite, adresse, document identique au formulaire", () => {
     const run = session(base(), "r1", ["configure", "interface ge0.10", "address 192.168.10.1/24"]);
     const router = base().topology.devices.find((device) => device.id === "r1");

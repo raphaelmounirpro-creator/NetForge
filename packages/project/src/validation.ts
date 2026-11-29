@@ -801,11 +801,11 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
         }
       }
       if (config.stp !== null && model.kind !== "switch") issues.push(error("config.stp-not-supported", { deviceId: device.id, deviceName: device.name }));
-      const switchportIds = new Set([...Object.keys(config.switchports), ...Object.keys(config.macLimits ?? {})]);
-      if (config.macLimits && Object.keys(config.macLimits).length > 0 && isManagedModel(device.model)) {
+      const switchportIds = new Set([...Object.keys(config.switchports), ...Object.keys(config.macLimits ?? {}), ...(config.dhcpTrustedPorts ?? [])]);
+      if ((Object.keys(config.macLimits ?? {}).length > 0 || config.dhcpTrustedPorts !== undefined) && isManagedModel(device.model)) {
         issues.push(error("cloud.managed-device", { deviceId: device.id, deviceName: device.name }));
       }
-      if (switchportIds.size > 0 && model.kind !== "switch") {
+      if ((switchportIds.size > 0 || config.dhcpTrustedPorts !== undefined) && model.kind !== "switch") {
         issues.push(error("config.switchports-not-supported", { deviceId: device.id, deviceName: device.name }));
       }
       for (const portId of switchportIds) {

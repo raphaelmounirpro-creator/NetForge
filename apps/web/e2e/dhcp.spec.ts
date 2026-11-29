@@ -17,6 +17,22 @@ async function finish(page: Page): Promise<void> {
   await expect(bar(page)).toContainText("Tous les échanges en cours sont calculés");
 }
 
+test("le switch journalise le refus d'une réponse DHCP sur un port hors de la liste de confiance", async ({ page }) => {
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  await selectDevice(page, "SW1");
+  const panel = propertiesPanel(page);
+  await panel.getByRole("tab", { name: "Général", exact: true }).click();
+  await panel.getByLabel("Ports DHCP de confiance", { exact: true }).fill("aucun");
+  await panel.getByRole("button", { name: "Régler le filtrage DHCP", exact: true }).click();
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await finish(page);
+  await tab(page, "Journal").click();
+  const journal = page.getByRole("list", { name: "Journal des décisions du moteur", exact: true });
+  await expect(journal.getByRole("button", { name: /SW1 bloque la réponse DHCP OFFER/ }).first()).toBeVisible();
+});
+
 test("DHCP : DORA inspectable, baux, routage, libération et renouvellement par formulaire et console", async ({ page }) => {
   await page.goto("/projets");
   await page.getByTestId("import-input").setInputFiles(fixture);
