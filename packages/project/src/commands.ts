@@ -563,6 +563,24 @@ export function setDhcpPool(doc: NfgDocument, params: { deviceId: string; interf
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, dhcpPools } } });
 }
 
+/** Limite d’apprentissage d’un port de switch, ou null pour la retirer. */
+export function setMacLimit(doc: NfgDocument, params: { deviceId: string; portId: string; limit: number | null }): CommandResult {
+  const { deviceId, portId, limit } = params;
+  const device = findDevice(doc, deviceId);
+  if (!device) return deviceNotFound(deviceId);
+  const issue = { deviceId, deviceName: device.name, portId };
+  if (getModel(device.model).kind !== "switch") return fail(error("config.switchports-not-supported", issue));
+  if (isManagedModel(device.model)) return fail(error("cloud.managed-device", issue));
+  if (!findPort(device.model, portId)) return fail(error("config.unknown-port", issue));
+  if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 64)) return fail(error("switch.invalid-mac-limit", issue));
+  const current = doc.configurations[deviceId] ?? emptyConfig();
+  const { macLimits, ...config } = current;
+  const { [portId]: _previous, ...otherPorts } = macLimits ?? {};
+  const limits = limit === null ? otherPorts : { ...otherPorts, [portId]: limit };
+  const updated = Object.keys(limits).length ? { ...config, macLimits: limits } : config;
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [deviceId]: updated } });
+}
+
 /**
  * Port de switch (VLAN) : accès dans un VLAN, trunk (VLAN natif, VLAN
  * autorisés), ou null pour revenir au défaut (accès VLAN 1).

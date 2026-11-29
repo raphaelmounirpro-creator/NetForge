@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cliPrompt, complete, configurationCommands, interpret, OPERATION_MODE, type CliMode, type CliResult } from "./cli.js";
-import { addStaticRoute, connectDevices, setDefaultGateway, setInterfaceIpv4, setSwitchport, type CommandResult } from "./commands.js";
+import { addStaticRoute, connectDevices, setDefaultGateway, setInterfaceIpv4, setMacLimit, setSwitchport, type CommandResult } from "./commands.js";
 import type { NfgDocument } from "./schema.js";
 import { expectOk, projectWith } from "./test-helpers.js";
 
@@ -218,6 +218,15 @@ describe("console : VLAN", () => {
     // « trunk » seul : VLAN natif 1, tous les VLAN autorisés.
     const plain = session(base(), "sw1", ["configure", "interface ge2", "trunk"]).doc;
     expect(plain.configurations["sw1"]?.switchports["ge2"]).toEqual({ mode: "trunk", nativeVlan: 1, allowedVlans: "all" });
+  });
+
+  it("limite MAC : configuration, réexport et retrait par la console", () => {
+    const initial = base();
+    const command = expectOk(setMacLimit(initial, { deviceId: "sw1", portId: "ge1", limit: 2 }));
+    const viaCli = session(initial, "sw1", ["configure", "interface ge1", "mac-limit 2", "end"]).doc;
+    expect(viaCli).toEqual(command);
+    expect(session(initial, "sw1", configurationCommands(viaCli, "sw1")).doc).toEqual(viaCli);
+    expect(session(viaCli, "sw1", ["configure", "interface ge1", "mac-limit off", "end"]).doc).toEqual(initial);
   });
 
   it("sous-interface de routeur : invite, adresse, document identique au formulaire", () => {

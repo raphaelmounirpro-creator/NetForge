@@ -27,6 +27,7 @@ import {
   passThroughPort,
   setLinkLabel,
   setPortLabel,
+  setMacLimit,
   effectiveMedium,
   FILTER_PORTS,
   isLineFilter,
@@ -359,6 +360,21 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                     portId={port.id}
                     current={switchportOf(config?.switchports, port.id)}
                     disabled={!editable}
+                  />
+                )}
+                {model.kind === "switch" && !isManagedModel(device.model) && (
+                  <SingleFieldForm
+                    key={`mac-limit-${port.id}-${String(config?.macLimits?.[port.id] ?? "")}`}
+                    label={t.macLimit}
+                    hint={t.macLimitHint}
+                    initial={String(config?.macLimits?.[port.id] ?? "")}
+                    submitText={t.applyMacLimit}
+                    disabled={!editable}
+                    onApply={(value) => {
+                      const input = value.trim();
+                      const limit = input === "" ? null : /^\d+$/.test(input) ? Number(input) : Number.NaN;
+                      return useLabStore.getState().apply(projectId, (doc) => setMacLimit(doc, { deviceId: device.id, portId: port.id, limit }));
+                    }}
                   />
                 )}
                 {model.kind === "pc" && <DhcpMode projectId={projectId} deviceId={device.id} portId={port.id} automatic={config?.interfaces[port.id]?.dhcp ?? false} disabled={!editable} />}

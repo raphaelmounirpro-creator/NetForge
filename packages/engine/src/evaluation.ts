@@ -43,7 +43,7 @@ import { createSimulation } from "./simulation.js";
  * Version 15 : profils de sécurité simulés du pare-feu (format v20), protégés
  * par « firewall » ; requêtes web simulées et numéros de séquence TCP suivis.
  */
-export const EVALUATOR_VERSION = 15;
+export const EVALUATOR_VERSION = 16;
 
 export const EVALUATION_LIMITS = {
   /** Équipements et liens du projet soumis. */
@@ -230,8 +230,8 @@ function addressingOf(doc: NfgDocument): string {
 function switchingOf(doc: NfgDocument): string {
   return stable(
     sortedEntries(doc.configurations)
-      .filter(([, config]) => Object.keys(config.switchports).length > 0 || config.stp !== null)
-      .map(([id, config]) => [id, sortedEntries(config.switchports), config.stp]),
+      .filter(([, config]) => Object.keys(config.switchports).length > 0 || config.stp !== null || Object.keys(config.macLimits ?? {}).length > 0)
+      .map(([id, config]) => [id, sortedEntries(config.switchports), config.stp, sortedEntries(config.macLimits ?? {})]),
   );
 }
 

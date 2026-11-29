@@ -41,6 +41,12 @@ it("ouvre un projet v47 avec son switch Campus SFP28", () => {
   expect(migrated.ok && migrated.document).toEqual(original);
 });
 
+it("migre le format v48 sans activer de limite MAC", () => {
+  const original = projectWith(["sw1", "S-24"]);
+  const migrated = parseNfgValue({ ...original, schemaVersion: 48 });
+  expect(migrated.ok && migrated.document).toEqual(original);
+});
+
 /** Document écrit à la main au format version 1 (phase 1), sans routes statiques. */
 const versionOne = {
   format: "netforge-project",

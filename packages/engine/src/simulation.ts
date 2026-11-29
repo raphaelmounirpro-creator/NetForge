@@ -1166,6 +1166,7 @@ export class Simulation {
   readonly seed: number;
   readonly parameters: SimulationParameters;
   private readonly network: RuntimeNetwork;
+  private readonly configurations: NfgDocument["configurations"];
   private readonly prng: Prng;
   private readonly queue = new EventQueue<QueuedEvent>();
   private readonly cancelled = new Set<number>();
@@ -1275,6 +1276,7 @@ export class Simulation {
     this.parameters = { ...DEFAULT_PARAMETERS, ...rest, limits: { ...DEFAULT_PARAMETERS.limits, ...limits } };
     this.prng = Prng.fromSeed(this.seed);
     this.network = buildNetwork(doc);
+    this.configurations = doc.configurations;
     for (const device of this.network.devices.values()) {
       this.states.set(device.id, {
         macTable: new Map(),
@@ -5400,6 +5402,17 @@ export class Simulation {
       if (vlan === null) return;
       // STP : un port qui ne transmet pas écarte la trame (en apprentissage, il retient la source).
       const stp = this.stpPorts.get(stpPortKey(device.id, port.portId));
+      const limit = this.configurations[device.id]?.macLimits?.[portId];
+      if (limit !== undefined && (!stp || stp.state === "learning" || stp.state === "forwarding")) {
+        const learned = new Set<MacAddress>();
+        for (const entry of this.state(device.id).macTable.values()) {
+          if (entry.portId === portId) learned.add(entry.mac);
+        }
+        if (!learned.has(frame.source) && learned.size >= limit) {
+          this.emit("switch.mac-limit", { mac: frame.source, limit, linkId }, { device, port, exchange, pdu: frame });
+          return;
+        }
+      }
       if (stp && stp.state !== "forwarding") {
         if (stp.state === "learning") this.learnMac(device, this.state(device.id), port, frame.source, vlan, { device, port, exchange, pdu: frame });
         this.emit("stp.discarded", { state: stp.state, role: stp.role }, { device, port, exchange, pdu: frame });

@@ -184,6 +184,7 @@ const LOSS_OR_ERROR_CODES: ReadonlySet<TraceCode> = new Set<TraceCode>([
   "eth.lost-in-transit",
   "vlan.tagged-dropped",
   "vlan.not-allowed",
+  "switch.mac-limit",
   "vlan.no-subinterface",
   "nic.tagged-dropped",
   "arp.queue-full",

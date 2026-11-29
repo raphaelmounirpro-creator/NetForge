@@ -33,7 +33,7 @@ import { compareExtensions, PHONE_NUMBER_PATTERN, SIP_EXTENSION_PATTERN, SIP_MAX
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 48;
+export const CURRENT_SCHEMA_VERSION = 49;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -292,6 +292,7 @@ const deviceConfigSchema = z.strictObject({
   staticRoutes: z.array(staticRouteSchema).max(LIMITS.maxStaticRoutes),
   /** Ports de switch (switches uniquement) ; un port absent est en accès dans le VLAN 1. */
   switchports: z.record(portIdSchema, switchportSchema),
+  macLimits: z.record(portIdSchema, z.int().min(1).max(64)).optional(),
   /** Spanning Tree 802.1D (switches uniquement ; null ailleurs) : activation et priorité du pont. */
   stp: z
     .strictObject({

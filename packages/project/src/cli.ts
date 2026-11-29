@@ -71,6 +71,7 @@ import {
   setVrrpGroup,
   setStp,
   setSwitchport,
+  setMacLimit,
   type CommandResult,
   setCopper,
 } from "./commands.js";
@@ -970,6 +971,21 @@ const COMMANDS: readonly CommandSpec[] = [
       if (sub && ports.includes(sub.parent)) return ok({ kind: "interface", portId: subinterfaceId(sub.parent, sub.vlan) });
       if (!ports.includes(port)) return fail(mode, "cli.unknown-port", { port: args[0] ?? "", ports: ports.join(", ") });
       return ok({ kind: "interface", portId: port });
+    },
+  },
+  {
+    id: "mac-limit",
+    words: ["mac-limit"],
+    syntax: "<1-64|off>",
+    modes: ["interface"],
+    devices: ["switch"],
+    required: ["limite"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.wrong-mode", { command: "mac-limit" });
+      const value = args[0] ?? "";
+      const limit = value === "off" ? null : /^\d+$/.test(value) ? Number(value) : Number.NaN;
+      return ok(mode, { edit: (doc) => setMacLimit(doc, { deviceId: device.id, portId: mode.portId, limit }) });
     },
   },
   {
@@ -2784,6 +2800,8 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     if (switchport?.mode === "trunk") {
       lines.push(`interface ${port.id}`, ["trunk", `native ${String(switchport.nativeVlan)}`, `allowed ${formatVlanList(switchport.allowedVlans)}`].join(" "), "exit");
     }
+    const macLimit = config?.macLimits?.[port.id];
+    if (macLimit !== undefined) lines.push(`interface ${port.id}`, `mac-limit ${String(macLimit)}`, "exit");
   }
   for (const route of config?.staticRoutes ?? []) {
     lines.push(`route add ${route.destination}/${String(route.prefixLength)} via ${route.nextHop}`);

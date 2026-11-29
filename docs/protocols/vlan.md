@@ -2,6 +2,10 @@
 
 Niveau : **pédagogique simplifié**.
 
+## Limite d’apprentissage MAC
+
+Sur un switch non géré, chaque port peut limiter le nombre de sources distinctes présentes dans la table MAC sur ce port. Une même source apprise dans deux VLAN compte une fois. À la limite, une nouvelle source est refusée avant son apprentissage et l’émission sur les autres ports. Le moteur signale le refus sur le lien entrant. Une source présente dans la table reste admise et l’expiration d’une entrée libère une place. La limite est désactivée par défaut et la protection se limite au refus de la trame.
+
 Code : [packages/project/src/vlan.ts](../../packages/project/src/vlan.ts) (configuration, listes, sous-interfaces), [packages/engine/src/network.ts](../../packages/engine/src/network.ts) (ports d'exécution), [packages/engine/src/simulation.ts](../../packages/engine/src/simulation.ts) (classement, commutation, étiquetage, remise aux sous-interfaces), [pdu.ts](../../packages/engine/src/pdu.ts) (étiquette et taille).
 
 ## Références (consultées le 2026-11-12)

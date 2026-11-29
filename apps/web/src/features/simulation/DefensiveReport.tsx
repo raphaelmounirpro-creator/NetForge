@@ -10,7 +10,7 @@ const t = messages.defensiveReport;
 const limit = 40;
 const blocked = new Set<TraceCode>([
   "fw.local-denied", "fw.no-session", "fw.deny", "fw.reject", "fw.blocked",
-  "fw.domain-isolated", "vlan.tagged-dropped", "vlan.not-allowed", "vpn.esp-dropped",
+  "fw.domain-isolated", "vlan.tagged-dropped", "vlan.not-allowed", "vpn.esp-dropped", "switch.mac-limit",
 ]);
 
 export function DefensiveReport({ session }: { session: SimulationSession }) {

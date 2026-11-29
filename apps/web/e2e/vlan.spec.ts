@@ -16,6 +16,33 @@ const side = (page: Page) => page.getByRole("complementary", { name: "État d'ex
 const dockTab = (page: Page, name: string) => page.getByRole("tablist", { name: "Résultats de la simulation" }).getByRole("tab", { name });
 const pings = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });
 
+test("la limite MAC réglée au formulaire peut être retirée à la console", async ({ page }) => {
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(fixture("vlan.nfg.json"));
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  await selectDevice(page, "SW2");
+  const panel = propertiesPanel(page);
+  await panel.getByRole("tab", { name: "Interfaces" }).click();
+  const port = panel.getByRole("group", { name: "Port ge24", exact: true });
+  const limit = port.getByRole("textbox", { name: "Limite d’adresses MAC" });
+  await limit.fill("65");
+  await port.getByRole("button", { name: "Fixer la limite MAC" }).click();
+  await expect(port).toContainText("doit être un entier entre 1 et 64");
+  await limit.fill("1");
+  await port.getByRole("button", { name: "Fixer la limite MAC" }).click();
+  await page.getByRole("tab", { name: "Simulation" }).click();
+  await dockTab(page, "Console").click();
+  const dock = pings(page);
+  await dock.getByLabel("Équipement").selectOption({ label: "SW2" });
+  const input = dock.getByRole("textbox");
+  for (const command of ["configure", "interface ge24", "mac-limit off", "end"]) {
+    await input.fill(command);
+    await input.press("Enter");
+  }
+  await page.getByRole("tab", { name: "Topologie" }).click();
+  await expect(limit).toHaveValue("");
+});
+
 test("les modèles Campus fixes et compacts sont disponibles dans la palette du laboratoire", async ({ page }) => {
   await page.goto("/projets");
   await page.getByTestId("import-input").setInputFiles(fixture("vlan.nfg.json"));

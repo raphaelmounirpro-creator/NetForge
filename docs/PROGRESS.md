@@ -41,7 +41,9 @@ Deux parcours Edge ont vérifié les téléchargements du nouveau dossier et la 
 
 La vue Configuration applique des lots JSON v1 de 32 changements au plus, sur un seul projet. Les opérations adressage statique IPv4, passerelle et port de switch passent par les mêmes commandes que l’éditeur. Un refus arrête le lot et préserve le projet d’origine. Un lot réussi correspond à une opération dans l’historique.
 
-Le diagnostic défensif recense les refus VLAN, pare-feu et VPN dans la fenêtre du journal. La liste et l’export JSON présentent au plus 40 décisions, avec l’instant simulé, le code et son explication. La comparaison de protections utilise des constats prédéfinis indépendants de la topologie. L’IoT, le SDN, l’intégration des protections d’accès au chemin des trames et les autres scénarios de sécurité restent ouverts.
+Le diagnostic défensif recense les refus VLAN, pare-feu et VPN dans la fenêtre du journal. La liste et l’export JSON présentent au plus 40 décisions, avec l’instant simulé, le code et son explication. La comparaison de protections utilise des constats prédéfinis indépendants de la topologie.
+
+Le format v49 ajoute une limite de 1 à 64 adresses MAC distinctes par port Ethernet de switch non géré. Le formulaire, la console et les commandes de rejeu utilisent la même configuration. Le moteur applique la limite avant apprentissage et retransmission. Une source déjà apprise reste admise et une entrée expirée libère une place. Le comptage est commun aux VLAN d’un même port. Le refus est expliqué dans le journal, le diagnostic défensif et la supervision du lien. Les anciens projets importés conservent leur comportement. L’IoT, le SDN et les autres protections d’accès restent ouverts.
 
 ## Phase 17 — Classes et partage
 

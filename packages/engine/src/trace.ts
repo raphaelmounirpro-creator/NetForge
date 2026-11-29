@@ -83,6 +83,7 @@ export const TRACE_CODES = [
   // VLAN 802.1Q
   "vlan.tagged-dropped",
   "vlan.not-allowed",
+  "switch.mac-limit",
   "vlan.no-subinterface",
   "nic.tagged-dropped",
   // Spanning Tree 802.1D

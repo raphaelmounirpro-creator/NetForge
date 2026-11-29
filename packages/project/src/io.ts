@@ -681,6 +681,7 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   45: migrateV45toV46,
   46: migrateV46toV47,
   47: migrateV47toV48,
+  48: (doc) => ({ ...doc, schemaVersion: 49 }),
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

@@ -123,6 +123,7 @@ export const ISSUE_CODES = [
   "vrrp.address-mismatch",
   // VLAN
   "vlan.invalid-id",
+  "switch.invalid-mac-limit",
   "vlan.mode-mismatch",
   "vlan.native-mismatch",
   "vlan.subinterfaces-on-access-port",
