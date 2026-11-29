@@ -57,13 +57,15 @@ Le SDN simplifié ajoute l’opération `vlan-policy` aux lots JSON v1 de la vue
 
 L’API du compte applique le même lot via `POST /api/projects/:id/configuration`. Le corps JSON contient `batch` (le lot JSON v1 sous forme de texte) et `expectedRevision` (la dernière révision lue). Le propriétaire ou un destinataire avec droit d’édition reçoit la nouvelle révision et sa date. Une cible invalide renvoie 400, un destinataire en lecture seule reçoit 404 et une révision périmée renvoie 409. L’enregistrement compare la révision et le droit d’édition dans la même écriture.
 
-## Phase active — 17 · Classes et partage
+## Phase 17 — Classes et partage
 
 Le catalogue local inclut des exercices LAN, VLAN, OSPF, NAT, FTTH et DMZ ainsi que des quiz Wi-Fi et SD-WAN. Les classes permettent à un formateur d’ajouter des élèves par adresse vérifiée, d’attribuer ses évaluations publiées et d’exporter les meilleures notes et le nombre de tentatives. Seul le formateur voit la liste des élèves et les notes. Le retrait d’un élève retire l’accès à la classe. Le cycle de vie du lien d’évaluation publié reste géré par le formateur dans l’éditeur d’évaluations.
 
 Le propriétaire d’un projet du compte peut accorder et révoquer le téléchargement pour un destinataire identifié par son adresse vérifiée. Un nouveau projet est privé. Une autorisation d’édition distincte ouvre la collaboration par révision et actualisation explicite (D-093). La révocation empêche les nouvelles lectures et écritures. Les copies déjà téléchargées restent chez leurs destinataires. La galerie affiche uniquement les fiches publiées explicitement, avec le titre saisi et les quantités relevées à la publication. Le partage privé ne met pas les projets en cache. La présence en temps réel reste hors du premier modèle de collaboration.
 
-## Phase 18 — Livraison et accessibilité
+Les sept parcours de compte dans Edge ont réussi sur la pile locale. Le parcours formateur–élève vérifie l’attribution dans la classe, la note de 30/30 calculée par le serveur et la ligne du fichier CSV indiquant une tentative. Les onze tests de l’API des projets sur PostgreSQL ont réussi. Après révocation, la lecture, le téléchargement et les écritures par enregistrement ou par lot sont refusés.
+
+## Phase active — 18 · Livraison et accessibilité
 
 Le build de production génère un manifeste d’installation et un service worker. Il met en cache le shell public versionné, le moteur et les ressources publiques répertoriées au build. Les routes API, le compte, les évaluations distantes et les URL comportant une chaîne de requête sont exclus du cache hors ligne. La bannière de connexion signale les fonctions disponibles. Un tutoriel est intégré aux Parcours, et un lien d’évitement permet d’atteindre le contenu principal au clavier. Le parcours hors ligne vérifie le rechargement sans réseau et le calcul d’un ping dans un exercice local. La CI a été étendue pour exécuter les parcours hors ligne et compte. Il reste à vérifier la CI distante, l’audit au lecteur d’écran et le choix explicite de licence.
 

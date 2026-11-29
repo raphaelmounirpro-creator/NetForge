@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { EVALUATOR_VERSION } from "@netforge/engine";
 import { freshPage, newAccount } from "./accountHelpers";
 
 /*
@@ -18,7 +20,7 @@ async function consoleOn(page: Page, device: string, lines: readonly string[]): 
   }
 }
 
-test("exercice créé dans l'éditeur, essayé, publié, puis passé et noté par le serveur", async ({ page, browser }) => {
+test("exercice créé dans l’éditeur, attribué en classe, passé et exporté par le formateur", async ({ page, browser }) => {
   test.setTimeout(120_000);
   // Auteur : topologie de départ prise dans l'exercice embarqué « Le retour manquant ».
   await newAccount(page, "auteur");
@@ -66,8 +68,23 @@ test("exercice créé dans l'éditeur, essayé, publié, puis passé et noté pa
 
   // Élève : autre navigateur, autre compte.
   const student = await freshPage(browser);
-  await newAccount(student, "eleve");
-  await student.goto(link);
+  const studentEmail = await newAccount(student, "eleve");
+  await page.goto("/classes");
+  await page.getByLabel("Nom de la classe").fill("Routage IP");
+  await page.getByRole("button", { name: "Créer la classe" }).click();
+  const classroom = page.getByRole("region", { name: "Routage IP", exact: true });
+  await classroom.getByLabel("Adresse e-mail de l’élève").fill(studentEmail);
+  await classroom.getByRole("button", { name: "Ajouter l’élève" }).click();
+  await expect(classroom.getByText(studentEmail, { exact: true })).toBeVisible();
+  await classroom.getByLabel("Code d’une de vos évaluations publiées").fill(new URL(link).pathname.split("/").at(-1) ?? "");
+  await classroom.getByRole("button", { name: "Attribuer l’évaluation" }).click();
+  await expect(classroom.getByRole("link", { name: "Route de retour (évaluée)" })).toBeVisible();
+
+  await student.goto("/classes");
+  await student.getByRole("button", { name: "Routage IP · Élève" }).click();
+  const studentClassroom = student.getByRole("region", { name: "Routage IP", exact: true });
+  await expect(studentClassroom.getByRole("button", { name: "Exporter les notes en CSV" })).toHaveCount(0);
+  await studentClassroom.getByRole("link", { name: "Route de retour (évaluée)" }).click();
   await expect(student.getByRole("heading", { name: "Évaluation : Route de retour (évaluée)" })).toBeVisible();
   await expect(student.getByText("30 points · pénalité de 0 point(s) par indice · 1 tentative(s) au plus.", { exact: false })).toBeVisible();
   await student.getByRole("button", { name: "Commencer l'évaluation" }).click();
@@ -88,13 +105,26 @@ test("exercice créé dans l'éditeur, essayé, publié, puis passé et noté pa
   await dialog.getByRole("button", { name: "Soumettre" }).click();
   await expect(panel.getByText("Note : 30 / 30")).toBeVisible();
   await expect(panel.getByText(/Nouvelle étape : 20 \/ 20 \(obtenu\)/)).toBeVisible();
-  await expect(panel.getByText(/correcteur version 15/)).toBeVisible();
+  await expect(panel.getByText(`correcteur version ${String(EVALUATOR_VERSION)}`, { exact: false })).toBeVisible();
 
   // Tentatives épuisées ; résultat consultable depuis la page de l'évaluation.
   await student.goto(link);
   await expect(student.getByText("Vous avez utilisé toutes vos tentatives.")).toBeVisible();
   await student.getByRole("button", { name: "Voir le résultat" }).click();
   await expect(student.getByText("Note : 30 / 30").last()).toBeVisible();
+
+  // Formateur : la note est visible puis exportée depuis la classe.
+  await page.reload();
+  await page.getByRole("button", { name: "Routage IP · Formateur" }).click();
+  const grade = classroom.getByRole("row", { name: new RegExp(studentEmail) });
+  await expect(grade.getByRole("cell")).toHaveText(["Route de retour (évaluée)", "1", "30", "30"]);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    classroom.getByRole("button", { name: "Exporter les notes en CSV" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("notes-netforge.csv");
+  const csv = await readFile(await download.path(), "utf8");
+  expect(csv.replaceAll('"', "").trim().split(/\r?\n/)).toContain(`${studentEmail};Route de retour (évaluée);1;30;30`);
 
   // Auteur : la publication compte une tentative.
   await page.goto(editorUrl);

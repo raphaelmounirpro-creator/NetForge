@@ -125,7 +125,12 @@ describe("projets du compte", () => {
     expectStatus(await editor.get(`${id}/partages`), 404);
     expectStatus(await owner.delete(`${id}/partages/${shareId}`), 200);
     expectStatus(await editor.get(id), 404);
+    expectStatus(await editor.get(`/api/projects/recus/${ID_A}`), 404);
     expectStatus(await editor.put(id, { document: doc, expectedRevision: 3 }), 404);
+    const batch = JSON.stringify({ version: 1, changes: [{
+      operation: "switchport", deviceId: "sw1", portId: "ge1", switchport: { mode: "access", vlan: 20 },
+    }] });
+    expectStatus(await editor.post(`${id}/configuration`, { batch, expectedRevision: 3 }), 404);
     expect((await owner.get(id)).body).toMatchObject({ revision: 3, document: { metadata: { name: "Version du collaborateur" } } });
   });
 
