@@ -174,5 +174,5 @@ Le [bilan Cisco, Meraki et Fortinet](constructeurs.md) recense les fonctions gé
 | J-04 | Collaboration (décision dédiée : autorité, conflits, transport) | 17 | disponible avec limites | J-03 | D-093, droit d’édition révocable et conflits de révision, actualisation explicite |
 | K-01 | PWA installable, laboratoire hors ligne, fonctions indisponibles signalées | 18 | disponible avec limites | E-05 | Manifeste et service worker de production, parcours Edge hors ligne avec calcul dans le worker |
 | K-02 | Accessibilité complète, documentation intégrée, tutoriel | 18 | disponible avec limites | toutes | Tutoriel intégré, parcours hors ligne au clavier, annonces du focus, du ping et de l’étape vérifiées dans Edge avec NVDA |
-| K-03 | CI étendue, tests E2E, politique de données | 18 | en cours | S-02 | Suites compte et hors ligne ajoutées au workflow, exécution distante à vérifier |
+| K-03 | CI étendue, tests E2E, politique de données | 18 | disponible | S-02 | Suites générale, hors ligne et compte validées par la CI GitHub sur 6601b6f |
 | K-04 | Choix explicite d'une licence avant publication sous licence | 18 | disponible | — | Licence MIT choisie par le propriétaire et consignée dans le fichier LICENSE |
