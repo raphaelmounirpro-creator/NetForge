@@ -16,6 +16,7 @@ const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: ".",
+  outputDir: "../test-results/general",
   timeout: 30_000,
   retries: isCi ? 1 : 0,
   reporter: isCi ? "github" : "list",

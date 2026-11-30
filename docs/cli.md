@@ -18,6 +18,29 @@ Code : [packages/project/src/cli.ts](../packages/project/src/cli.ts) (interprét
 - Tab complète le mot en cours (ligne non vide) ou affiche les possibilités ; ↑ et ↓ parcourent l'historique.
 - Les erreurs indiquent la cause : commande inconnue (avec suggestion), abréviation ambiguë, commande d'un autre mode, argument manquant (avec la syntaxe), valeur invalide (messages de validation des formulaires).
 
+## IPv6 et OSPFv3
+
+Les exemples du document *Commandes Cisco Switch Routeur CCNA* se saisissent dans la console de la vue Simulation. Utilisez les noms de ports NetForge, par exemple `ge0` sur un routeur. Les commutateurs Campus utilisent des interfaces VLAN pour leur routage IPv6.
+
+| Mode | Commande | Effet |
+|---|---|---|
+| Configuration | `ipv6 unicast-routing` | Autorise le transfert IPv6 sur un routeur ou un switch Campus. |
+| Configuration | `interface Vlan10` | Sélectionne l’interface VLAN 10 sur un switch Campus. Utilisez `access vlan 10` sur ses ports membres. |
+| Interface | `ipv6 enable` | Active IPv6 et génère une adresse de lien local. |
+| Interface | `ipv6 address 2001:db8:10::1/64` | Configure l’adresse globale et son préfixe. |
+| Interface | `ipv6 address fe80::1 link-local` | Configure l’adresse de lien local. |
+| Configuration | `ipv6 route 2001:db8:20::/64 2001:db8:10::2` | Configure une route statique. |
+| Configuration | `ipv6 route ::/0 2001:db8:10::2` | Configure la route par défaut. |
+| Exploitation | `show ipv6 interface brief`, `show ipv6 neighbors` | Affiche les interfaces ou les voisins découverts. |
+| Exploitation | `show ipv6 route`, `show ipv6 route static` | Affiche toutes les routes actives ou les seules routes statiques actives. |
+| Exploitation | `ping ipv6 2001:db8:10::2` | Envoie des sondes ICMPv6. |
+| Configuration | `router ospfv3 1` | Crée ou ouvre le processus OSPFv3. |
+| Processus | `router-id 1.1.1.1`, `address-family ipv6 unicast` | Définit l’identifiant OSPFv3 et active la famille IPv6. |
+| Interface | `ospfv3 1 ipv6 area 0` | Active une interface dans la zone. |
+| Exploitation | `show ospfv3 neighbor`, `show ospfv3 interface brief`, `show ospfv3 database` | Affiche les voisins, l’état des interfaces et les préfixes par routeur et par zone. |
+
+Lorsque le lien local du prochain saut est utilisable sur plusieurs ports, indiquez le port avant l’adresse, par exemple `ipv6 route ::/0 ge0 fe80::1`. Un PC peut utiliser `configure terminal`, `interface eth0` et les mêmes commandes d’adressage et de route statique. Pour vérifier une modification, rechargez la simulation et calculez les échanges avant de consulter les tables. [Modèle et limites](protocols/ipv6.md)
+
 ## Routeur R-200 et switch S-24
 
 | Mode (invite) | Commande | Effet |
@@ -157,7 +180,8 @@ Commandes communes avec le routeur : `show interfaces|routes|arp|config`, `clear
 
 ## Limites
 
-- Pas de ping ni de résolution de noms depuis un routeur, ni de traceroute (prévus avec les outils de supervision).
+- Les PC disposent de `traceroute <adresse-ipv4>`. Le trajet est calculé dans le moteur simulé avec une demande d’écho par TTL. [Routage IPv4](protocols/ipv4-routage.md#diagnostic-par-traceroute-ipv4)
+- Le ping et la résolution de noms restent des commandes de poste ou d’équipement géré.
 - `ipconfig d` est ambigu (`dhcp` ou `dns`), comme `show d` sur un routeur.
 - Pas de description de port ni d'arrêt administratif d'interface ; pas de base de VLAN ni de noms de VLAN ([protocols/vlan.md](protocols/vlan.md)).
 - La console n'est disponible que dans la vue Simulation.

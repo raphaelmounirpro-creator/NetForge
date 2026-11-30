@@ -1,4 +1,5 @@
 import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
+import { canRouteIpv6, ipv6Vlan, parseIpv6 } from "./ipv6.js";
 import { effectiveMedium } from "./modules.js";
 import type { Application, WebCategory } from "./security.js";
 import { DEFAULT_FIREWALL_CLOCK, SDWAN_DEFAULTS, FIREWALL_LIMITS, formatClockTime, isFirewallZone, isWeekDay, parseClockTime, parsePortRange } from "./firewall.js";
@@ -10,6 +11,10 @@ import {
   setPbxExtension,
   setSipAccount,
   addStaticRoute,
+  addIpv6Route,
+  configureIpv6Interface,
+  configureOspfv3,
+  enableIpv6Forwarding,
   parseIpv4Input,
   parseRouteInput,
   removeStaticRoute,
@@ -96,7 +101,7 @@ import {
   type OspfInterface,
   type OspfMode,
 } from "./ospf.js";
-import { isIpv4Address, parsePrefixOrMask, prefixToMask } from "./ipv4.js";
+import { isIpv4Address, parseIpv4, parsePrefixOrMask, prefixToMask } from "./ipv4.js";
 import { COPPER_CATEGORIES, COPPER_SHIELDINGS, COPPER_WIRINGS, LIMITS, type Device, type NfgDocument } from "./schema.js";
 import { STP_DEFAULT_PRIORITY, STP_PRIORITY_MAX, STP_PRIORITY_STEP, isStpPriority } from "./stp.js";
 import { DEFAULT_VLAN, VLAN_MAX, VLAN_MIN, formatVlanList, isVlanId, parseSubinterface, parseVlanList, subinterfaceId } from "./vlan.js";
@@ -113,13 +118,15 @@ import { DEFAULT_VLAN, VLAN_MAX, VLAN_MIN, formatVlanList, isVlanId, parseSubint
  * par l'interface (apps/web/src/i18n).
  */
 
-export type CliMode = { readonly kind: "operation" } | { readonly kind: "config" } | { readonly kind: "interface"; readonly portId: string };
+export type CliMode = { readonly kind: "operation" } | { readonly kind: "config" } | { readonly kind: "interface"; readonly portId: string } | { readonly kind: "ospfv3"; readonly processId: number; readonly family: boolean };
 
 export const OPERATION_MODE: CliMode = { kind: "operation" };
 
 export type CliRequest =
   | { readonly kind: "show-interfaces" }
   | { readonly kind: "show-routes" }
+  | { readonly kind: "show-ospfv3"; readonly table: "neighbor" | "interface brief" | "database" }
+  | { readonly kind: "show-ipv6"; readonly table: "interface brief" | "neighbors" | "route" | "route static" }
   | { readonly kind: "show-arp" }
   | { readonly kind: "show-mac" }
   | { readonly kind: "show-config" }
@@ -138,6 +145,7 @@ export type CliRequest =
   /** Client DHCP d'un PC : renouveler ou libérer le bail (demande d'exécution). */
   | { readonly kind: "dhcp"; readonly action: "renew" | "release" }
   /** Destination : adresse IPv4 ou nom d'hôte (résolu par le moteur). */
+  | { readonly kind: "traceroute"; readonly destination: string }
   | { readonly kind: "ping"; readonly destination: string; readonly count: number }
   /** Résolution d'un nom par le serveur DNS du poste (demande d'exécution). */
   | { readonly kind: "nslookup"; readonly name: string }
@@ -241,7 +249,7 @@ interface CommandSpec {
   readonly run: (invocation: Invocation) => CliResult;
 }
 
-const ALL_MODES: readonly ModeKind[] = ["operation", "config", "interface"];
+const ALL_MODES: readonly ModeKind[] = ["operation", "config", "interface", "ospfv3"];
 const NETWORK_DEVICES: readonly DeviceKind[] = ["router", "switch", "firewall"];
 /** Équipements qui relaient l'IPv4 : routes statiques, cache ARP, interfaces adressées. */
 const FORWARDING_DEVICES: readonly DeviceKind[] = ["router", "firewall"];
@@ -249,7 +257,7 @@ const FORWARDING_DEVICES: readonly DeviceKind[] = ["router", "firewall"];
 const PON_DEVICES: readonly DeviceKind[] = ["olt", "ont"];
 const CONFIGURABLE_DEVICES: readonly DeviceKind[] = [...NETWORK_DEVICES, ...PON_DEVICES, "cloud"];
 /** Équipements dotés d'un mode configuration : les précédents et le central téléphonique (numéros des lignes, v40). */
-const CONFIG_MODE_DEVICES: readonly DeviceKind[] = [...CONFIGURABLE_DEVICES, "exchange", "ip-phone", "ipbx", "modem", "dslam"];
+const CONFIG_MODE_DEVICES: readonly DeviceKind[] = [...CONFIGURABLE_DEVICES, "pc", "exchange", "ip-phone", "ipbx", "modem", "dslam"];
 
 const ok = (mode: CliMode, extra: { edit?: (doc: NfgDocument) => CommandResult; request?: CliRequest } = {}): CliResult => ({
   ok: true,
@@ -420,7 +428,218 @@ function pcPort(device: Device): string {
   return getModel(device.model).ports[0]?.id ?? "eth0";
 }
 
+const IPV6_DEVICES: readonly DeviceKind[] = ["router", "pc", "switch"];
+const IPV6_ROUTERS: readonly DeviceKind[] = ["router", "switch"];
+
 const COMMANDS: readonly CommandSpec[] = [
+  {
+    id: "ospfv3-router",
+    words: ["router", "ospfv3"],
+    syntax: "<processus>",
+    modes: ["config"],
+    devices: IPV6_ROUTERS,
+    required: ["processus"],
+    maxArgs: 1,
+    run: ({ doc, device, mode, args }) => {
+      const processId = Number(args[0]);
+      const result = configureOspfv3(doc, device.id, processId);
+      return result.ok ? ok({ kind: "ospfv3", processId, family: false }, { edit: (current) => configureOspfv3(current, device.id, processId) }) : invalid(mode, result.errors);
+    },
+  },
+  {
+    id: "ospfv3-router-id",
+    words: ["router-id"],
+    syntax: "<identifiant>",
+    modes: ["ospfv3"],
+    devices: IPV6_ROUTERS,
+    required: ["identifiant"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => mode.kind === "ospfv3"
+      ? ok(mode, { edit: (doc) => configureOspfv3(doc, device.id, mode.processId, { routerId: args[0] ?? "" }) })
+      : fail(mode, "cli.wrong-mode"),
+  },
+  {
+    id: "ospfv3-address-family",
+    words: ["address-family", "ipv6", "unicast"],
+    syntax: "",
+    modes: ["ospfv3"],
+    devices: IPV6_ROUTERS,
+    required: [],
+    maxArgs: 0,
+    run: ({ device, mode }) => mode.kind === "ospfv3"
+      ? ok({ ...mode, family: true }, { edit: (doc) => configureOspfv3(doc, device.id, mode.processId, { ipv6Unicast: true }) })
+      : fail(mode, "cli.wrong-mode"),
+  },
+  {
+    id: "ospfv3-exit-af",
+    words: ["exit-address-family"],
+    syntax: "",
+    modes: ["ospfv3"],
+    devices: IPV6_ROUTERS,
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => mode.kind === "ospfv3" && mode.family ? ok({ ...mode, family: false }) : fail(mode, "cli.wrong-mode"),
+  },
+  {
+    id: "ospfv3-interface",
+    words: ["ospfv3"],
+    syntax: "<processus> ipv6 area <zone>",
+    modes: ["interface"],
+    devices: IPV6_ROUTERS,
+    required: ["processus", "ipv6", "area", "zone"],
+    maxArgs: 4,
+    run: ({ mode, device, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.wrong-mode");
+      if (args[1]?.toLowerCase() !== "ipv6") return fail(mode, "cli.unexpected-argument", { word: args[1] ?? "" });
+      if (args[2]?.toLowerCase() !== "area") return fail(mode, "cli.unexpected-argument", { word: args[2] ?? "" });
+      const parsedArea = parseOspfArea(args[3] ?? "");
+      const area = parsedArea === null ? null : parseIpv4(parsedArea);
+      if (area === null) return invalid(mode, [error("ospf.invalid-area", { value: args[3] ?? "" })]);
+      return ok(mode, { edit: (doc) => configureOspfv3(doc, device.id, Number(args[0]), { port: { id: mode.portId, area } }) });
+    },
+  },
+  {
+    id: "show-ospfv3-neighbor",
+    words: ["show", "ospfv3", "neighbor"],
+    syntax: "",
+    modes: ["operation"],
+    devices: IPV6_ROUTERS,
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-ospfv3", table: "neighbor" } }),
+  },
+  {
+    id: "show-ospfv3-database",
+    words: ["show", "ospfv3", "database"],
+    syntax: "",
+    modes: ["operation"],
+    devices: IPV6_ROUTERS,
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-ospfv3", table: "database" } }),
+  },
+  {
+    id: "show-ospfv3-interface-brief",
+    words: ["show", "ospfv3", "interface", "brief"],
+    syntax: "",
+    modes: ["operation"],
+    devices: IPV6_ROUTERS,
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-ospfv3", table: "interface brief" } }),
+  },
+  {
+    id: "ipv6-enable",
+    words: ["ipv6","enable"],
+    syntax: "",
+    modes: ["interface"],
+    devices: IPV6_DEVICES,
+    required: [],
+    maxArgs: 0,
+    run: ({ mode, device }) => mode.kind === "interface" ? ok(mode, { edit: (doc) => configureIpv6Interface(doc, { deviceId: device.id, portId: mode.portId, input: null }) }) : fail(mode, "cli.unknown-command"),
+  },
+  {
+    id: "ipv6-address",
+    words: ["ipv6","address"],
+    syntax: "<adresse/préfixe|adresse link-local>",
+    modes: ["interface"],
+    devices: IPV6_DEVICES,
+    required: ["adresse"],
+    maxArgs: 2,
+    run: ({ mode, device, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.unknown-command");
+      if (args[1] !== undefined && args[1].toLowerCase() !== "link-local") return fail(mode, "cli.unexpected-argument", { word: args[1] });
+      return ok(mode, { edit: (doc) => configureIpv6Interface(doc, { deviceId: device.id, portId: mode.portId, input: args[0] ?? "", linkLocal: args[1] !== undefined }) });
+    },
+  },
+  {
+    id: "ipv6-forwarding",
+    words: ["ipv6","unicast-routing"],
+    syntax: "",
+    modes: ["config"],
+    devices: IPV6_ROUTERS,
+    required: [],
+    maxArgs: 0,
+    run: ({ mode, device }) => ok(mode, { edit: (doc) => enableIpv6Forwarding(doc, device.id) }),
+  },
+  {
+    id: "ipv6-route",
+    words: ["ipv6","route"],
+    syntax: "<préfixe/longueur> [interface] <prochain-saut>",
+    modes: ["config"],
+    devices: IPV6_DEVICES,
+    required: ["préfixe","prochain-saut"],
+    maxArgs: 3,
+    run: ({ mode, device, args }) => {
+      const [prefix = "", first = "", second] = args;
+      return ok(mode, { edit: (doc) => addIpv6Route(doc, { deviceId: device.id, prefix, nextHop: second ?? first,
+        ...(second === undefined ? {} : { outPort: first.toLowerCase() }) }) });
+    },
+  },
+  {
+    id: "show-ipv6-interface-brief",
+    words: ["show","ipv6","interface","brief"],
+    syntax: "",
+    modes: ["operation"],
+    devices: IPV6_DEVICES,
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-ipv6", table: "interface brief" } }),
+  },
+  {
+    id: "show-ipv6-neighbors",
+    words: ["show","ipv6","neighbors"],
+    syntax: "",
+    modes: ["operation"],
+    devices: IPV6_DEVICES,
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-ipv6", table: "neighbors" } }),
+  },
+  {
+    id: "show-ipv6-route",
+    words: ["show","ipv6","route"],
+    syntax: "",
+    modes: ["operation"],
+    devices: IPV6_DEVICES,
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-ipv6", table: "route" } }),
+  },
+  {
+    id: "show-ipv6-route-static",
+    words: ["show","ipv6","route","static"],
+    syntax: "",
+    modes: ["operation"],
+    devices: IPV6_DEVICES,
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-ipv6", table: "route static" } }),
+  },
+  {
+    id: "ping-ipv6",
+    words: ["ping","ipv6"],
+    syntax: "<adresse>",
+    modes: ["operation"],
+    devices: IPV6_DEVICES,
+    required: ["adresse"],
+    maxArgs: 1,
+    run: ({ mode, args }) => {
+      const destination = args[0] ?? "";
+      if (parseIpv6(destination) === null) return invalid(mode, [{ severity: "error", code: "ipv6.invalid-address", params: { value: destination } }]);
+      return ok(mode, { request: { kind: "ping", destination, count: DEFAULT_PING_COUNT } });
+    },
+  },
+  {
+    id: "configure-terminal",
+    words: ["configure","terminal"],
+    syntax: "",
+    modes: ["operation"],
+    devices: CONFIG_MODE_DEVICES,
+    required: [],
+    maxArgs: 0,
+    run: () => ok({ kind: "config" }),
+  },
   // ------------------------------------------------ Commun
   {
     id: "help",
@@ -578,6 +797,16 @@ const COMMANDS: readonly CommandSpec[] = [
       if (!Number.isInteger(count) || count < 1 || count > MAX_PING_COUNT) return fail(mode, "cli.invalid-count", { max: MAX_PING_COUNT });
       return ok(mode, { request: { kind: "ping", destination, count } });
     },
+  },
+  {
+    id: "traceroute",
+    words: ["traceroute"],
+    syntax: "<adresse-ipv4>",
+    modes: ["operation"],
+    devices: ["pc"],
+    required: ["adresse"],
+    maxArgs: 1,
+    run: ({ mode, args }) => ok(mode, { request: { kind: "traceroute", destination: args[0] ?? "" } }),
   },
   {
     id: "connect",
@@ -929,17 +1158,17 @@ const COMMANDS: readonly CommandSpec[] = [
     id: "exit",
     words: ["exit"],
     syntax: "",
-    modes: ["config", "interface"],
+    modes: ["config", "interface", "ospfv3"],
     devices: CONFIG_MODE_DEVICES,
     required: [],
     maxArgs: 0,
-    run: ({ mode }) => ok(mode.kind === "interface" ? { kind: "config" } : OPERATION_MODE),
+    run: ({ mode }) => ok(mode.kind === "ospfv3" && mode.family ? { ...mode, family: false } : mode.kind === "config" ? OPERATION_MODE : { kind: "config" }),
   },
   {
     id: "end",
     words: ["end"],
     syntax: "",
-    modes: ["config", "interface"],
+    modes: ["config", "interface", "ospfv3"],
     devices: CONFIG_MODE_DEVICES,
     required: [],
     maxArgs: 0,
@@ -961,13 +1190,14 @@ const COMMANDS: readonly CommandSpec[] = [
     words: ["interface"],
     syntax: "<port>[.<vlan>]",
     modes: ["config", "interface"],
-    devices: NETWORK_DEVICES,
+    devices: [...NETWORK_DEVICES, "pc"],
     required: ["port"],
     maxArgs: 1,
     run: ({ device, mode, args }) => {
       const model = getModel(device.model);
       const ports = model.ports.map((port) => port.id);
       const port = (args[0] ?? "").toLowerCase();
+      if (model.kind === "switch" && canRouteIpv6(device.model) && ipv6Vlan(port) !== null) return ok({ kind: "interface", portId: port });
       // Sous-interface 802.1Q « port.vlan » : routeurs seulement.
       const sub = model.kind === "router" ? parseSubinterface(port) : null;
       if (sub && ports.includes(sub.parent)) return ok({ kind: "interface", portId: subinterfaceId(sub.parent, sub.vlan) });
@@ -2635,6 +2865,7 @@ export function interpret(doc: NfgDocument, deviceId: string, mode: CliMode, lin
 /** Invite de commande : « R1> », « R1(config)> », « R1(config ge0)> », « PC1> ». */
 export function cliPrompt(device: Device, mode: CliMode): string {
   if (mode.kind === "config") return `${device.name}(config)>`;
+  if (mode.kind === "ospfv3") return `${device.name}(${mode.family ? "config-router-af" : "config-router"})>`;
   if (mode.kind === "interface") return `${device.name}(config ${mode.portId})>`;
   return `${device.name}>`;
 }
@@ -2666,6 +2897,33 @@ export function complete(doc: NfgDocument, deviceId: string, mode: CliMode, line
     return { line: [...done, candidates[0]].join(" ") + " ", candidates };
   }
   return { line, candidates };
+}
+
+function ipv6ConfigurationCommands(config: NfgDocument["configurations"][string] | undefined): string[] {
+  const lines: string[] = [];
+  if (config?.ipv6Forwarding) lines.push("ipv6 unicast-routing");
+  const process = config?.ospfv3;
+  if (process) {
+    lines.push(`router ospfv3 ${String(process.processId)}`);
+    if (process.routerId) lines.push(`router-id ${process.routerId}`);
+    if (process.ipv6Unicast) lines.push("address-family ipv6 unicast", "exit-address-family");
+    lines.push("exit");
+  }
+  const ports = new Set([...Object.keys(config?.ipv6Interfaces ?? {}), ...Object.keys(process?.areas ?? {})]);
+  for (const portId of [...ports].sort()) {
+    const address = config?.ipv6Interfaces?.[portId];
+    const area = process?.areas[portId];
+    lines.push(`interface ${portId}`);
+    if (address?.global) lines.push(`ipv6 address ${address.global.address}/${String(address.global.prefixLength)}`);
+    if (address?.linkLocal) lines.push(`ipv6 address ${address.linkLocal} link-local`);
+    if (address && !address.global && !address.linkLocal) lines.push("ipv6 enable");
+    if (process && area !== undefined) lines.push(`ospfv3 ${String(process.processId)} ipv6 area ${String(area)}`);
+    lines.push("exit");
+  }
+  for (const route of config?.ipv6Routes ?? []) {
+    lines.push(`ipv6 route ${route.destination}/${String(route.prefixLength)} ${route.outPort ? route.outPort + " " : ""}${route.nextHop}`);
+  }
+  return lines;
 }
 
 /**
@@ -2755,6 +3013,8 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     else if (ipv4) lines.push(["ipconfig set", ipv4.address, prefixToMask(ipv4.prefixLength), config.defaultGateway ?? ""].join(" ").trim());
     if (config?.dnsServer) lines.push(`ipconfig dns ${config.dnsServer}`);
     for (const item of config?.listeningPorts ?? []) lines.push(`server add ${item.protocol} ${String(item.port)}`);
+    const ipv6 = ipv6ConfigurationCommands(config);
+    if (ipv6.length > 0) lines.push("configure", ...ipv6, "end");
     return lines;
   }
   const lines = ["configure", `hostname ${device.name}`];
@@ -2832,6 +3092,7 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     const macLimit = config?.macLimits?.[port.id];
     if (macLimit !== undefined) lines.push(`interface ${port.id}`, `mac-limit ${String(macLimit)}`, "exit");
   }
+  lines.push(...ipv6ConfigurationCommands(config));
   for (const route of config?.staticRoutes ?? []) {
     lines.push(`route add ${route.destination}/${String(route.prefixLength)} via ${route.nextHop}`);
   }

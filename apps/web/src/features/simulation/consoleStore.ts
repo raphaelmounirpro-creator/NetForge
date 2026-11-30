@@ -1,6 +1,6 @@
 import { OPERATION_MODE, type CliMode } from "@netforge/project";
 import { create } from "zustand";
-import { connectionOutcome, lookupLines, pingAttemptText, pingResolutionLine, pingSummary } from "../../i18n/simulation";
+import { connectionOutcome, lookupLines, pingAttemptText, pingResolutionLine, pingSummary, tracerouteLine, tracerouteSummary } from "../../i18n/simulation";
 import type { SimulationSession } from "./store";
 
 /**
@@ -124,13 +124,15 @@ export const useConsoleStore = create<ConsoleState>()((set, get) => {
         const lines: string[] = [];
         for (const attempt of view.attempts.slice(printed)) {
           if (attempt.status === "pending") break;
-          lines.push(pingAttemptText(attempt));
+          lines.push(view.mode === "traceroute" ? tracerouteLine(attempt) : pingAttemptText(attempt));
           printed += 1;
         }
         const summary = view.done && printed === view.attempts.length ? pingSummary(view) : null;
         if (lines.length > 0) get().append(watch.key, "output", lines);
         if (summary) get().append(watch.key, summary.hasLoss ? "error" : "output", [summary.summary, ...(summary.rtt ? [summary.rtt] : [])]);
-        if (summary) {
+        const trace = tracerouteSummary(view);
+        if (trace) get().append(watch.key, "output", [trace]);
+        if (summary || trace) {
           forget(sessionId);
         } else if (printed !== watch.printed || resolution !== null) {
           set((state) => ({ watches: { ...state.watches, [sessionId]: { ...watch, printed, resolved: watch.resolved === true || resolution !== null } } }));

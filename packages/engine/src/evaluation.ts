@@ -43,7 +43,7 @@ import { createSimulation } from "./simulation.js";
  * Version 15 : profils de sécurité simulés du pare-feu (format v20), protégés
  * par « firewall » ; requêtes web simulées et numéros de séquence TCP suivis.
  */
-export const EVALUATOR_VERSION = 18;
+export const EVALUATOR_VERSION = 19;
 
 export const EVALUATION_LIMITS = {
   /** Équipements et liens du projet soumis. */
@@ -218,12 +218,13 @@ function addressingOf(doc: NfgDocument): string {
     addresses: sortedEntries(config.interfaces)
       .filter(([, value]) => value.ipv4 !== null || value.dhcp)
       .map(([port, value]) => [port, value.ipv4, value.dhcp]),
+    ipv6: sortedEntries(config.ipv6Interfaces ?? {}),
     pools: sortedEntries(config.dhcpPools),
     dnsServer: config.dnsServer,
     dnsRecords: config.dnsRecords === null ? null : sortedEntries(config.dnsRecords),
     listening: config.listeningPorts,
   }));
-  return stable(devices.filter((device) => device.addresses.length > 0 || device.pools.length > 0 || device.dnsServer !== null || device.dnsRecords !== null || device.listening.length > 0));
+  return stable(devices.filter((device) => device.addresses.length > 0 || device.ipv6.length > 0 || device.pools.length > 0 || device.dnsServer !== null || device.dnsRecords !== null || device.listening.length > 0));
 }
 
 /** Configuration des switches : ports (accès dans un VLAN autre que 1, trunks) et Spanning Tree. */
@@ -241,9 +242,9 @@ function routesOf(doc: NfgDocument): string {
     sortedEntries(doc.configurations)
       .filter(
         ([, config]) =>
-          config.defaultGateway !== null || config.staticRoutes.length > 0 || Object.keys(config.ripInterfaces).length > 0 || Object.keys(config.ospfInterfaces).length > 0 || Object.keys(config.vrrpGroups).length > 0 || config.bgp !== null,
+          config.defaultGateway !== null || config.staticRoutes.length > 0 || Object.keys(config.ripInterfaces).length > 0 || Object.keys(config.ospfInterfaces).length > 0 || Object.keys(config.vrrpGroups).length > 0 || config.bgp !== null || config.ipv6Forwarding === true || (config.ipv6Routes?.length ?? 0) > 0 || config.ospfv3 !== undefined,
       )
-      .map(([id, config]) => [id, config.defaultGateway, config.staticRoutes, sortedEntries(config.ripInterfaces), sortedEntries(config.ospfInterfaces), sortedEntries(config.vrrpGroups), config.bgp]),
+      .map(([id, config]) => [id, config.defaultGateway, config.staticRoutes, sortedEntries(config.ripInterfaces), sortedEntries(config.ospfInterfaces), sortedEntries(config.vrrpGroups), config.bgp, config.ipv6Forwarding ?? false, config.ipv6Routes ?? [], config.ospfv3 ?? null]),
   );
 }
 

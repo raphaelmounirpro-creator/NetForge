@@ -14,9 +14,33 @@ export function offlineShell(): Plugin {
       handler(_options, bundle) {
         const entries = Object.entries(bundle).filter(([name]) => name === "index.html" || name.startsWith("assets/"));
         entries.sort(([a], [b]) => a.localeCompare(b));
-        const files = entries.map(([name]) => name);
-        if (!files.includes("index.html")) this.error("index.html est absent du build hors ligne");
-        const version = createHash("sha256").update(worker);
+        if (!bundle["index.html"]) this.error("index.html est absent du build hors ligne");
+        const files = new Set<string>();
+        const cache = (name: string) => {
+          const entry = bundle[name];
+          if (!entry || files.has(name)) return;
+          files.add(name);
+          if (entry.type === "chunk") {
+            entry.imports.forEach(cache);
+            entry.viteMetadata?.importedCss.forEach(cache);
+            entry.viteMetadata?.importedAssets.forEach(cache);
+          }
+        };
+        // L’entrée couvre /projets. Les deux pages publiques chargées à la demande
+        // et leurs dépendances statiques sont nécessaires après déconnexion.
+        const offlinePages = ["LabPage.tsx", "ParcoursPage.tsx"].map((page) => {
+          const output = entries.find(([, entry]) => entry.type === "chunk" &&
+            entry.facadeModuleId?.replaceAll("\\", "/").endsWith(`/src/pages/${page}`));
+          if (!output) this.error(`${page} est absente du build hors ligne`);
+          return output[0];
+        });
+        cache("index.html");
+        for (const [name, entry] of entries) {
+          if ((entry.type === "chunk" && entry.isEntry) || name.startsWith("assets/simulation.worker-")) cache(name);
+        }
+        offlinePages.forEach(cache);
+        const manifest = [...files].sort().concat(publicFiles).map((name) => "/" + name);
+        const version = createHash("sha256").update(worker).update(JSON.stringify(manifest));
         for (const [file, entry] of entries) {
           version.update(file).update(entry.type === "asset" ? entry.source : entry.code);
         }
@@ -25,7 +49,7 @@ export function offlineShell(): Plugin {
         this.emitFile({
           type: "asset",
           fileName: "service-worker.js",
-          source: `${worker}\ninstallOfflineShell(${JSON.stringify(digest)}, ${JSON.stringify([...files, ...publicFiles].map((name) => "/" + name))});\n`,
+          source: `${worker}\ninstallOfflineShell(${JSON.stringify(digest)}, ${JSON.stringify(manifest)});\n`,
         });
       },
     },

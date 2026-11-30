@@ -1,0 +1,75 @@
+# Audit NetForge après livraison
+
+30 novembre 2026 · Branche `main`, commit `0d74470` · Format projet v52
+
+La phase 18 a livré le laboratoire hors ligne, le tutoriel accessible et les vérifications de la pile de comptes. Le prochain cycle devrait d’abord fiabiliser les tests Windows, mesurer le chargement de l’interface et livrer un exercice de diagnostic avec traceroute IPv4. [Suivi de livraison](PROGRESS.md#phase-18--livraison-et-accessibilité) · [Audit du 28 novembre](audit-plan-avancement.md)
+
+## État et preuves
+
+- La livraison rapporte **1 062 tests et 110 parcours Edge**. GitHub confirme les trois jobs réussis sur `6601b6f`, couvrant le build, les migrations et les suites navigateur générale, hors ligne et comptes. Le diff entre ce commit et `0d74470` touche cinq fichiers de documentation. [Exécution GitHub Actions](https://github.com/raphaelmounirpro-creator/NetForge/actions/runs/46256432238) · [Suivi de livraison](PROGRESS.md#phase-18--livraison-et-accessibilité)
+- Les frontières du monorepo servent les prochains incréments. Le paquet `project` porte le format et les commandes d’édition. Le moteur déterministe produit les décisions et corrige les évaluations. Le navigateur exécute la simulation dans un Worker et l’API calcule les notes côté serveur. La migration des anciens projets et l’équivalence formulaire–console restent des critères de sortie. [Règles du dépôt](../AGENTS.md) · [Schéma projet](../packages/project/src/schema.ts#L36)
+
+## Vérifications sur ce poste
+
+- **Contrôle global.** Le lint, le typage et **1 004 tests** ont réussi (359 projet, 445 moteur, 198 web, 2 contrats). `pnpm check` s’est arrêté après 101 s à l’initialisation de la grappe API. `initdb` signale une séquence UTF-8 invalide et affiche un chemin corrompu au niveau de l’accent. Le port 54329 n’était pas en écoute après l’échec. La suite API n’a pas démarré. Le build complet a réussi dans une exécution séparée. [Initialisation API](../apps/api/src/test-support/global-setup.ts#L24)
+- **Edge hors ligne.** Le parcours a réussi avec le build de prévisualisation et un calcul simulé sans accès réseau. Le test confirme que les routes privées restent hors du cache. [Parcours hors ligne](../apps/web/e2e/offline.spec.ts)
+
+- **Moteur.** Sous Windows, Node 26.13.1 et pnpm 12.18.0, `pnpm perf:engine` a réussi. Médianes sur cinq essais à 100 équipements : 10,7 ms pour 8 pings de 4 échos et 46,6 ms pour 90 pings de 4 échos. La tempête atteint la limite de la file en 481,8 ms. Les mesures portent sur le moteur seul. [Script de mesure](../packages/engine/scripts/perf.mjs)
+- **Build web.** Le build complet produit un paquet principal de 2 104 kB (590 kB gzip selon Vite) et un Worker de 559 kB, en unités décimales. Vite signale un paquet JavaScript au-dessus du seuil de 500 kB. Ces valeurs sont des tailles de fichiers. Le volume téléchargé à l’ouverture et pendant la mise en cache reste à mesurer. [Configuration du benchmark](../apps/web/e2e/playwright.perf.config.ts)
+- **Benchmark Edge.** Les deux parcours échouent avant la simulation avec `ENOENT`. Le « ë » du chemin local devient `%C3%AB` dans `URL.pathname`. La conversion `fileURLToPath()` retrouve bien la fixture sur le même poste. La préparation de la suite de comptes utilise le même motif. [Fixture du benchmark](../apps/web/e2e/perf.spec.ts#L10) · [Préparation des comptes](../apps/web/e2e/accounts.setup.ts#L5)
+- **Cartographie.** Graphify a analysé 554 fichiers en mode code seul et produit 5 435 nœuds et 20 055 relations. Les huit migrations SQL sont hors de cette extraction, faute de parseur SQL installé. Le graphe confirme que le canevas est partagé par le laboratoire, la simulation, l’optique et le câblage. [Canevas](../apps/web/src/features/lab/topology/TopologyCanvas.tsx#L64)
+
+## Optimisations
+
+| Priorité | Constat | Travail et critère de sortie |
+| --- | --- | --- |
+| P0 — Chemins de test Windows | Deux échecs confirmés sur le clone actuel. Playwright transmet une URL encodée au système de fichiers et `initdb` rejette le chemin de la grappe. [Benchmark](../apps/web/e2e/perf.spec.ts#L10) · [Initialisation API](../apps/api/src/test-support/global-setup.ts#L24) | Convertir les URL de fichiers avec `fileURLToPath()`. Prévoir une grappe de test isolée dans un répertoire court, configurable et compatible avec PostgreSQL sous Windows. Afficher l’erreur d’initialisation native pour orienter le diagnostic. Vérifier les suites depuis un chemin qui contient un espace et un accent. |
+| P0 — Fin des tests Windows | Des interventions sur PostgreSQL et Vite sont documentées. La grappe API a un port fixe et son nettoyage est enregistré en fin d’initialisation. Un échec de création ou de migration après démarrage peut laisser le serveur actif. Playwright démarre Vite via pnpm. [Initialisation API](../apps/api/src/test-support/global-setup.ts#L24) · [Configuration Playwright](../apps/web/e2e/playwright.config.ts#L35) | Mesurer le délai entre la fin des tests et la sortie de chaque commande. Garantir le nettoyage après un démarrage partiel et vérifier l’arrêt de l’arbre de processus Vite. Obtenir deux exécutions successives des suites API et navigateur qui se terminent seules et libèrent leurs ports. |
+| P1 — Chargement web et hors ligne | `App.tsx` importe statiquement les pages, y compris le laboratoire et les évaluations. Le service worker télécharge tous les assets du build à l’installation. Le découpage des routes peut réduire le JavaScript évalué à l’ouverture tout en conservant des transferts en arrière-plan. [Imports](../apps/web/src/App.tsx#L1) · [Manifeste](../apps/web/offline/build.ts#L14) · [Service worker](../apps/web/offline/service-worker.js#L11) | Charger le laboratoire, les classes et les évaluations à la demande. Mesurer séparément le chargement initial, l’installation du cache et le délai avant le premier ping. Viser une réduction de 25 % des octets JS compressés chargés à l’ouverture de `/projets`. Revalider la simulation, l’exercice VLAN au clavier et l’exclusion des projets privés du cache. |
+| P2 — Boucle de développement | `pnpm check` déclenche quatre générations du client Prisma via lint, typage, tests API et build API. Les trois premières durent 138 à 240 ms chacune selon Prisma, hors lancement de la CLI. [Scripts racine](../package.json#L20) · [Scripts API](../apps/api/package.json#L7) | Chronométrer la génération sur un clone neuf et à chaud. Mutualiser l’étape dans la chaîne complète si le gain est significatif. Vérifier que les commandes isolées démarrent encore sur un clone neuf. |
+| P2 — Grandes topologies | Le journal est borné à 2 000 décisions. Le canevas parcourt les liens dans plusieurs couches et recherche des équipements par parcours de liste pendant le rendu. Le benchmark navigateur couvre 100 équipements et une tempête de diffusion. [Canevas](../apps/web/src/features/lab/topology/TopologyCanvas.tsx#L261) · [Journal](../apps/web/src/features/simulation/store.ts#L24) · [Benchmark](../apps/web/e2e/perf.spec.ts) | Mesurer l’import, l’interaction et la simulation à 250 et 500 équipements. Si le rendu domine, commencer par indexer les équipements par identifiant. Comparer cinq exécutions sur le même poste et conserver les seuils existants à 100 équipements. |
+| P2 — Classes | Le détail formateur charge les tentatives, puis calcule les notes en mémoire. Les plafonds de 64 membres et 20 publications bornent le tableau à 1 280 lignes. [Contrats](../packages/contracts/src/classrooms.ts#L4) · [Service](../apps/api/src/classrooms/classrooms.service.ts#L93) | Mesurer la latence, le volume lu en base et la taille de réponse avec une classe au plafond. Si le chargement des tentatives domine, agréger côté PostgreSQL en préservant le compteur, la meilleure note et les dates d’ajout et d’attribution. Vérifier le CSV formateur et la réponse élève. |
+
+La classe `Simulation` concentre près de 10 000 lignes, dont l’ordonnancement et les états de plusieurs protocoles. À l’occasion d’un ajout qui traverse ce fichier, isoler une responsabilité testable à la fois. Comparer les traces avec la même graine et conserver l’ordre des événements, les codes de décision et les limites de calcul. [Simulation](../packages/engine/src/simulation.ts#L1165) · [Tests de déterminisme](../packages/engine/src/determinism.test.ts)
+
+## Développement pédagogique
+
+| Ordre | Incrément | Critère d’acceptation |
+| --- | --- | --- |
+| 1 | **Traceroute IPv4 et exercice de diagnostic.** Réutiliser les décisions ICMP et le journal du moteur. | Expliquer un trajet de trois routeurs, un saut silencieux et une destination inaccessible. L’élève localise une panne, la corrige et confirme le résultat par une nouvelle mesure. [Moteur IPv4](protocols/ipv4-routage.md) · [Feuille de route](ROADMAP.md) |
+| 2 | **Réparation cuivre par l’élève.** Étendre le parcours du testeur à une intervention vérifiable. | Mesurer un défaut de paire, choisir une réparation, vérifier le résultat au testeur puis rétablir la connectivité. La note s’appuie sur le résultat observable. [Modèle cuivre](protocols/cuivre.md) · [Feuille de route](ROADMAP.md) |
+| 3 | **IPv6 en deux incréments.** Commencer par un LAN statique avec découverte des voisins et ping. Ajouter ensuite une passerelle et une route statique. | Expliquer les échecs dans le journal, vérifier le déterminisme et la non-régression IPv4, puis importer un projet v52 avec migration si le format change. Le calculateur IPv6 existe déjà. [Feuille de route](ROADMAP.md) · [Suivi](PROGRESS.md#phase-14--supervision-et-captures) |
+| 4 | **Profils constructeur par comportement.** L’inventaire Catalyst 9200 compte 31 références, dont 18 modèles Campus en palette. Les briques génériques pour Meraki et Fortinet existent. | Choisir une référence et une version documentée par gamme. Vérifier Campus VLAN, l’adoption et la reconnexion dans Cloud Manager, puis un trajet LAN–WAN avec NAT source. Suivre les références recensées, les modèles intégrés et les comportements vérifiés. [Inventaire](constructeurs-cisco-9200.md) · [Périmètre constructeur](constructeurs.md) |
+
+DOCSIS reste à planifier comme un chantier d’accès opérateur. Il nécessite un parcours coaxial de bout en bout avec modem, des hypothèses pédagogiques explicites et un scénario vérifiable. [Suivi xDSL et téléphonie](PROGRESS.md#phase-13--téléphonie-et-xdsl)
+
+## Premier lot proposé
+
+Mesurer `pnpm check`, l’arrêt de Vite et de PostgreSQL et le chargement de `/projets`. Corriger les chemins de fichiers et la sortie des tests Windows, livrer l’exercice traceroute, puis reprendre les mêmes mesures après le découpage des routes. Actualiser les reports des anciennes phases dans la feuille de route avec les critères de sortie retenus.
+
+## Suite de l’audit · Portabilité des tests Windows
+
+Le 30 novembre 2026, les parcours Playwright ont adopté la conversion native des URL de fichiers. Chaque suite possède son propre dossier de traces pour préserver les résultats des autres. Les tests API et comptes utilisent une grappe PostgreSQL temporaire. Sous Windows, les binaires et les données résident dans ce dossier et l’arrêt passe par `pg_ctl`. Un échec de migration provoqué sur un port éphémère a confirmé que le port est libéré et le dossier supprimé. [Infrastructure de test](../apps/api/src/test-support/test-database.ts) · [Configuration Playwright](../apps/web/e2e/playwright.config.ts) · [Options locales](../README.md)
+
+- API et comptes : 58 tests d’intégration et 7 parcours Edge réussis. Les ports ont été libérés après les exécutions.
+- Suite Edge générale : 99 des 102 parcours ont réussi au premier passage. Deux traces ont été supprimées par le lancement d’une autre suite dans le même dossier et un parcours VRRP a dépassé son délai. Après l’isolation des traces, les six parcours RIP, SD-WAN et VRRP ont réussi en exécution ciblée.
+- Hors ligne et performance : le parcours hors ligne et les deux benchmarks Edge ont réussi. Sur 100 équipements, le calcul dans le Worker a pris 11 ms et l’échange complet 210 ms, sans tâche longue pendant le calcul. Le premier import a produit une tâche de 125 ms.
+- `pnpm check` a réussi avec 1 062 tests, le lint, le typage et les builds, en utilisant un dossier temporaire avec un espace. Après cette seconde exécution API, aucun dossier de grappe ne subsistait et le port était libre. Un essai séparé avec le port HTTP du courrier occupé a confirmé la libération du port SMTP.
+
+## Cycle suivant · Mesures Edge et traceroute
+
+Mesures du 30 novembre 2026 sur Windows, avec un contexte Edge neuf par essai et le build de production servi par Vite. Les octets correspondent au corps des réponses réseau observées par Playwright. Les requêtes de la page et celles du service worker sont comptées à part. Les durées sont les médianes de cinq essais du même parcours automatisé, depuis une navigation froide ou la sélection du fichier jusqu’à l’affichage du premier ping réussi. [Mesure reproductible](../apps/web/e2e/perf.spec.ts)
+
+| Mesure | Avant traceroute | Traceroute avant découpage | Après découpage |
+| --- | ---: | ---: | ---: |
+| JavaScript initial sur `/projets` | 585 770 octets | 588 201 octets | 379 026 octets |
+| JavaScript initial compressé en gzip local | 585 301 octets | 587 731 octets | 378 695 octets |
+| Transferts du service worker à l’installation | 1 046 541 octets | 1 049 323 octets | 473 795 octets |
+| Premier ping depuis la navigation | 1 408 ms | 1 585 ms | 1 710 ms |
+| Premier ping depuis la sélection du fichier | 795 ms | 876 ms | 1 198 ms |
+
+Le découpage réduit de **35,6 %** le JavaScript initial et de **54,8 %** les transferts d’installation par rapport au build contenant déjà traceroute. Le cache public conserve les dépendances de Projets, du Laboratoire et des Parcours, ainsi que le Worker de simulation. Les fichiers versionnés déjà téléchargés par la page peuvent être réutilisés par le service worker sans nouveau corps de réponse. Le premier ping reste plus lent dans ce parcours automatisé (+125 ms depuis la navigation et +322 ms depuis la sélection du fichier).
+
+Le traceroute IPv4 est accessible dans la console du PC et la vue Simulation. Les tests du moteur couvrent trois routeurs, un saut silencieux suivi d’une réponse, une destination inaccessible et la limite de sauts. Le parcours Edge ouvre l’exercice « Le trajet interrompu » hors ligne, suit l’erreur dans le journal, corrige la route sur R2 et atteint PC2 au quatrième saut. [Fiche IPv4](protocols/ipv4-routage.md#diagnostic-par-traceroute-ipv4) · [Parcours hors ligne](../apps/web/e2e/offline.spec.ts)
+
+Validation finale sur Windows. `pnpm check` a réussi avec 1 066 tests, le lint, le typage et les builds. Les sept parcours comptes et les deux parcours hors ligne ont réussi, dont « Le trajet interrompu » terminé avec 100/100. Les deux benchmarks existants ont réussi en exécution isolée. À 100 équipements, le calcul du Worker a pris 10 ms, avec une tâche maximale de 193 ms pendant l’import et aucune tâche longue pendant le calcul. Un premier passage effectué en parallèle des autres suites dépassait le seuil de tâche longue pendant l’import.

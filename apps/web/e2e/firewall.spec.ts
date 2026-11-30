@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
@@ -8,7 +9,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * mêmes politiques ; le moteur accepte, rejette ou refuse, et l'état
  * d'exécution montre compteurs, sessions et journal.
  */
-const fixture = new URL("./fixtures/firewall.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/firewall.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });

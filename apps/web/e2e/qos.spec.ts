@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel } from "./helpers";
 
@@ -5,7 +6,7 @@ import { propertiesPanel } from "./helpers";
  * VLAN voix, QoS et qualité (phase 13, tranche 4) sur voix-qos.nfg.json : TELIP1 (VLAN 20) et PC1 (VLAN 10) sur le site,
  * ligne VDSL2 de 1 km (6 Mbit/s montants) entre BOX1 et DSLAM1 ; IPBX1, TELIP2 (202) et SRV (172.16.0.100) chez l'opérateur.
  */
-const fixture = new URL("./fixtures/voix-qos.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/voix-qos.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const phonePanel = (page: Page) => actions(page).getByRole("region", { name: "Téléphone", exact: true });

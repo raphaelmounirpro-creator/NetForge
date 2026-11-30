@@ -4,12 +4,13 @@ import { useId, useMemo, useState, type SubmitEvent } from "react";
 import { Button } from "../../components/ui/Button";
 import { TextField } from "../../components/ui/TextField";
 import { compareNames, messages } from "../../i18n";
-import { formatCommandError, pingResolutionLine, pingSummary } from "../../i18n/simulation";
+import { formatCommandError, pingResolutionLine, pingSummary, tracerouteSummary } from "../../i18n/simulation";
 import { ConnectionTest } from "./ConnectionTest";
 import { VpnClient } from "./VpnClient";
 import { WifiClient } from "./WifiClient";
 import { PhonePanel } from "./PhonePanel";
 import { TrafficGenerator } from "./TrafficGenerator";
+import { useObservationStore } from "./observation";
 import { simulation } from "./services";
 import type { SimulationSession } from "./store";
 
@@ -33,7 +34,7 @@ function PingForm({ session, disabled }: { session: SimulationSession; disabled:
   const [queuedId, setQueuedId] = useState<string | null>(null);
   const queued = queuedId === null ? undefined : session.pings[queuedId];
   const waiting = queued?.done === false;
-  const result = queued?.done ? (pingSummary(queued)?.summary ?? pingResolutionLine(queued)?.text) : undefined;
+  const result = queued?.done ? (tracerouteSummary(queued) ?? pingSummary(queued)?.summary ?? pingResolutionLine(queued)?.text) : undefined;
   const selected = pcs.some((pc) => pc.deviceId === source) ? source : (pcs[0]?.deviceId ?? "");
 
   if (pcs.length === 0) return <p className="text-sm text-text-muted">{t.pingNoPc}</p>;
@@ -47,6 +48,19 @@ function PingForm({ session, disabled }: { session: SimulationSession; disabled:
     } else {
       setError(formatCommandError(reply.code, reply.params));
     }
+  };
+
+  const runTraceroute = async () => {
+    const reply = await simulation.traceroute(selected, destination);
+    if (!reply.ok) {
+      setError(formatCommandError(reply.code, reply.params));
+      return;
+    }
+    setError(null);
+    setQueuedId(reply.sessionId);
+    const observation = useObservationStore.getState();
+    observation.follow(null);
+    observation.setDock("traceroute");
   };
 
   return (
@@ -101,8 +115,11 @@ function PingForm({ session, disabled }: { session: SimulationSession; disabled:
       <Button type="submit" variant="primary" size="sm" disabled={disabled} className="self-start">
         {t.pingSend}
       </Button>
+      <Button type="button" variant="secondary" size="sm" disabled={disabled} className="self-start" onClick={() => void runTraceroute()}>
+        {t.traceroute.send}
+      </Button>
       <p aria-live="polite" className="text-xs text-text-muted">
-        {waiting && session.mode === "paused" ? t.pingQueued : ""}
+        {waiting && session.mode === "paused" ? (queued.mode === "traceroute" ? t.traceroute.queued : t.pingQueued) : ""}
       </p>
       <p role="status" className="sr-only">{result}</p>
     </form>

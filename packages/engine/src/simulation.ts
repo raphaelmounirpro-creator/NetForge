@@ -53,6 +53,9 @@ import {
   type NfgDocument,
 } from "@netforge/project";
 import type { CommandErrorCode, CommandOutcome, SimCommand } from "./commands.js";
+import { OSPFV3_ALL_ROUTERS_MAC, ospfv3Port, ospfv3Topology, type Ospfv3Neighbor } from "./ospfv3.js";
+import { ipv6RoutingTable, ipv6SolicitedNode } from "./ipv6-lan.js";
+import { canRouteIpv6, formatIpv6, ipv6Network, isIpv6LinkLocal, isIpv6Unicast, parseIpv6 } from "@netforge/project";
 import { BROADCAST_MAC, isGroupMac, multicastMac, vrrpMac, type MacAddress } from "./mac.js";
 import { buildNetwork, carries, isPortUp, peerOf, runtimeAddress, ssidPortId, type RuntimeDevice, type RuntimeDhcpPool, type RuntimeLink, type RuntimeNetwork, type RuntimePort, type RuntimeSsid, type RuntimeTunnel } from "./network.js";
 import { DEFAULT_PARAMETERS, PING_DEFAULTS, type SimulationLimits, type SimulationParameters } from "./parameters.js";
@@ -92,6 +95,7 @@ import {
   type DnsMessage,
   type EthernetFrame,
   type IcmpError,
+  type Ipv6Packet,
   type Ipv4Packet,
   type Ipv4Payload,
   type QuotedHeader,
@@ -181,6 +185,7 @@ import type {
 // ---------------------------------------------------------------- Événements
 
 type EventValue =
+  | { readonly type: "ospfv3-hello" }
   | { readonly type: "command"; readonly command: SimCommand; readonly sessionId: string | null }
   | {
       readonly type: "frame";
@@ -948,6 +953,8 @@ interface PingAttempt {
 }
 
 interface PingSession {
+  readonly traceroute: boolean;
+  readonly ipv6: boolean;
   readonly id: string;
   readonly deviceId: string;
   /** Adresse IPv4 ou nom canonique demandé. */
@@ -1172,6 +1179,9 @@ export class Simulation {
   private readonly cancelled = new Set<number>();
   private readonly states = new Map<string, DeviceState>();
   private readonly sessions = new Map<string, PingSession>();
+  private readonly ospfv3Neighbors = new Map<string, Ospfv3Neighbor>();
+  private readonly ipv6Neighbors = new Map<string, { mac: MacAddress; expiresAt: SimTime }>();
+  private readonly ipv6Pending = new Map<string, { port: RuntimePort; nextHop: string; packet: Ipv6Packet; exchange: string }>();
   private readonly log: Array<{ readonly time: SimTime; readonly command: SimCommand }> = [];
   private readonly dirtyDevices = new Set<string>();
   private readonly dirtyPings = new Set<string>();
@@ -1302,6 +1312,7 @@ export class Simulation {
     if ([...this.network.links.values()].some((link) => link.phy.status !== "ok" || link.phy.dsl !== undefined) || this.network.incomplete.length > 0) this.schedule(0, { type: "phy-start" });
     this.tree = computeSpanningTree(this.network, this.isUp);
     this.initStp();
+    if (Object.values(this.configurations).some((config) => config.ospfv3)) this.schedule(0, { type: "ospfv3-hello" });
     // Les postes en DHCP demandent une adresse dès le démarrage (sans l'attente aléatoire de 1 à 10 s).
     for (const device of this.network.devices.values()) {
       for (const port of device.ports) {
@@ -1547,7 +1558,7 @@ export class Simulation {
       return { ok: true, sessionId: null };
     }
     // Diagnostic : un équipement géré (par son interface de gestion) ou le contrôleur peut aussi lancer un ping.
-    const diagnosticPing = command.type === "ping" && (device.serial !== null || device.kind === "cloud");
+    const diagnosticPing = command.type === "ping" && (device.serial !== null || device.kind === "cloud" || (canRouteIpv6(device.model as DeviceModelId) && command.destination.includes(":")));
     if (device.kind !== "pc" && !diagnosticPing) return reject("command.not-a-pc", { deviceId: device.id, deviceName: device.name });
     if (command.type === "wifi-connect" || command.type === "wifi-disconnect" || command.type === "wifi-accept") return this.enqueueWifi(device, command);
     if (command.type === "nslookup") {
@@ -1586,12 +1597,14 @@ export class Simulation {
       return this.enqueueConnect(device, { destination: url.host, protocol: "tcp", port: url.port }, { url: command.url.trim(), request: { host: url.host, path: url.path, encrypted: url.scheme === "https" } });
     }
     const typed = command.destination.trim();
-    // Une destination qui n'est pas une adresse IPv4 est un nom d'hôte, résolu par DNS avant le premier écho.
-    const name = parseIpv4(typed) === null ? normalizeDnsName(typed) : null;
-    const invalid = name === null ? this.invalidDestination(device, typed) : null;
+    const traceroute = command.type === "traceroute";
+    const ipv6 = !traceroute && typed.includes(":");
+    const address6 = ipv6 ? parseIpv6(typed) : null;
+    const name = !ipv6 && !traceroute && parseIpv4(typed) === null ? normalizeDnsName(typed) : null;
+    const invalid = ipv6 ? (isIpv6Unicast(typed) ? null : "ipv6-format") : name === null ? this.invalidDestination(device, typed) : null;
     if (invalid) return reject("command.invalid-destination", { destination: typed, reason: invalid });
-    const destination = name ?? typed;
-    const count = command.count ?? PING_DEFAULTS.count;
+    const destination = address6 === null ? (name ?? typed) : formatIpv6(address6);
+    const count = command.type === "traceroute" ? (command.maxHops ?? PING_DEFAULTS.maxCount) : (command.count ?? PING_DEFAULTS.count);
     if (!Number.isInteger(count) || count < 1 || count > PING_DEFAULTS.maxCount) {
       return reject("command.invalid-count", { max: PING_DEFAULTS.maxCount });
     }
@@ -1599,9 +1612,11 @@ export class Simulation {
     if (active >= this.parameters.limits.maxPingSessions) {
       return reject("command.too-many-pings", { max: this.parameters.limits.maxPingSessions });
     }
-    const sessionId = `ping-${String(this.nextSessionNumber)}`;
+    const sessionId = `${traceroute ? "traceroute" : "ping"}-${String(this.nextSessionNumber)}`;
     this.nextSessionNumber += 1;
     this.sessions.set(sessionId, {
+      traceroute,
+      ipv6,
       id: sessionId,
       deviceId: device.id,
       destination,
@@ -1614,7 +1629,9 @@ export class Simulation {
       attempts: [],
     });
     this.dirtyPings.add(sessionId);
-    const normalized: SimCommand = { type: "ping", deviceId: device.id, destination, count };
+    const normalized: SimCommand = traceroute
+      ? { type: "traceroute", deviceId: device.id, destination, maxHops: count }
+      : { type: "ping", deviceId: device.id, destination, count };
     this.schedule(this.clock, { type: "command", command: normalized, sessionId });
     this.log.push({ time: this.clock, command: normalized });
     return { ok: true, sessionId };
@@ -1965,6 +1982,9 @@ export class Simulation {
       case "ha-tick":
         this.onHaTick(value.deviceId);
         return;
+      case "ospfv3-hello":
+        this.sendOspfv3Hellos();
+        return;
       case "mgmt-in":
         this.onManagementFrame(value.deviceId, value.frame, value.exchange);
         return;
@@ -2097,6 +2117,14 @@ export class Simulation {
   private isUp = (port: RuntimePort): boolean => {
     if (!this.powered(port.deviceId)) return false;
     if (port.role === "ssid") return this.ssidOfPort(port) !== null;
+    if (port.role === "svi") {
+      const device = this.device(port.deviceId);
+      const vlan = port.vlan;
+      return vlan !== null && device.ports.some((member) => {
+        const config = this.switchportOf(device, member);
+        return member.role === "physical" && config !== null && carriesVlan(config, vlan) && this.isUp(member) && this.stpForwards(device, member);
+      });
+    }
     if (port.role === "wireless") return this.wifiClients.get(port.deviceId)?.status === "associated";
     if (!isPortUp(this.network, port)) return false;
     if (this.portDisabled.size === 0 && this.power.size === 0) return true;
@@ -2286,7 +2314,7 @@ export class Simulation {
       return;
     }
     if (frame.payload.kind === "arp") this.onArp(device, port, frame.payload, exchange);
-    else this.onIpv4(device, port, frame.payload, exchange);
+    else if (frame.payload.kind === "ipv4") this.onIpv4(device, port, frame.payload, exchange);
   }
 
   /** Trame émise par l'interface de gestion : commutée dans le VLAN de gestion. */
@@ -3230,6 +3258,12 @@ export class Simulation {
 
   private toInternal(device: RuntimeDevice, port: RuntimePort, frame: EthernetFrame, exchange: string | null): void {
     if (port.role === "ssid") this.toWireless(device, port, frame, exchange);
+    else if (port.role === "svi") {
+      const { vlan: _tag, ...untagged } = frame;
+      if (frame.payload.kind === "ipv6" && this.isUp(port) && (frame.destination === port.mac || isGroupMac(frame.destination))) {
+        this.receiveOnHost(device, port, untagged, exchange);
+      }
+    }
     else this.toManagement(device, frame, exchange);
   }
 
@@ -4140,7 +4174,7 @@ export class Simulation {
     const device = this.device(session.deviceId);
     session.identifier = this.drawIdentifier(session);
     session.started = true;
-    this.emit("command.ping", { destination: session.destination, count: session.count, identifier: session.identifier }, {
+    this.emit(session.traceroute ? "traceroute.start" : session.ipv6 ? "ipv6.ping" : "command.ping", { destination: session.destination, count: session.count, identifier: session.identifier }, {
       device,
       exchange: session.id,
     });
@@ -5283,6 +5317,11 @@ export class Simulation {
       this.toWireless(device, logical, untagged, exchange);
       return true;
     }
+    if (logical.role === "svi" && logical.vlan !== null) {
+      if (!this.isUp(logical)) return false;
+      this.switchFrame(device, logical, untagged, exchange, logical.vlan);
+      return true;
+    }
     if (logical.internal) {
       // Interface de gestion : la trame entre dans la commutation de l'équipement, comme reçue sur un port d'accès.
       const { vlan: _tag, ...bare } = untagged;
@@ -5458,12 +5497,16 @@ export class Simulation {
     const vrrpMaster =
       (this.vrrpOn(device, logical)?.state === "master" && this.vrrpOn(device, logical)?.mac === frame.destination) ||
       (this.haRole(device) === "active" && device.firewall?.ha?.virtual.some((item) => item.portId === logical.portId && item.mac === frame.destination) === true);
-    if (frame.destination !== logical.mac && frame.destination !== BROADCAST_MAC && !vrrpMaster && !this.joinsGroup(device, logical, frame.destination)) {
+    const joinsIpv6 = frame.payload.kind === "ipv6" && (logical.ipv6?.some((address) => ipv6SolicitedNode(address.address).mac === frame.destination) ||
+      (frame.destination === OSPFV3_ALL_ROUTERS_MAC && ospfv3Port(this.configurations[device.id]?.ospfv3, logical, this.isUp) !== null));
+    if (frame.destination !== logical.mac && frame.destination !== BROADCAST_MAC && !vrrpMaster && !joinsIpv6 && !this.joinsGroup(device, logical, frame.destination)) {
       this.emit("nic.filtered", { destination: frame.destination, own: logical.mac }, { device, port: logical, exchange, pdu: frame });
       return;
     }
     if (frame.payload.kind === "arp") this.onArp(device, logical, frame.payload, exchange);
-    else this.onIpv4(device, logical, frame.payload, exchange);
+    else if (frame.payload.kind === "ipv4") this.onIpv4(device, logical, frame.payload, exchange);
+    else if (frame.payload.message.type === "ospfv3-hello") this.onOspfv3Hello(device, logical, frame.payload, frame.source);
+    else this.onIpv6(device, logical, frame.payload, exchange);
   }
 
   /**
@@ -6570,7 +6613,9 @@ export class Simulation {
     attempt.errorCode = message.code;
     this.cancel(attempt.timeoutSeq);
     this.dirtyPings.add(session.id);
-    this.emit("ping.error", { sequence: attempt.sequence, from: packet.source, type: message.type, code: message.code }, {
+    if (session.traceroute) attempt.rtt = this.clock - attempt.sentAt;
+    const trace = message.type === "time-exceeded" && message.code === 0 ? "traceroute.hop" : "traceroute.unreachable";
+    this.emit(session.traceroute ? trace : "ping.error", { sequence: attempt.sequence, from: packet.source, type: message.type, code: message.code }, {
       device,
       exchange,
     });
@@ -9503,6 +9548,180 @@ export class Simulation {
     };
   }
 
+  // ---------------------------------------------------------------- IPv6 sur Ethernet
+
+  private refreshIpv6Views(): void {
+    for (const id of this.network.devices.keys()) this.dirtyDevices.add(id);
+  }
+
+  private sendOspfv3Hellos(): void {
+    for (const [key, neighbor] of this.ospfv3Neighbors) {
+      if (neighbor.expiresAt > this.clock) continue;
+      this.ospfv3Neighbors.delete(key);
+      this.refreshIpv6Views();
+    }
+    for (const device of this.network.devices.values()) {
+      for (const port of device.ports) {
+        const config = ospfv3Port(this.configurations[device.id]?.ospfv3, port, this.isUp);
+        if (!config) continue;
+        const packet: Ipv6Packet = {
+          kind: "ipv6", source: config.address, destination: "ff02::5", hopLimit: 1,
+          message: { type: "ospfv3-hello", routerId: config.routerId, area: config.area },
+        };
+        this.transmitIpv6(device, port, OSPFV3_ALL_ROUTERS_MAC, packet, null);
+      }
+    }
+    this.schedule(this.clock + fromSeconds(10), { type: "ospfv3-hello" }, true);
+  }
+
+  private onOspfv3Hello(device: RuntimeDevice, port: RuntimePort, packet: Ipv6Packet, mac: MacAddress): void {
+    const { message } = packet;
+    if (message.type !== "ospfv3-hello" || packet.destination !== "ff02::5" || packet.hopLimit !== 1 || !isIpv6LinkLocal(packet.source)) return;
+    const local = ospfv3Port(this.configurations[device.id]?.ospfv3, port, this.isUp);
+    if (!local || local.area !== message.area || local.routerId === message.routerId) return;
+    const key = device.id + "/" + port.portId + "/" + message.routerId + "/" + packet.source;
+    const previous = this.ospfv3Neighbors.get(key);
+    if (!previous && this.ospfv3Neighbors.size >= 4096) return;
+    this.ospfv3Neighbors.set(key, {
+      deviceId: device.id, portId: port.portId, routerId: message.routerId, area: local.area,
+      address: packet.source, mac, expiresAt: this.clock + fromSeconds(40),
+    });
+    if (!previous) this.refreshIpv6Views();
+  }
+
+  private activeOspfv3Neighbors(): Ospfv3Neighbor[] {
+    return [...this.ospfv3Neighbors.values()].filter((neighbor) => neighbor.expiresAt > this.clock);
+  }
+
+  private ospfv3View(device: RuntimeDevice, database: ReturnType<typeof ospfv3Topology>["database"]): NonNullable<DeviceView["ipv6"]>["ospfv3"] {
+    const config = this.configurations[device.id]?.ospfv3;
+    if (!config) return undefined;
+    return {
+      processId: config.processId,
+      routerId: config.routerId,
+      database,
+      interfaces: Object.entries(config.areas).map(([portId, area]) => {
+        const port = device.portById.get(portId);
+        return { portId, area, up: port !== undefined && ospfv3Port(config, port, this.isUp) !== null };
+      }),
+      neighbors: this.activeOspfv3Neighbors().filter((neighbor) => {
+        const port = device.portById.get(neighbor.portId);
+        return neighbor.deviceId === device.id && port !== undefined && this.isUp(port);
+      }),
+    };
+  }
+
+  private ipv6Table(device: RuntimeDevice) {
+    const connectedAndStatic = ipv6RoutingTable(device.ports, this.configurations[device.id], this.isUp);
+    const ospf = this.configurations[device.id]?.ospfv3 ? ospfv3Topology(
+      device, connectedAndStatic, this.activeOspfv3Neighbors(), this.network.devices, this.configurations, this.isUp,
+    ) : null;
+    return {
+      routes: ospf ? [...connectedAndStatic, ...ospf.routes].sort((a, b) => b.prefixLength - a.prefixLength) : connectedAndStatic,
+      database: ospf?.database ?? [],
+    };
+  }
+
+  private ipv6Route(device: RuntimeDevice, destination: string) {
+    const address = parseIpv6(destination);
+    if (address === null) return undefined;
+    const route = this.ipv6Table(device).routes
+      .find((row) => ipv6Network(address, row.prefixLength) === parseIpv6(row.destination) &&
+        (!isIpv6LinkLocal(destination) || row.nextHop === null));
+    const port = route ? device.portById.get(route.portId) : undefined;
+    const nextHop = route?.nextHop ?? destination;
+    const source = port?.ipv6?.find((item) => isIpv6LinkLocal(item.address) === isIpv6LinkLocal(destination));
+    return port ? { port, source: source?.address ?? null, nextHop } : undefined;
+  }
+
+  private ipv6NeighborKey(port: RuntimePort, address: string): string {
+    return port.deviceId + "/" + port.portId + "/" + address;
+  }
+
+  private learnIpv6Neighbor(port: RuntimePort, address: string, mac: MacAddress): void {
+    const key = this.ipv6NeighborKey(port, address);
+    if (this.ipv6Neighbors.size >= 4096 && !this.ipv6Neighbors.has(key)) {
+      const oldest = this.ipv6Neighbors.keys().next().value;
+      if (oldest !== undefined) this.ipv6Neighbors.delete(oldest);
+    }
+    this.ipv6Neighbors.set(key, { mac, expiresAt: this.clock + this.arpLifetime(this.device(port.deviceId)) });
+    this.dirtyDevices.add(port.deviceId);
+  }
+
+  private transmitIpv6(device: RuntimeDevice, port: RuntimePort, destination: MacAddress, packet: Ipv6Packet, exchange: string | null) {
+    return this.transmit(device, port, { kind: "ethernet", source: port.mac, destination, payload: packet }, exchange);
+  }
+
+  private sendIpv6(device: RuntimeDevice, packet: Ipv6Packet, exchange: string, route = this.ipv6Route(device, packet.destination)): boolean {
+    if (!route) return false;
+    const { port, nextHop } = route;
+    const key = this.ipv6NeighborKey(port, nextHop);
+    const neighbor = this.ipv6Neighbors.get(key);
+    if (neighbor && neighbor.expiresAt > this.clock) return this.transmitIpv6(device, port, neighbor.mac, packet, exchange);
+    const source = port.ipv6?.find((item) => isIpv6LinkLocal(item.address) === isIpv6LinkLocal(nextHop));
+    if (!source) return false;
+    const group = ipv6SolicitedNode(nextHop);
+    const solicitation: Ipv6Packet = {
+      kind: "ipv6", source: source.address, destination: group.address, hopLimit: 255,
+      message: { type: "solicitation", target: nextHop, mac: port.mac },
+    };
+    this.emit("ipv6.solicit", { target: nextHop, group: group.address }, { device, port, exchange, pdu: solicitation });
+    if (!this.transmitIpv6(device, port, group.mac, solicitation, exchange)) return false;
+    this.ipv6Pending.set(key + "/" + exchange, { port, nextHop, packet, exchange });
+    return true;
+  }
+
+  private onIpv6(device: RuntimeDevice, port: RuntimePort, packet: Ipv6Packet, exchange: string | null): void {
+    if (exchange === null || !port.ipv6 || packet.message.type === "ospfv3-hello") return;
+    const message = packet.message;
+    const where = { device, port, exchange, pdu: packet };
+    const onIngress = port.ipv6.some((address) => address.address === packet.destination);
+    if ("target" in message) {
+      if (packet.hopLimit !== 255) return;
+      if (message.type === "solicitation" && port.ipv6.some((address) => address.address === message.target)) {
+        this.learnIpv6Neighbor(port, packet.source, message.mac);
+        const advertisement: Ipv6Packet = {
+          kind: "ipv6", source: message.target, destination: packet.source, hopLimit: 255,
+          message: { type: "advertisement", target: message.target, mac: port.mac },
+        };
+        this.emit("ipv6.advertise", { target: message.target, mac: port.mac }, { ...where, pdu: advertisement });
+        this.transmitIpv6(device, port, message.mac, advertisement, exchange);
+      } else if (message.type === "advertisement" && onIngress) {
+        this.learnIpv6Neighbor(port, message.target, message.mac);
+        this.emit("ipv6.neighbor", { target: message.target, mac: message.mac }, where);
+        for (const [key, pending] of this.ipv6Pending) {
+          if (pending.port !== port || pending.nextHop !== message.target) continue;
+          this.ipv6Pending.delete(key);
+          this.transmitIpv6(device, port, message.mac, pending.packet, pending.exchange);
+        }
+      }
+      return;
+    }
+    const local = onIngress || (!isIpv6LinkLocal(packet.destination) && device.ports.some((port) =>
+      this.isUp(port) && port.ipv6?.some((address) => address.address === packet.destination),
+    ));
+    if (local) {
+      if (message.type === "echo-reply") {
+        this.onEchoReply(device, packet, message.identifier, message.sequence, exchange);
+      } else {
+        const reply: Ipv6Packet = { kind: "ipv6", source: packet.destination, destination: packet.source, hopLimit: 64,
+          message: { ...message, type: "echo-reply" } };
+        this.emit("ipv6.echo", { destination: reply.destination, sequence: message.sequence }, { ...where, pdu: reply });
+        this.sendIpv6(device, reply, exchange);
+      }
+      return;
+    }
+    if (!this.configurations[device.id]?.ipv6Forwarding || packet.hopLimit <= 1 ||
+      isIpv6LinkLocal(packet.source) || isIpv6LinkLocal(packet.destination)) return;
+    const route = this.ipv6Route(device, packet.destination);
+    if (!route) {
+      this.emit("ipv6.no-route", { destination: packet.destination }, where);
+      return;
+    }
+    this.emit("ipv6.forward", { destination: packet.destination, outPort: route.port.portId }, where);
+    this.sendIpv6(device, { ...packet, hopLimit: packet.hopLimit - 1 }, exchange, route);
+  }
+
   // ---------------------------------------------------------------- Application ping
 
   private findSession(deviceId: string, identifier: number): PingSession | undefined {
@@ -9530,12 +9749,29 @@ export class Simulation {
     };
     session.attempts.push(attempt);
     this.dirtyPings.add(session.id);
-    this.emit("ping.send", { sequence, identifier: session.identifier, destination: session.destination }, { device, exchange });
-    if (sequence < session.count) this.schedule(this.clock + PING_DEFAULTS.interval, { type: "ping-send", sessionId: session.id });
+    this.emit(session.traceroute ? "traceroute.probe" : session.ipv6 ? "ipv6.echo-request" : "ping.send", { sequence, identifier: session.identifier, destination: session.destination }, { device, exchange });
+    if (!session.traceroute && sequence < session.count) this.schedule(this.clock + PING_DEFAULTS.interval, { type: "ping-send", sessionId: session.id });
+    if (session.ipv6) {
+      const destination = session.destination;
+      const route = this.ipv6Route(device, destination);
+      const packet: Ipv6Packet = { kind: "ipv6", source: route?.source ?? destination, destination, hopLimit: 64,
+        message: { type: "echo-request", identifier: session.identifier, sequence, dataLength: PING_DEFAULTS.dataLength } };
+      if (device.ports.some((port) => port.ipv6?.some((address) => address.address === destination))) {
+        this.onEchoReply(device, packet, session.identifier, sequence, exchange);
+        return;
+      }
+      if (!route?.source || !this.sendIpv6(device, packet, exchange, route)) {
+        if (!route?.source) this.emit("ipv6.no-route", { destination }, { device, exchange });
+        this.pingFailed(session.id, sequence, route?.source ? "host-unreachable" : "no-route");
+        return;
+      }
+      attempt.timeoutSeq = this.schedule(this.clock + PING_DEFAULTS.timeout, { type: "ping-timeout", sessionId: session.id, sequence });
+      return;
+    }
     const draft: PacketDraft = {
       source: null,
       destination: session.address ?? session.destination,
-      ttl: this.initialTtl(device),
+      ttl: session.traceroute ? sequence : this.initialTtl(device),
       payload: { kind: "icmp", type: "echo-request", identifier: session.identifier, sequence, dataLength: PING_DEFAULTS.dataLength },
     };
     this.sendLocal(device, draft, { kind: "ping", sessionId: session.id, sequence }, exchange);
@@ -9544,7 +9780,7 @@ export class Simulation {
     }
   }
 
-  private onEchoReply(device: RuntimeDevice, packet: Ipv4Packet, identifier: number, sequence: number, exchange: string | null): void {
+  private onEchoReply(device: RuntimeDevice, packet: Ipv4Packet | Ipv6Packet, identifier: number, sequence: number, exchange: string | null): void {
     const session = this.findSession(device.id, identifier);
     const attempt = session?.attempts[sequence - 1];
     if (!session || !attempt) {
@@ -9557,11 +9793,11 @@ export class Simulation {
     }
     attempt.status = "reply";
     attempt.rtt = this.clock - attempt.sentAt;
-    attempt.ttl = packet.ttl;
+    attempt.ttl = packet.kind === "ipv4" ? packet.ttl : packet.hopLimit;
     attempt.from = packet.source;
     this.cancel(attempt.timeoutSeq);
     this.dirtyPings.add(session.id);
-    this.emit("ping.reply", { sequence, from: packet.source, ttl: packet.ttl, rtt: attempt.rtt }, { device, exchange, pdu: packet });
+    this.emit(session.traceroute ? "traceroute.reached" : "ping.reply", { sequence, from: packet.source, ttl: attempt.ttl, rtt: attempt.rtt }, { device, exchange, pdu: packet });
     this.checkDone(session);
   }
 
@@ -9573,7 +9809,7 @@ export class Simulation {
     attempt.failure = failure;
     this.cancel(attempt.timeoutSeq);
     this.dirtyPings.add(session.id);
-    this.emit("ping.failed", { sequence, reason: failure }, { device: this.device(session.deviceId), exchange: `${session.id}#${String(sequence)}` });
+    this.emit(session.traceroute ? "traceroute.local-failure" : "ping.failed", { sequence, reason: failure }, { device: this.device(session.deviceId), exchange: `${session.id}#${String(sequence)}` });
     this.checkDone(session);
   }
 
@@ -9582,8 +9818,12 @@ export class Simulation {
     const attempt = session?.attempts[sequence - 1];
     if (!session || attempt?.status !== "pending") return;
     attempt.status = "timeout";
+    if (session.ipv6) {
+      const exchange = session.id + "#" + String(sequence);
+      for (const [key, pending] of this.ipv6Pending) if (pending.exchange === exchange) this.ipv6Pending.delete(key);
+    }
     this.dirtyPings.add(session.id);
-    this.emit("ping.timeout", { sequence, waited: PING_DEFAULTS.timeout }, {
+    this.emit(session.traceroute ? "traceroute.timeout" : "ping.timeout", { sequence, waited: PING_DEFAULTS.timeout }, {
       device: this.device(session.deviceId),
       exchange: `${session.id}#${String(sequence)}`,
     });
@@ -9591,8 +9831,22 @@ export class Simulation {
   }
 
   private checkDone(session: PingSession): void {
-    if (session.done || session.attempts.length < session.count) return;
+    if (session.done || (!session.traceroute && session.attempts.length < session.count)) return;
     if (session.attempts.some((attempt) => attempt.status === "pending")) return;
+    if (session.traceroute) {
+      const last = session.attempts.at(-1);
+      const canContinue = last?.status === "timeout" || (last?.status === "error" && last.errorType === "time-exceeded" && last.errorCode === 0);
+      if (canContinue && session.attempts.length < session.count) {
+        this.schedule(this.clock, { type: "ping-send", sessionId: session.id });
+        return;
+      }
+      session.done = true;
+      this.dirtyPings.add(session.id);
+      this.emit("traceroute.done", { destination: session.destination, count: session.attempts.length }, {
+        device: this.device(session.deviceId), exchange: session.id,
+      });
+      return;
+    }
     session.done = true;
     this.dirtyPings.add(session.id);
     const rtts = session.attempts.flatMap((attempt) => (attempt.rtt === null ? [] : [attempt.rtt]));
@@ -9677,7 +9931,22 @@ export class Simulation {
     const state = this.state(device.id);
     const aging = this.parameters.macAgingTime;
     const lifetime = this.arpLifetime(device);
+    const ipv6 = device.kind === "pc" || canRouteIpv6(device.model as DeviceModelId) ? this.ipv6Table(device) : null;
+    const ospfv3 = ipv6 ? this.ospfv3View(device, ipv6.database) : undefined;
     return {
+      ...(ipv6 ? { ipv6: {
+        interfaces: device.ports.filter((port) => port.role === "svi" || !port.internal).map((port) => ({
+          portId: port.portId, up: this.isUp(port), addresses: port.ipv6 ?? [],
+        })),
+        neighbors: device.ports.flatMap((port) => {
+          const prefix = this.ipv6NeighborKey(port, "");
+          return [...this.ipv6Neighbors].flatMap(([key, entry]) => key.startsWith(prefix) && entry.expiresAt > this.clock
+            ? [{ portId: port.portId, address: key.slice(prefix.length), mac: entry.mac }]
+            : []);
+        }),
+        routes: ipv6.routes,
+        ...(ospfv3 ? { ospfv3 } : {}),
+      } } : {}),
       phone: this.phoneView(device),
       exchange: this.exchangeView(device),
       pbx: this.pbxView(device),
@@ -9833,6 +10102,7 @@ function trafficOf(entry: { readonly traffic: ReadonlyMap<TrafficClass, number> 
 /** Portail captif en attente : seuls passent ARP, DHCP et DNS (la page du portail est simplifiée en « wifi accept »). */
 function portalAllows(frame: EthernetFrame): boolean {
   if (frame.payload.kind === "arp") return true;
+  if (frame.payload.kind !== "ipv4") return false;
   const payload = frame.payload.payload;
   return payload.kind === "udp" && (payload.destinationPort === DHCP_SERVER_PORT || payload.destinationPort === DNS_SERVER_PORT);
 }
@@ -9849,6 +10119,7 @@ function routeParams(route: Route, destination: number): TraceParams {
 
 function pingView(session: PingSession): PingView {
   return {
+    ...(session.traceroute ? { mode: "traceroute" as const } : {}),
     id: session.id,
     deviceId: session.deviceId,
     destination: session.destination,

@@ -11,6 +11,7 @@ import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, CLOUD_ROLES, CLOUD_POLIC
 import { normalizeServices, ONU_ID_MAX, PON_MAX_AUTHORIZATIONS, PON_RATE_MAX_KBPS, PON_SERIAL_PATTERN, PON_SERVICES } from "./pon.js";
 import { RIP_MODES } from "./rip.js";
 import { isIpv4Address } from "./ipv4.js";
+import { isIpv6LinkLocal, isIpv6Unicast, parseIpv6 } from "./ipv6.js";
 import { STP_PRIORITY_MAX, STP_PRIORITY_STEP } from "./stp.js";
 import { VLAN_MAX, VLAN_MIN } from "./vlan.js";
 import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN } from "./vrrp.js";
@@ -33,7 +34,7 @@ import { compareExtensions, PHONE_NUMBER_PATTERN, SIP_EXTENSION_PATTERN, SIP_MAX
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 52;
+export const CURRENT_SCHEMA_VERSION = 53;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -110,6 +111,7 @@ const dhcpPoolSchema = z.strictObject({
   leaseSeconds: z.int().min(DHCP_LEASE_MIN).max(DHCP_LEASE_MAX),
 });
 
+const ipv6PortIdSchema = z.union([portIdSchema, z.string().regex(/^vlan[1-9][0-9]{0,3}$/)]);
 const vlanIdSchema = z.int().min(VLAN_MIN).max(VLAN_MAX);
 
 /** Port de switch (v5) : accès dans un VLAN, ou trunk 802.1Q (VLAN natif sans étiquette, VLAN autorisés). */
@@ -290,6 +292,24 @@ const firewallSchema = z.strictObject({
 const deviceConfigSchema = z.strictObject({
   /** Configuration par interface (port ou sous-interface) ; une interface absente n'est pas configurée. */
   interfaces: z.record(interfaceIdSchema, interfaceConfigSchema),
+  /** IPv6 statique et activation link-local (v53). */
+  ipv6Interfaces: z.record(ipv6PortIdSchema, z.strictObject({
+    global: z.strictObject({ address: z.string().max(45).refine((text) => isIpv6Unicast(text) && !isIpv6LinkLocal(text)), prefixLength: z.int().min(1).max(128) }).nullable(),
+    linkLocal: z.string().max(45).refine(isIpv6LinkLocal).nullable(),
+  })).optional(),
+  ipv6Forwarding: z.literal(true).optional(),
+  ospfv3: z.strictObject({
+    processId: z.int().min(1).max(65535),
+    routerId: ipv4AddressSchema.nullable(),
+    ipv6Unicast: z.boolean(),
+    areas: z.record(ipv6PortIdSchema, z.int().min(0).max(0xffffffff)),
+  }).optional(),
+  ipv6Routes: z.array(z.strictObject({
+    destination: z.string().max(45).refine((text) => parseIpv6(text) !== null),
+    prefixLength: z.int().min(0).max(128),
+    nextHop: z.string().max(45).refine(isIpv6Unicast),
+    outPort: ipv6PortIdSchema.optional(),
+  })).max(LIMITS.maxStaticRoutes).optional(),
   /** Passerelle par défaut (PC uniquement). */
   defaultGateway: ipv4AddressSchema.nullable(),
   /** Routes statiques (routeurs uniquement), dans l'ordre de saisie. */

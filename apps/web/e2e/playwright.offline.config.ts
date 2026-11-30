@@ -6,6 +6,7 @@ const baseURL = `http://localhost:${String(port)}`;
 
 export default defineConfig({
   testDir: ".",
+  outputDir: "../test-results/offline",
   testMatch: "offline.spec.ts",
   timeout: 45_000,
   use: { ...devices["Desktop Chrome"], baseURL, locale: "fr-FR", ...(channel ? { channel } : {}), trace: "retain-on-failure" },

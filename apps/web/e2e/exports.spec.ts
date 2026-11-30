@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
@@ -6,7 +7,7 @@ import { expect, test } from "@playwright/test";
  * depuis la vue Optique, relus et comparés au bilan affiché (24,974 dB de
  * pertes maximales et 3,026 dB de marge sur le chemin ONT1).
  */
-const fixture = new URL("./fixtures/ftth.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/ftth.nfg.json", import.meta.url));
 
 test("exports des bilans : CSV pour un tableur et PDF, cohérents avec le bilan affiché", async ({ page }, testInfo) => {
   await page.goto("/projets");

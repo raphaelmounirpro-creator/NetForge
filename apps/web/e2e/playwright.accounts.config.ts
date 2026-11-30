@@ -11,6 +11,7 @@ const isCi = Boolean(process.env["CI"]);
 
 export default defineConfig({
   testDir: ".",
+  outputDir: "../test-results/accounts",
   testMatch: ["accounts.spec.ts", "evaluations.spec.ts"],
   timeout: 60_000,
   workers: 1,

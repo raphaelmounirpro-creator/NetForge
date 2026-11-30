@@ -35,7 +35,7 @@ export function CablingSidePanel({ projectId, project }: { projectId: string; pr
         {!link ? (
           <p className="p-4 text-sm text-text-muted">{notCopper ? t.notCopper : t.noSelection}</p>
         ) : tab === "tester" ? (
-          <CableTester projectId={projectId} doc={project.document} link={link} />
+          <CableTester projectId={projectId} doc={project.document} link={link} editable={project.access === "editor"} />
         ) : (
           <CableFaults projectId={projectId} doc={project.document} link={link} editable={project.access === "editor"} />
         )}

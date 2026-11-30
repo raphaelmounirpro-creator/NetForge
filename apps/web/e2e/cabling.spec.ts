@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 /*
@@ -5,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
  * PC1 (PC, repli de débit) — l1 (20 m) — SW1 (S-24, sans repli) — l2 (40 m) — SW2 (S-24) — l3 (20 m) — PC2.
  * Défauts : paire marron ouverte à 12 m sur l1 (repli à 100 Mb/s), paire bleue ouverte à 30 m sur l2 (aucun lien).
  */
-const fixture = new URL("./fixtures/cable-faults.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/cable-faults.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const dock = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });

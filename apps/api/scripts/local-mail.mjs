@@ -23,6 +23,16 @@ function page(messages) {
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Courrier local NetForge</title><meta http-equiv="refresh" content="5"><style>body{font-family:system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem}article{border:1px solid #ccc;border-radius:8px;padding:1rem;margin:1rem 0}pre{white-space:pre-wrap}</style></head><body><h1>Courrier local NetForge</h1><p>Messages capturés par la boîte de développement (aucun n'a été envoyé). Actualisation toutes les 5 secondes.</p>${items || "<p>Aucun message pour l'instant.</p>"}</body></html>`;
 }
 
+function listen(server, port) {
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+}
+
 /** Démarre la capture ; renvoie une fonction d'arrêt. */
 export async function startMailCapture({ smtpPort = 1025, httpPort = 8025, log = console.log } = {}) {
   const messages = [];
@@ -58,10 +68,16 @@ export async function startMailCapture({ smtpPort = 1025, httpPort = 8025, log =
     response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" });
     response.end(page(messages));
   });
-  await new Promise((resolve) => smtp.listen(smtpPort, "127.0.0.1", resolve));
-  await new Promise((resolve) => http.listen(httpPort, "127.0.0.1", resolve));
+  const stopSmtp = () => new Promise((resolve) => smtp.close(resolve));
+  await listen(smtp, smtpPort);
+  try {
+    await listen(http, httpPort);
+  } catch (error) {
+    await stopSmtp();
+    throw error;
+  }
   return async () => {
-    await new Promise((resolve) => smtp.close(resolve));
+    await stopSmtp();
     await new Promise((resolve) => http.close(resolve));
   };
 }

@@ -22,7 +22,7 @@ import {
 } from "./firewall.js";
 import { CATALOG_VERSION, DEVICE_MODEL_IDS, findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForwarding, isManagedModel, type DeviceModelId } from "./catalog.js";
 import { SITE_MAP_MAX, SITE_VPN_NETWORKS, CLOUD_LIMITS, isCloudRole, type CloudRole, CLOUD_POLICY_PATTERN, POLICY_RATE_MAX, POLICY_RATE_MIN, IDENTITY_PATTERN, isCloudSiteName, isSsidSecurity, MANAGEMENT_INTERFACE, nextCloudSerial, normalizeCloudSerial, PASSPHRASE_PATTERN, SSID_PATTERN, USER_PASSWORD_PATTERN, type CloudConfig } from "./cloud.js";
-import { automaticCopperFor, shieldingAllowed } from "./copper.js";
+import { automaticCopperFor, isCopperFault, shieldingAllowed } from "./copper.js";
 import { effectiveCopperProfile, effectiveMedium, isCage, MODULES, type ModuleId } from "./modules.js";
 import { LINE_MAX_SECTION_M } from "./dsl.js";
 import { VOICE_PRIORITY_KINDS, compareExtensions, defaultLineFor, isFictionalNumber, lineOfNumber, normalizePhoneNumber, SIP_EXTENSION_PATTERN, SIP_MAX_EXTENSIONS } from "./telephony.js";
@@ -35,6 +35,7 @@ import type { RipMode } from "./rip.js";
 import { BGP_AS_MAX, BGP_AS_MIN, BGP_MAX_NEIGHBORS, BGP_MAX_NETWORKS, isBgpAs } from "./bgp.js";
 import { VRID_MAX, VRID_MIN, VRRP_PRIORITY_MAX, VRRP_PRIORITY_MIN, isVrid, isVrrpPriority, type VrrpGroup } from "./vrrp.js";
 import { error, type Issue } from "./issues.js";
+import { canRouteIpv6, supportsIpv6Port, formatIpv6, isIpv6LinkLocal, isIpv6Unicast, ipv6Network, parseIpv6, parseIpv6Prefix } from "./ipv6.js";
 import { isIpv4Address, networkAddress, parseIpv4, parsePrefixOrMask, type Ipv4Interface } from "./ipv4.js";
 import {
   CURRENT_SCHEMA_VERSION,
@@ -477,6 +478,89 @@ export function parseIpv4Input(
   if (prefixLength === null) errors.push(error("ipv4.invalid-mask", { value: maskText.trim() }));
   if (errors.length > 0 || prefixLength === null) return { ok: false, errors };
   return { ok: true, ipv4: { address, prefixLength } };
+}
+
+/** Activation IPv6 ou adressage statique d’une interface Ethernet. */
+export function configureIpv6Interface(doc: NfgDocument, params: { deviceId: string; portId: string; input: string | null; linkLocal?: boolean }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (!supportsIpv6Port(device.model, params.portId)) {
+    return fail(error("ipv6.interface-not-supported", { portId: params.portId }));
+  }
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  const previous = config.ipv6Interfaces?.[params.portId] ?? { global: null, linkLocal: null };
+  let current = previous;
+  if (params.input !== null) {
+    if (params.linkLocal) {
+      const address = parseIpv6(params.input);
+      if (address === null || !isIpv6LinkLocal(params.input)) return fail(error("ipv6.invalid-address", { value: params.input }));
+      current = { ...previous, linkLocal: formatIpv6(address) };
+    } else {
+      const global = parseIpv6Prefix(params.input);
+      if (!global || global.prefixLength === 0 || !isIpv6Unicast(global.address) || isIpv6LinkLocal(global.address)) {
+        return fail(error("ipv6.invalid-address", { value: params.input }));
+      }
+      current = { ...previous, global };
+    }
+  }
+  const ipv6Interfaces = { ...config.ipv6Interfaces, [params.portId]: current };
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, ipv6Interfaces } } });
+}
+
+export function enableIpv6Forwarding(doc: NfgDocument, deviceId: string): CommandResult {
+  const device = findDevice(doc, deviceId);
+  if (!device) return deviceNotFound(deviceId);
+  if (!canRouteIpv6(device.model)) return fail(error("ipv6.routing-not-supported", {}));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, ipv6Forwarding: true } } });
+}
+
+export function addIpv6Route(doc: NfgDocument, params: { deviceId: string; prefix: string; nextHop: string; outPort?: string }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  const kind = getModel(device.model).kind;
+  if (!canRouteIpv6(device.model) && kind !== "pc") return fail(error("ipv6.routing-not-supported", {}));
+  const prefix = parseIpv6Prefix(params.prefix);
+  const destination = parseIpv6(prefix?.address ?? "");
+  const nextHop = parseIpv6(params.nextHop);
+  if (!prefix || destination === null || ipv6Network(destination, prefix.prefixLength) !== destination ||
+      nextHop === null || !isIpv6Unicast(params.nextHop) ||
+      (params.outPort !== undefined && !supportsIpv6Port(device.model, params.outPort))) {
+    return fail(error("ipv6.invalid-route", { value: params.prefix + " " + params.nextHop }));
+  }
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  const ipv6Routes = (config.ipv6Routes ?? []).filter((route) =>
+    parseIpv6(route.destination) !== destination || route.prefixLength !== prefix.prefixLength,
+  );
+  if (ipv6Routes.length >= LIMITS.maxStaticRoutes) return fail(error("ipv6.invalid-route", { value: params.prefix }));
+  ipv6Routes.push({ destination: prefix.address, prefixLength: prefix.prefixLength, nextHop: formatIpv6(nextHop),
+    ...(params.outPort === undefined ? {} : { outPort: params.outPort }) });
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, ipv6Routes } } });
+}
+
+export function configureOspfv3(doc: NfgDocument, deviceId: string, processId: number, options: { routerId?: string; ipv6Unicast?: true; port?: { id: string; area: number } } = {}): CommandResult {
+  const device = findDevice(doc, deviceId);
+  if (!device) return deviceNotFound(deviceId);
+  if (!canRouteIpv6(device.model)) return fail(error("ipv6.routing-not-supported", {}));
+  const config = doc.configurations[deviceId] ?? emptyConfig();
+  if (!Number.isInteger(processId) || processId < 1 || processId > 65535 ||
+      (config.ospfv3 && config.ospfv3.processId !== processId)) {
+    return fail(error("ospfv3.invalid-process", { value: processId }));
+  }
+  if (options.routerId !== undefined && (!isIpv4Address(options.routerId) || options.routerId === "0.0.0.0")) {
+    return fail(error("ipv4.invalid-address", { value: options.routerId }));
+  }
+  if (options.port && !supportsIpv6Port(device.model, options.port.id)) {
+    return fail(error("ipv6.interface-not-supported", { portId: options.port.id }));
+  }
+  const previous = config.ospfv3;
+  const ospfv3 = {
+    processId,
+    routerId: options.routerId ?? previous?.routerId ?? null,
+    ipv6Unicast: options.ipv6Unicast ?? (options.port && getModel(device.model).kind === "switch" ? true : previous?.ipv6Unicast ?? false),
+    areas: options.port ? { ...previous?.areas, [options.port.id]: options.port.area } : previous?.areas ?? {},
+  };
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [deviceId]: { ...config, ospfv3 } } });
 }
 
 export function setInterfaceIpv4(
@@ -1152,6 +1236,19 @@ export function repair(doc: NfgDocument, params: { action: RepairAction; target:
   const remaining = doc.faults.filter((fault) => !(fixed.includes(fault.kind) && sameTarget(fault.target, params.target)));
   if (remaining.length === doc.faults.length) return fail(error("repair.nothing-found", { action: params.action }));
   return commit(doc, { ...doc, faults: remaining });
+}
+
+/** Remplace le câble cuivre par un équivalent sain en conservant ses raccordements. */
+export function replaceCopperCable(doc: NfgDocument, params: { linkId: string }): CommandResult {
+  const link = doc.topology.links.find((item) => item.id === params.linkId);
+  if (!link) return fail(error("link.not-found", { linkId: params.linkId }));
+  if (link.copper === null) return fail(error("link.copper-unexpected", { linkId: link.id }));
+
+  const faults = doc.faults.filter((fault) =>
+    !isCopperFault(fault.kind) || fault.target.kind !== "link" || fault.target.linkId !== link.id,
+  );
+  if (faults.length === doc.faults.length) return fail(error("repair.copper-no-change", { linkId: link.id }));
+  return commit(doc, { ...doc, faults });
 }
 
 /** Résolveur d'un poste : adresse du serveur DNS interrogé, ou null (chaîne vide) pour le retirer. */

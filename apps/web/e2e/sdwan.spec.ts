@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
@@ -6,7 +7,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * et ge3 vers R2 (priorité 2), sondés vers EXT. Une coupure R1–R3, invisible
  * depuis FW1, fait perdre les sondes de ge2 : bascule vers ge3.
  */
-const fixture = new URL("./fixtures/sdwan.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/sdwan.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });

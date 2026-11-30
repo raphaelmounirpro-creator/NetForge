@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
@@ -6,7 +7,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * « Internet », se connecte à FW1 (203.0.113.2), reçoit 10.8.0.10 et joint
  * PC1 (192.168.1.10) par le tunnel ; formulaire du pare-feu et console.
  */
-const fixture = new URL("./fixtures/remote-access.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/remote-access.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });

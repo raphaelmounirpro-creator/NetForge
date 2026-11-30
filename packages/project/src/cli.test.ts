@@ -114,7 +114,7 @@ describe("console : modes, abréviations et erreurs pédagogiques", () => {
     });
     expect(errorOf(interpret(base(), "r1", OPERATION_MODE, "show"))).toEqual({
       code: "cli.incomplete",
-      params: { command: "show", options: "arp, bgp, config, dhcp, dns, interfaces, ospf, rip, routes, vrrp" },
+      params: { command: "show", options: "arp, bgp, config, dhcp, dns, interfaces, ipv6, ospf, ospfv3, rip, routes, vrrp" },
     });
     expect(errorOf(interpret(base(), "r1", { kind: "interface", portId: "ge0" }, "address 10.0.0.1"))).toMatchObject({
       params: { argument: "masque" },
@@ -156,6 +156,13 @@ describe("console : ping, aide et complétion", () => {
     expect(ids).not.toContain("configure");
     const contextual = interpret(base(), "r1", OPERATION_MODE, "show ?");
     expect(contextual.ok && contextual.request?.kind === "help" ? contextual.request.entries.map((entry) => entry.usage) : []).toEqual([
+      "show ospfv3 neighbor",
+      "show ospfv3 database",
+      "show ospfv3 interface brief",
+      "show ipv6 interface brief",
+      "show ipv6 neighbors",
+      "show ipv6 route",
+      "show ipv6 route static",
       "show interfaces",
       "show routes",
       "show arp",
@@ -172,7 +179,8 @@ describe("console : ping, aide et complétion", () => {
 
   it("complète le mot en cours ou liste les possibilités", () => {
     expect(complete(base(), "r1", OPERATION_MODE, "sh")).toEqual({ line: "show ", candidates: ["show"] });
-    expect(complete(base(), "r1", OPERATION_MODE, "show i")).toEqual({ line: "show interfaces ", candidates: ["interfaces"] });
+    expect(complete(base(), "r1", OPERATION_MODE, "show i")).toEqual({ line: "show i", candidates: ["interfaces", "ipv6"] });
+    expect(complete(base(), "r1", OPERATION_MODE, "show int")).toEqual({ line: "show interfaces ", candidates: ["interfaces"] });
     expect(complete(base(), "r1", OPERATION_MODE, "c").candidates).toEqual(["cable-test", "clear", "cls", "configure"]);
     expect(complete(base(), "r1", { kind: "config" }, "interface g").candidates).toEqual(["ge0", "ge1", "ge2", "ge3"]);
     expect(complete(base(), "r1", { kind: "config" }, "interface ge1")).toEqual({ line: "interface ge1 ", candidates: ["ge1"] });

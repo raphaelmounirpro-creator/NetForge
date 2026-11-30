@@ -18,6 +18,7 @@ import {
   type TraceCode,
   type TraceEntry,
   type TraceParams,
+  tracerouteOutcome,
 } from "@netforge/engine";
 import { parsePrefixOrMask } from "@netforge/project";
 import { phyValues } from "./copper";
@@ -126,6 +127,8 @@ export function traceCategory(code: TraceCode): TraceCategory {
       return "switch";
     case "arp":
       return "arp";
+    case "ipv6":
+      return "ip";
     case "dhcp":
     case "udp":
       return "dhcp";
@@ -163,6 +166,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "ip":
       return "ip";
     case "icmp":
+    case "traceroute":
     case "ping":
       return "icmp";
     default:
@@ -199,6 +203,9 @@ const LOSS_OR_ERROR_CODES: ReadonlySet<TraceCode> = new Set<TraceCode>([
   "icmp.error-received",
   "icmp.error-suppressed",
   "icmp.unmatched-reply",
+  "traceroute.unreachable",
+  "traceroute.local-failure",
+  "traceroute.timeout",
   "ping.error",
   "ping.failed",
   "ping.timeout",
@@ -478,7 +485,7 @@ export function formatTrace(entry: TraceEntry, names: NameIndex, level: Explanat
   if (typeof params["linkId"] === "string") values["link"] = names.link(params["linkId"]);
   if (params["outPorts"] === "") values["outPorts"] = messages.traceLabels.nobody;
   if (typeof params["type"] === "string") values["icmp"] = icmpText(params["type"], typeof params["code"] === "number" ? params["code"] : null);
-  if (entry.code === "ping.failed" || entry.code === "app.failed") values["failure"] = failureText(params["reason"]);
+  if (entry.code === "traceroute.local-failure" || entry.code === "ping.failed" || entry.code === "app.failed") values["failure"] = failureText(params["reason"]);
   if (entry.code === "dns.send-failed" || entry.code === "ping.unresolved" || entry.code === "app.unresolved") values["reasonText"] = dnsStatusText(params["reason"]);
   if (typeof params["protocol"] === "string") values["protocolText"] = params["protocol"].toUpperCase();
   if (entry.code.startsWith("fw.") || entry.code.startsWith("web.")) Object.assign(values, firewallValues(params));
@@ -616,6 +623,12 @@ export function formatExchange(exchange: string): string {
   if (attempt) return fill(t.exchangeConnectionAttempt, { session: attempt[1] ?? "", attempt: attempt[2] ?? "" });
   const connection = /^conn-(\d+)$/.exec(exchange);
   if (connection) return fill(t.exchangeConnection, { session: connection[1] ?? "" });
+  const probe = /^traceroute-(\d+)(?:#(\d+))?$/.exec(exchange);
+  if (probe) {
+    return probe[2]
+      ? fill(t.exchangeTracerouteProbe, { session: probe[1] ?? "", sequence: probe[2] })
+      : fill(t.exchangeTraceroute, { session: probe[1] ?? "" });
+  }
   const echo = /^ping-(\d+)#(\d+)$/.exec(exchange);
   if (echo) return fill(t.exchangeEcho, { session: echo[1] ?? "", sequence: echo[2] ?? "" });
   const session = /^ping-(\d+)$/.exec(exchange);
@@ -623,7 +636,7 @@ export function formatExchange(exchange: string): string {
 }
 
 export interface PduLayer {
-  readonly id: "ethernet" | "arp" | "ipv4" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp" | "ha" | "cloud" | "sip" | "rtp" | "load";
+  readonly id: "ethernet" | "arp" | "ipv4" | "ipv6" | "icmp" | "quoted" | "udp" | "dhcp" | "dns" | "rip" | "ospf" | "vrrp" | "tcp" | "bgp" | "app" | "http" | "ike" | "esp" | "ha" | "cloud" | "sip" | "rtp" | "load";
   readonly title: string;
   readonly osi: string;
   readonly fields: ReadonlyArray<readonly [label: string, value: string]>;
@@ -645,7 +658,7 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           [f.macDestination, names.mac(pdu.destination)],
           // Étiquette 802.1Q présente seulement sur une trame étiquetée (trunk, sous-interface).
           ...(pdu.vlan === undefined ? [] : [[f.vlanTag, fill(v.vlanTag, { vlan: pdu.vlan })] as const]),
-          [f.etherType, pdu.payload.kind === "arp" ? v.etherTypeArp : v.etherTypeIpv4],
+          [f.etherType, pdu.payload.kind === "arp" ? v.etherTypeArp : pdu.payload.kind === "ipv6" ? "0x86DD (IPv6)" : v.etherTypeIpv4],
           [f.size, fill(v.bytes, { bytes: frameBytes(pdu) })],
         ]),
         ...pduLayers(pdu.payload, names),
@@ -660,6 +673,15 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           [f.targetIp, pdu.targetIp],
         ]),
       ];
+    case "ipv6":
+      return [layer("ipv6", [
+        [f.senderIp, pdu.source],
+        [f.targetIp, pdu.destination],
+        ["Hop Limit", String(pdu.hopLimit)],
+        [f.operation, pdu.message.type],
+        ...(pdu.message.type === "ospfv3-hello" ? [["Router ID", pdu.message.routerId] as const, ["Area", String(pdu.message.area)] as const] : []),
+        ...("target" in pdu.message ? [[f.targetIp, pdu.message.target] as const] : []),
+      ])];
     case "ipv4":
       return [
         layer("ipv4", [
@@ -964,7 +986,9 @@ export function formatCommandError(code: HostErrorCode, params: TraceParams): st
   if (code === "command.invalid-destination") {
     const reason = params["reason"];
     values["reasonText"] =
-      reason === "format"
+      reason === "ipv6-format"
+        ? messages.console.ipv6InvalidDestination
+        : reason === "format"
         ? messages.commandErrors.format
         : typeof reason === "string" && reason in messages.ipv4Reasons
           ? messages.ipv4Reasons[reason as keyof typeof messages.ipv4Reasons]
@@ -993,6 +1017,27 @@ export function pingAttemptText(attempt: PingAttemptView): string {
 /** Issue d'une résolution DNS, en clair. */
 export function dnsStatusText(status: unknown): string {
   return typeof status === "string" && status in t.dnsStatus ? t.dnsStatus[status as DnsLookupStatus] : String(status);
+}
+
+export function tracerouteLine(attempt: PingAttemptView): string {
+  const trace = t.traceroute;
+  const { sequence } = attempt;
+  const from = attempt.from ?? "";
+  const rtt = formatDuration(attempt.rtt ?? 0);
+  switch (attempt.status) {
+    case "pending": return fill(trace.pending, { sequence });
+    case "reply": return fill(trace.reply, { sequence, from, rtt });
+    case "timeout": return fill(trace.timeout, { sequence });
+    case "error":
+      if (attempt.errorType === "time-exceeded" && attempt.errorCode === 0) return fill(trace.hop, { sequence, from, rtt });
+      return fill(trace.error, { sequence, from, reason: icmpText(attempt.errorType, attempt.errorCode) });
+    case "failed": return fill(trace.localFailure, { sequence, reason: failureText(attempt.failure) });
+  }
+}
+
+export function tracerouteSummary(view: PingView): string | null {
+  const outcome = tracerouteOutcome(view);
+  return outcome === null ? null : t.traceroute[outcome];
 }
 
 /** Résolution d'un ping par nom terminée sans adresse : aucun écho n'est envoyé. */
@@ -1055,7 +1100,7 @@ export function connectionOutcome(view: ConnectionView): { text: string; failed:
 
 /** Bilan d'un ping terminé (null tant qu'il est en cours, ou si le nom n'a pas été résolu). */
 export function pingSummary(view: PingView): { summary: string; rtt: string | null; hasLoss: boolean } | null {
-  if (!view.done || pingUnresolved(view)) return null;
+  if (view.mode === "traceroute" || !view.done || pingUnresolved(view)) return null;
   const rtts = view.attempts.flatMap((attempt) => (attempt.rtt === null ? [] : [attempt.rtt]));
   const sent = view.attempts.length;
   const received = rtts.length;

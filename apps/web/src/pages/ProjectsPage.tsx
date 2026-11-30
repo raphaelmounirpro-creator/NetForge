@@ -1,6 +1,7 @@
 import type { Issue, NfgDocument } from "@netforge/project";
 import { FileUp, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { loadLaboratoryPage } from "../app/LaboratoryRoute";
 import { Link, navigate } from "../app/router";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
@@ -88,12 +89,14 @@ export function ProjectsPage() {
   const onFileChosen = async (file: File | undefined) => {
     if (!file) return;
     setMessage(null);
+    const laboratory = loadLaboratoryPage().catch(() => undefined);
     const read = await readImportFile(file);
     if (!read.ok) {
       handleImportOutcome({ kind: "invalid", errors: read.errors });
       return;
     }
-    handleImportOutcome(await projectService.importText(read.text));
+    const [outcome] = await Promise.all([projectService.importText(read.text), laboratory]);
+    handleImportOutcome(outcome);
   };
 
   const confirmDelete = async () => {

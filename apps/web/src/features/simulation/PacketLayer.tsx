@@ -51,6 +51,7 @@ function frameLabel(entry: TraceEntry): string {
   const pdu = entry.pdu;
   if (pdu?.kind !== "ethernet") return "";
   if (pdu.payload.kind === "arp") return "ARP";
+  if (pdu.payload.kind === "ipv6") return pdu.payload.message.type === "ospfv3-hello" ? "OSPFv3" : "ICMPv6";
   const carried = pdu.payload.payload;
   // Application de test et générateur de trafic : seul le transport est nommé (contenu non modélisé).
   if (carried.kind === "udp") return carried.payload.kind === "app" || carried.payload.kind === "load" ? "UDP" : carried.payload.kind.toUpperCase();

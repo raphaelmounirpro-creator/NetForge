@@ -1,0 +1,19 @@
+# IPv6, ICMPv6 et OSPFv3
+
+## Adressage et découverte
+
+Les PC, les interfaces Ethernet des routeurs et les interfaces VLAN des commutateurs Campus peuvent avoir une adresse unicast globale ou ULA et une adresse de lien local. L’adresse de lien local est générée à partir de la MAC ou saisie explicitement. Une interface Campus est active si un port Ethernet actif transporte son VLAN et laisse passer les trames.
+
+Un ping résout l’adresse MAC du prochain saut via une Neighbor Solicitation envoyée au groupe multicast correspondant. La Neighbor Advertisement alimente le cache associé à l’interface. Le journal et l’inspecteur rendent visibles les échanges de découverte et les requêtes et réponses ICMPv6. IPv4 et son cache ARP restent utilisables sur le même lien. [RFC 4861](https://www.rfc-editor.org/rfc/rfc4861.html) · [RFC 4443](https://www.rfc-editor.org/rfc/rfc4443.html)
+
+## Routage
+
+La table IPv6 utilise le préfixe le plus spécifique. Les routes statiques actives utilisent un prochain saut directement joignable. Une adresse de lien local peut être accompagnée du nom de port pour lever l’ambiguïté. La commande `ipv6 unicast-routing` active le transfert et le moteur décrémente alors le Hop Limit.
+
+OSPFv3 émet des Hellos sur `ff02::5`. Deux Hellos compatibles, reçus dans chaque sens, rendent le lien utilisable dans la zone. Le calcul du plus court chemin par nombre de liens installe les préfixes distants avec un prochain saut de lien local. La base affichée par `show ospfv3 database` est calculée à partir de ces liens et inclut les préfixes du routeur local et des routeurs atteints dans la zone. [RFC 5340](https://www.rfc-editor.org/info/rfc5340/) · [Cisco IOS XE, familles d’adresses OSPFv3](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/ip-routing/b-ip-routing/m_ip6-route-ospfv3-add-fam-xe.html)
+
+## Périmètre pédagogique
+
+OSPFv3 prend en charge un processus par équipement. Le calcul reste intra-zone, avec un coût unitaire et sans élection DR/BDR, redistribution ni échange de paquets DBD et LSU. Le modèle IPv6 couvre l’adressage statique, la résolution de voisin et l’écho. SLAAC, DAD, DHCPv6, traceroute IPv6 et export PCAP IPv6 sont hors périmètre.
+
+L’exercice **Le voisin IPv6 introuvable** permet de corriger un préfixe sur un LAN puis d’observer le retour du ping et la table des voisins. Les tests du moteur couvrent aussi l’acheminement statique, les SVI, l’apprentissage OSPFv3 et la perte de routes après coupure.

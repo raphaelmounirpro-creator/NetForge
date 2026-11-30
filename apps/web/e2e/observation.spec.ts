@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
-const fixture = (name: string) => new URL(`./fixtures/${name}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const journal = (page: Page) => page.getByRole("list", { name: "Journal des décisions du moteur" });

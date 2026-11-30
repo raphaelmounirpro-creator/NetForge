@@ -127,6 +127,8 @@ pnpm perf:engine # mesure du moteur seul dans Node
 
 Pour `pnpm test:e2e` et `pnpm test:perf`, installer Chromium une fois (`pnpm --filter @netforge/web exec playwright install chromium`) **ou** réutiliser un navigateur présent : `PLAYWRIGHT_CHANNEL=msedge pnpm test:e2e` (ou `chrome`). Les seuils de performance correspondent au poste de référence décrit dans [docs/PROGRESS.md](docs/PROGRESS.md).
 
+Les suites API et comptes initialisent chacune une grappe PostgreSQL temporaire. Sous Windows, si le dossier temporaire contient des accents, définir au besoin `NETFORGE_TEST_DB_ROOT` vers un dossier local existant, court et sans accent. Ce réglage concerne uniquement les tests.
+
 ## Structure
 
 ```

@@ -352,6 +352,12 @@ Dans un canal :
 - Return loss : moins 10 dB par décade, plafonnée à 30 dB. Câble écrasé : 7 dB à 100 MHz.
 - Ces valeurs ont été choisies pour que tout câble sans défaut qui remplit les conditions de catégorie et de longueur d'un débit réussisse son profil. Sans défaut, le lien est donc celui de la tranche 1, et chaque défaut fait échouer le contrôle attendu.
 
+### Remplacer un câble mesuré
+
+Dans la vue Câblage, le testeur permet de remplacer le câble cuivre sélectionné par un équivalent sain. L’intervention retire les défauts de ce câble et conserve ses raccordements, sa catégorie, son blindage, sa longueur et son brochage. Le verdict se recalcule sur le document modifié. Si la mesure porte sur un canal, les autres segments gardent leurs défauts.
+
+L’exercice « La paire ouverte » demande de relever un défaut à 30 m depuis SW1, puis de remplacer le câble et de vérifier le ping de PC1 à PC2 après réinitialisation du moteur. La même paire se mesure à 10 m depuis SW2. Le barème utilise le résultat du ping simulé et la réponse à la question de mesure. Le panneau des défauts reste réservé au formateur.
+
 ### Console : `cable-test <port>`
 
 En mode exécution ou configuration (routeur, switch, pare-feu, contrôleur) : diagnostic du câble par le PHY du port, comme le test de câble d'ethtool. La commande donne la réflectométrie de chaque paire depuis ce port (conforme et longueur, ouverte, court-circuit dans la paire ou avec une autre paire, distance, anomalie d'impédance). Elle n'a ni schéma de câblage, ni mesures de transmission.

@@ -8,6 +8,7 @@ import type { OpenProject } from "../lab/store";
 import { TopologyCanvas } from "../lab/topology/TopologyCanvas";
 import { ConsolePanel } from "./ConsolePanel";
 import { PingResults } from "./PingResults";
+import { TracerouteResults } from "./TracerouteResults";
 import { simulation, useIsStale } from "./services";
 import { SimulationBar } from "./SimulationBar";
 import { LinkSupervision } from "./LinkSupervision";
@@ -142,6 +143,7 @@ export function SimulationView({ projectId, project }: { projectId: string; proj
               tabs={[
                 { id: "journal", label: t.journal },
                 { id: "pings", label: t.pings },
+                { id: "traceroute", label: t.traceroute.tab },
                 { id: "console", label: messages.console.tab },
                 { id: "supervision", label: t.supervision.tab },
                 { id: "calculators", label: t.calculators.tab },
@@ -160,6 +162,8 @@ export function SimulationView({ projectId, project }: { projectId: string; proj
                     <TraceJournal session={own} />
                   ) : dock === "pings" ? (
                     <PingResults session={own} />
+                  ) : dock === "traceroute" ? (
+                    <TracerouteResults session={own} />
                   ) : dock === "supervision" ? (
                     <LinkSupervision session={own} />
                   ) : dock === "calculators" ? (

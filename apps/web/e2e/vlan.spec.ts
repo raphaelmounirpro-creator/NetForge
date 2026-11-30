@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import vlanFixture from "./fixtures/vlan.nfg.json" with { type: "json" };
@@ -8,7 +9,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * étiquette 802.1Q dans l'inspecteur, port de switch reconfiguré par le
  * formulaire et vérifié à la console, effet sur la simulation.
  */
-const fixture = (name: string) => new URL(`./fixtures/${name}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const journal = (page: Page) => page.getByRole("list", { name: "Journal des décisions du moteur" });

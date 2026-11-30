@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
@@ -6,7 +7,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * référence, état de chaque branche lisible sans couleur, implantation par
  * rue et immeuble, formulaire d'implantation.
  */
-const fixture = new URL("./fixtures/ftth.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/ftth.nfg.json", import.meta.url));
 const left = (page: Page) => page.getByRole("complementary", { name: "Chemins optiques" });
 const tools = (page: Page) => page.getByRole("complementary", { name: "Outils optiques" });
 

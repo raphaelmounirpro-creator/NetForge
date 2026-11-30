@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { addDevice, connectSelectedTo, createProject, propertiesPanel, selectDevice } from "./helpers";
 
-const fixture = (name: string) => new URL(`./fixtures/${name}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
 const paths = (page: Page) => page.getByRole("complementary", { name: "Chemins optiques" });
 const tools = (page: Page) => page.getByRole("complementary", { name: "Outils optiques" });

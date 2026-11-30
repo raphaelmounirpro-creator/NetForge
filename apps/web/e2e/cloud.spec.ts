@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
@@ -7,7 +8,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * contrôleur CLOUD à travers FW1 (NAT), reçoit la configuration de ses ports
  * (ge4 en VLAN 20) et l'applique : PC3 devient injoignable depuis PC1.
  */
-const fixture = new URL("./fixtures/cloud.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/cloud.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });
@@ -107,7 +108,7 @@ test("Cloud Manager : formulaires et console équivalents ; ports du switch gér
 });
 
 test("Plusieurs sites : VPN intersites établi automatiquement entre les pare-feux de Lyon et Paris, et traversé", async ({ page }) => {
-  const multi = new URL("./fixtures/multi-site.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const multi = fileURLToPath(new URL("./fixtures/multi-site.nfg.json", import.meta.url));
   await page.goto("/projets");
   await page.getByTestId("import-input").setInputFiles(multi);
   await expect(page).toHaveURL(/\/laboratoire$/);

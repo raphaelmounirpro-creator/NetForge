@@ -1,4 +1,4 @@
-import { broadcastAddress, formatIpv4, networkAddress, parseIpv4, parsePrefixOrMask, prefixToMask, type NfgDocument } from "@netforge/project";
+import { broadcastAddress, formatIpv4, formatIpv6, networkAddress, parseIpv4, parseIpv6, parsePrefixOrMask, prefixToMask, type NfgDocument } from "@netforge/project";
 import { ENGINEERING_RESERVE_DB, OPTICAL_LOSSES } from "@netforge/engine";
 
 export function ipv4Block(text: string) {
@@ -23,22 +23,8 @@ export function ipv6Block(text: string) {
   const match = /^([\da-f:.]+)\/(\d{1,3})$/i.exec(text.trim());
   if (!match?.[1] || !match[2] || Number(match[2]) > 128) return null;
   const prefix = Number(match[2]);
-  let address = match[1];
-  if (address.includes(".")) {
-    const colon = address.lastIndexOf(":");
-    const ipv4 = parseIpv4(address.slice(colon + 1));
-    if (colon < 0 || ipv4 === null) return null;
-    address = `${address.slice(0, colon + 1)}${(ipv4 >>> 16).toString(16)}:${(ipv4 & 0xffff).toString(16)}`;
-  }
-  const [left = "", right = "", ...extra] = address.split("::");
-  const compressed = address.includes("::");
-  const head = left ? left.split(":") : [];
-  const tail = right ? right.split(":") : [];
-  const missing = 8 - head.length - tail.length;
-  if (extra.length > 0 || (compressed ? missing < 1 : missing !== 0) ||
-      [...head, ...tail].some((part) => !/^[\da-f]{1,4}$/i.test(part))) return null;
-  const groups = [...head, ...Array<string>(missing).fill("0"), ...tail];
-  const value = BigInt(`0x${groups.map((part) => part.padStart(4, "0")).join("")}`);
+  const value = parseIpv6(match[1]);
+  if (value === null) return null;
   const hostBits = BigInt(128 - prefix);
   const network = (value >> hostBits) << hostBits;
   return {
@@ -47,24 +33,6 @@ export function ipv6Block(text: string) {
     last: formatIpv6(network + (1n << hostBits) - 1n),
     size: (1n << hostBits).toString(),
   };
-}
-
-function formatIpv6(value: bigint): string {
-  const groups = value.toString(16).padStart(32, "0").match(/.{4}/g) ?? [];
-  const parts = groups.map((group) => Number.parseInt(group, 16).toString(16));
-  let bestStart = -1;
-  let bestLength = 1;
-  for (let index = 0; index < parts.length;) {
-    if (parts[index] !== "0") { index++; continue; }
-    const start = index;
-    while (parts[index] === "0") index++;
-    if (index - start > bestLength) {
-      bestStart = start;
-      bestLength = index - start;
-    }
-  }
-  return bestStart < 0 ? parts.join(":") :
-    `${parts.slice(0, bestStart).join(":")}::${parts.slice(bestStart + bestLength).join(":")}`;
 }
 
 export function planVlsm(text: string, demand: string) {

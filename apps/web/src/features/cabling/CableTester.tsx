@@ -1,10 +1,12 @@
 import { defaultTestProfile, isChained, testCable, TEST_PROFILES, type TestProfileId } from "@netforge/engine";
-import type { Link, NfgDocument } from "@netforge/project";
+import { replaceCopperCable, type Link, type NfgDocument } from "@netforge/project";
 import { useMemo } from "react";
+import { Button } from "../../components/ui/Button";
 import { Notice } from "../../components/ui/Notice";
 import { SelectField } from "../../components/ui/SelectField";
 import { fill, messages } from "../../i18n";
 import { checkCells, findingText, formatDistance, hypothesesLines, portText, tdrText, wiremapStatus } from "../../i18n/cabling";
+import { useLabStore } from "../lab/store";
 import { useCablingSession, useCablingStore } from "./store";
 
 const t = messages.cabling.tester;
@@ -28,7 +30,7 @@ const head = "py-1 pr-2 text-left font-medium";
  * verdict du profil choisi ; l'écran n'affiche que des symptômes, jamais les
  * défauts injectés.
  */
-export function CableTester({ projectId, doc, link }: { projectId: string; doc: NfgDocument; link: Link }) {
+export function CableTester({ projectId, doc, link, editable }: { projectId: string; doc: NfgDocument; link: Link; editable: boolean }) {
   const session = useCablingSession(projectId);
   const end = session.ends[link.id] ?? 0;
   const profile = session.profiles[link.id] ?? defaultTestProfile(doc, link.id);
@@ -80,6 +82,20 @@ export function CableTester({ projectId, doc, link }: { projectId: string; doc: 
             </p>
             {report.segments.length > 1 && <p className="text-xs text-text-muted">{fill(t.segments, { segments: segmentsText(doc, report.segments) })}</p>}
           </div>
+
+          <Button
+            size="sm"
+            variant="secondary"
+            className="self-start"
+            disabled={!editable}
+            onClick={() => {
+              const store = useLabStore.getState();
+              const result = store.apply(projectId, (current) => replaceCopperCable(current, { linkId: link.id }));
+              if (result?.ok) store.setNotice(projectId, t.cableReplaced);
+            }}
+          >
+            {t.replaceCable}
+          </Button>
 
           <div className="flex flex-col gap-1">
             <h4 className="text-xs font-semibold text-text">{t.findingsTitle}</h4>

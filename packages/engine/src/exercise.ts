@@ -1,4 +1,4 @@
-import { idSchema, parseIpv4Input, parseNfgValue, type Issue, type NfgDocument } from "@netforge/project";
+import { formatIpv6, idSchema, parseIpv6, isIpv6Unicast, parseIpv4Input, parseNfgValue, type Issue, type NfgDocument } from "@netforge/project";
 import { z } from "zod";
 import { analyzeOptics, CONFORMITY_TOLERANCE_DB, type OpticalStatus, type PowerMeasurement } from "./optics.js";
 import { analyzePon, type OntActivation } from "./pon.js";
@@ -33,10 +33,11 @@ const identifier = z.string().regex(/^[a-z0-9-]{1,64}$/);
 /** Référence à un équipement du projet : même forme que les identifiants du format .nfg.json. */
 const deviceRef = idSchema;
 const ipv4 = z.string().max(15);
+const pingDestination = z.union([ipv4, z.string().max(45).refine(isIpv6Unicast)]);
 
 export const criterionSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("ping-succeeds"), from: deviceRef, to: ipv4 }),
-  z.strictObject({ kind: z.literal("ping-fails"), from: deviceRef, to: ipv4 }),
+  z.strictObject({ kind: z.literal("ping-succeeds"), from: deviceRef, to: pingDestination }),
+  z.strictObject({ kind: z.literal("ping-fails"), from: deviceRef, to: pingDestination }),
   /** Le bilan optique (pannes comprises) de chaque chemin vers cet ONT est dans les limites de réception. */
   z.strictObject({ kind: z.literal("optical-service"), ont: deviceRef }),
   z.strictObject({ kind: z.literal("ont-operational"), ont: deviceRef }),
@@ -50,7 +51,7 @@ export type Criterion = z.infer<typeof criterionSchema>;
 const pingCheckSchema = z.strictObject({
   kind: z.literal("ping-observed"),
   from: deviceRef,
-  to: ipv4,
+  to: pingDestination,
   outcome: z.enum(["success", "failure"]),
 });
 export type PingCheck = z.infer<typeof pingCheckSchema>;
@@ -182,8 +183,10 @@ export function measurementObserved(measurements: readonly PowerMeasurement[], c
 
 /** Un ping correspondant a-t-il été observé (terminé) dans la simulation, avec le résultat attendu ? */
 export function pingObserved(pings: readonly PingView[], check: PingCheck): boolean {
+  const ipv6 = parseIpv6(check.to);
+  const destination = ipv6 === null ? check.to : formatIpv6(ipv6);
   return pings.some((view) => {
-    if (!view.done || view.deviceId !== check.from || view.destination !== check.to) return false;
+    if (view.mode === "traceroute" || !view.done || view.deviceId !== check.from || view.destination !== destination) return false;
     const replies = view.attempts.filter((attempt) => attempt.status === "reply").length;
     return check.outcome === "success" ? replies === view.attempts.length : replies < view.attempts.length;
   });

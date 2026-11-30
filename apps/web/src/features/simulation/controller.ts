@@ -21,6 +21,7 @@ export interface SimulationController {
   pause: () => Promise<Reply>;
   step: () => Promise<Reply>;
   finish: () => Promise<Reply>;
+  traceroute: (deviceId: string, destination: string) => Promise<Reply>;
   ping: (deviceId: string, destination: string, count: number) => Promise<Reply>;
   setLink: (linkId: string, up: boolean) => Promise<Reply>;
   /** Remplacement à chaud d'un module (null : le retirer). */
@@ -94,6 +95,8 @@ export function createSimulationController(createWorker: () => WorkerPort): Simu
     pause: () => whenLoaded(() => client.request({ type: "pause" })),
     step: () => whenLoaded(() => client.request({ type: "step" })),
     finish: () => whenLoaded(() => client.request({ type: "finish" })),
+    traceroute: (deviceId, destination) =>
+      whenLoaded(() => client.request({ type: "command", command: { type: "traceroute", deviceId, destination } })),
     ping: (deviceId, destination, count) =>
       whenLoaded(() => client.request({ type: "command", command: { type: "ping", deviceId, destination, count } })),
     setLink: (linkId, up) => whenLoaded(() => client.request({ type: "command", command: { type: "set-link", linkId, up } })),

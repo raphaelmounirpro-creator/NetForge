@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel } from "./helpers";
 
@@ -6,7 +7,7 @@ import { propertiesPanel } from "./helpers";
  * PC1 — SW1 (S-24S) sfp1 — fibre G.652.D de 300 m — sfp1 SW2 (S-24S) — PC2, modules SFP-SX (multimode) aux deux bouts ;
  * R1 (R-300, emplacements non remplaçables à chaud) relié à SW1 par un module SFP-T.
  */
-const fixture = new URL("./fixtures/modules.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/modules.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });

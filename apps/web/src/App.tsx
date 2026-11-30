@@ -1,21 +1,23 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import { Link, navigate, usePathname } from "./app/router";
+import { LaboratoryRoute } from "./app/LaboratoryRoute";
 import { LogoMark } from "./components/brand/Logo";
 import { AccountMenu } from "./features/account/AccountMenu";
 import { Gallery } from "./features/account/ProjectShowcase";
 import { ThemeToggle } from "./features/theme/ThemeToggle";
 import { messages } from "./i18n";
-import { ConfirmEmailPage } from "./pages/ConfirmEmailPage";
-import { EvaluationPage } from "./pages/EvaluationPage";
-import { ExercisesPage } from "./pages/ExercisesPage";
-import { LabPage } from "./pages/LabPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
-import { ClassroomsPage } from "./pages/ClassroomsPage";
-import { ParcoursPage } from "./pages/ParcoursPage";
-import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordRecoveryPages";
 import { ProjectsPage } from "./pages/ProjectsPage";
-import { SignInPage } from "./pages/SignInPage";
-import { VerifyNoticePage } from "./pages/VerifyNoticePage";
+
+const ConfirmEmailPage = lazy(() => import("./pages/ConfirmEmailPage").then(({ ConfirmEmailPage }) => ({ default: ConfirmEmailPage })));
+const VerifyNoticePage = lazy(() => import("./pages/VerifyNoticePage").then(({ VerifyNoticePage }) => ({ default: VerifyNoticePage })));
+const SignInPage = lazy(() => import("./pages/SignInPage").then(({ SignInPage }) => ({ default: SignInPage })));
+const ForgotPasswordPage = lazy(() => import("./pages/PasswordRecoveryPages").then(({ ForgotPasswordPage }) => ({ default: ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import("./pages/PasswordRecoveryPages").then(({ ResetPasswordPage }) => ({ default: ResetPasswordPage })));
+const ParcoursPage = lazy(() => import("./pages/ParcoursPage").then(({ ParcoursPage }) => ({ default: ParcoursPage })));
+const ClassroomsPage = lazy(() => import("./pages/ClassroomsPage").then(({ ClassroomsPage }) => ({ default: ClassroomsPage })));
+const EvaluationPage = lazy(() => import("./pages/EvaluationPage").then(({ EvaluationPage }) => ({ default: EvaluationPage })));
+const ExercisesPage = lazy(() => import("./pages/ExercisesPage").then(({ ExercisesPage }) => ({ default: ExercisesPage })));
 
 const { app, nav } = messages;
 
@@ -37,7 +39,7 @@ function subscribeConnection(onChange: () => void): () => void {
 const online = () => navigator.onLine;
 
 function CurrentPage({ pathname }: { pathname: string }) {
-  if (pathname === "/laboratoire") return <LabPage />;
+  if (pathname === "/laboratoire") return <LaboratoryRoute />;
   if (pathname === "/projets") return <ProjectsPage />;
   if (pathname === "/parcours") return <ParcoursPage />;
   if (pathname === "/classes") return <ClassroomsPage />;
@@ -98,7 +100,9 @@ export function App() {
       </header>
       {!connected && <p role="status" className="shrink-0 border-b border-border bg-surface px-4 py-2 text-sm text-text">{app.offline}</p>}
       <main id="main-content" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto">
-        <CurrentPage pathname={pathname} />
+        <Suspense fallback={<p role="status" className="p-4 text-sm text-text-muted">{app.loadingPage}</p>}>
+          <CurrentPage pathname={pathname} />
+        </Suspense>
       </main>
     </div>
   );

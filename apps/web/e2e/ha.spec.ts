@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
@@ -6,7 +7,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * actif, FW2 (100) passif ; coupure de l'interface surveillée ge0 de FW1 :
  * FW2 devient actif et PC1 joint toujours EXT par la passerelle virtuelle.
  */
-const fixture = new URL("./fixtures/ha.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/ha.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });

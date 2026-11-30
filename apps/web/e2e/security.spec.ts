@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { propertiesPanel, selectDevice } from "./helpers";
@@ -7,7 +8,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * sites fictifs « .example » à travers FW1 (profil STRICT : jeux et sites
  * malveillants, vidéo, IPS, antivirus ; sans inspection TLS).
  */
-const fixture = new URL("./fixtures/security.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/security.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });
@@ -49,7 +50,7 @@ test("IPS simulé : requête normale, signature fictive et motif du diagnostic e
 });
 
 test("le capteur envoie un relevé au collecteur puis le trunk isole le VLAN 30", async ({ page }) => {
-  const iotFixture = new URL("./fixtures/iot.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const iotFixture = fileURLToPath(new URL("./fixtures/iot.nfg.json", import.meta.url));
   await page.goto("/projets");
   await page.getByTestId("import-input").setInputFiles(iotFixture);
   await expect(page).toHaveURL(/\/laboratoire$/);

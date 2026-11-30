@@ -26,6 +26,12 @@ Code : [packages/engine/src/routing.ts](../../packages/engine/src/routing.ts) (t
 
 Routes statiques (format `.nfg.json` v2) : destination (adresse de réseau obligatoire, ex. 10.0.2.0/24), masque, prochain saut. Validation : destination non réseau, doublon, prochain saut non attribuable ou égal à une adresse du routeur = erreurs ; prochain saut hors des réseaux connectés = avertissement (route inactive).
 
+## Diagnostic par traceroute IPv4
+
+Un PC peut lancer `traceroute <adresse-ipv4>` dans sa console ou utiliser le bouton de la vue Simulation. NetForge envoie au plus 20 demandes d’écho ICMP, une par TTL en partant de 1. La réponse ICMP « temps dépassé » révèle l’adresse du routeur qui l’a renvoyée. Une réponse d’écho confirme que la destination est atteinte. Une erreur ICMP d’inaccessibilité arrête le diagnostic avec l’adresse du répondant. La sonde suivante part après la réponse ou après 4 secondes simulées sans réponse.
+
+Les résultats du moteur sont partagés par la console et l’onglet Traceroute. Chaque saut renvoie vers son échange dans le journal. L’exercice intégré « Le trajet interrompu » utilise un réseau à trois routeurs et une route statique manquante. Un saut silencieux peut être suivi de sauts qui répondent. [Tests du diagnostic](../../packages/engine/src/traceroute.test.ts)
+
 ## Simplifications et limites
 
 - Le prochain saut d'une route doit être dans un réseau directement connecté : pas de résolution récursive, pas de route vers une interface sans prochain saut.

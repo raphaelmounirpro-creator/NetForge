@@ -16,7 +16,7 @@ import type { SimulationChanges, SimulationStatus } from "./views.js";
  *   les seules décisions et tables modifiées depuis la précédente.
  * Toute évolution incompatible incrémente PROTOCOL_VERSION.
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Vitesses d'observation : temps simulé écoulé par seconde réelle. */
 export const PLAYBACK_SPEEDS = [1, 10, 100] as const;
@@ -31,6 +31,7 @@ export const simCommandSchema = z.discriminatedUnion("type", [
     destination: z.string().max(256),
     count: z.int().min(1).max(20).optional(),
   }),
+  z.strictObject({ type: z.literal("traceroute"), deviceId: identifier, destination: z.string().max(64), maxHops: z.int().min(1).max(20).optional() }),
   z.strictObject({ type: z.literal("set-link"), linkId: identifier, up: z.boolean() }),
   z.strictObject({ type: z.literal("set-module"), deviceId: identifier, portId: identifier, module: z.enum(MODULE_IDS).nullable() }),
   z.strictObject({ type: z.literal("clear-table"), deviceId: identifier, table: z.enum(["arp", "mac"]) }),

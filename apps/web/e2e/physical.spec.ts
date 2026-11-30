@@ -1,10 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 /*
  * Vue physique (phase 12, tranche 4) sur patching.nfg.json (SW1, PP1, PM1, PC1 à PC3) :
  * lieux créés au formulaire, équipements placés en baie et dans le local, brassage de la baie.
  */
-const fixture = new URL("./fixtures/patching.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/patching.nfg.json", import.meta.url));
 const views = (page: Page) => page.getByRole("tablist", { name: "Vues du projet" });
 const places = (page: Page) => page.getByRole("complementary", { name: "Emplacements" });
 const placement = (page: Page) => page.getByRole("complementary", { name: "Placement des équipements" });

@@ -17,6 +17,7 @@ Le moteur simule Ethernet, ARP, IPv4 et ICMP (phase 2), VLAN, STP, DHCP et DNS (
 | [DHCP sur IPv4](dhcp.md) | Pédagogique simplifié — serveur sur routeur, clients PC |
 | [DNS minimal sur IPv4](dns.md) | Pédagogique simplifié — enregistrements A sur routeur, résolution par les PC |
 | [Adressage IPv4 (configuration)](ipv4-adressage.md) | Pédagogique simplifié — configuration et validation |
+| [IPv6, ICMPv6 et OSPFv3](ipv6.md) | Adressage statique, découverte de voisins, SVI Campus et routage intra-zone simplifié |
 | [IPv4 : acheminement et routage statique](ipv4-routage.md) | Pédagogique simplifié |
 | [RIP version 2](rip.md) | Pédagogique simplifié — routeurs, interfaces actives ou passives |
 | [OSPF version 2](ospf.md) | Pédagogique simplifié — zones multiples par la dorsale, réseaux à diffusion, sans accusés de réception |

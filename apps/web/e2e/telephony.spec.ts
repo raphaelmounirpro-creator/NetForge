@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel } from "./helpers";
 
@@ -6,7 +7,7 @@ import { propertiesPanel } from "./helpers";
  * CENTRAL1 line1 (01 99 00 00 01) — FLT1 — ligne de 1 km — FLT2 — TEL1, avec DSLAM1 et BOX1 sur les prises modem des filtres ;
  * CENTRAL1 line2 (01 99 00 00 02) — TEL2 ; line3 (01 99 00 00 03) sans poste ; SRV (10.0.0.1) et PC1 (10.0.0.2) de part et d'autre du VDSL2.
  */
-const fixture = new URL("./fixtures/telephonie.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/telephonie.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const phonePanel = (page: Page) => actions(page).getByRole("region", { name: "Téléphone", exact: true });

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 /*
@@ -5,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
  * calculée à la main (6,954 km, 23,794 dB à 1 550 nm), puis coupure placée
  * par le formateur à 2 345 m d'ODF1 et localisée depuis l'OLT et depuis l'ONT1.
  */
-const fixture = new URL("./fixtures/ftth.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/ftth.nfg.json", import.meta.url));
 const tools = (page: Page) => page.getByRole("complementary", { name: "Outils optiques" });
 
 async function acquire(page: Page, point: string, direction: "Vers les abonnés" | "Vers l'OLT"): Promise<void> {

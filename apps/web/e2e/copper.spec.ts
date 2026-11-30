@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel } from "./helpers";
 
@@ -7,7 +8,7 @@ import { propertiesPanel } from "./helpers";
  *   entre deux ports MDI-X sans croisement automatique : aucun lien ;
  * - baie 10GBASE-T : PC3 — X1 (S-24X) te1 — l6 (catégorie 6, 70 m) — te1 X2 — PC4 : lien limité à 1 Gb/s.
  */
-const fixture = new URL("./fixtures/copper.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/copper.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });

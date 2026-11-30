@@ -10,6 +10,7 @@ const channel = process.env["PLAYWRIGHT_CHANNEL"];
 
 export default defineConfig({
   testDir: ".",
+  outputDir: "../test-results/performance",
   testMatch: "perf.spec.ts",
   timeout: 120_000,
   workers: 1,

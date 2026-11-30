@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
@@ -6,7 +7,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * fonctionnement ; ONT2 au chemin optique conforme mais au numéro de série non
  * autorisé ; ONT3 GPON sur un OLT XGS-PON. Console et formulaires équivalents.
  */
-const fixture = new URL("./fixtures/xgs-pon.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/xgs-pon.nfg.json", import.meta.url));
 const paths = (page: Page) => page.getByRole("complementary", { name: "Chemins optiques" });
 const tools = (page: Page) => page.getByRole("complementary", { name: "Outils optiques" });
 const pathButton = (page: Page, ont: string) => paths(page).getByRole("button", { name: new RegExp(`→ ${ont} `) });
@@ -108,7 +109,7 @@ test("PON : formulaire de l'OLT et numéro de série de l'ONT équivalents à la
 
 test("PON : débits partagés à l'heure de pointe, offre d'un abonné et profil de service modifiés", async ({ page }) => {
   await page.goto("/projets");
-  await page.getByTestId("import-input").setInputFiles(new URL("./fixtures/ftth.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  await page.getByTestId("import-input").setInputFiles(fileURLToPath(new URL("./fixtures/ftth.nfg.json", import.meta.url)));
   await expect(page).toHaveURL(/\/laboratoire$/);
   await page.getByRole("tab", { name: "Optique", exact: true }).click();
   await tools(page).getByRole("tab", { name: "Débits", exact: true }).click();

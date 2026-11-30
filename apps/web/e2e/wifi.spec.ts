@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
@@ -8,7 +9,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * VLAN 20, compte alice). LAP1 et LAP2 sont des portables en DHCP ; PC1
  * (192.168.20.10) est filaire, en VLAN 20.
  */
-const fixture = new URL("./fixtures/wifi.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/wifi.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });

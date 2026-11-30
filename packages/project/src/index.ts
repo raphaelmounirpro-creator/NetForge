@@ -22,6 +22,7 @@ export * from "./pon.js";
 export * from "./rip.js";
 export * from "./io.js";
 export * from "./ipv4.js";
+export * from "./ipv6.js";
 export * from "./issues.js";
 export * from "./schema.js";
 export * from "./security.js";

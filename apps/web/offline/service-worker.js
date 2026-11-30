@@ -9,7 +9,10 @@ function installOfflineShell(version, assets) {
   self.addEventListener("install", (event) => {
     // Liste produite au build. Les requêtes se limitent aux fichiers publics et excluent les cookies.
     event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(
-      assets.map((path) => new Request(path, { cache: "reload", credentials: "omit" })),
+      assets.map((path) => new Request(path, {
+        cache: path.startsWith("/assets/") ? "default" : "reload",
+        credentials: "omit",
+      })),
     )));
   });
 

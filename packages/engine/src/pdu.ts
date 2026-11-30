@@ -665,6 +665,24 @@ export interface Ipv4Packet {
   readonly payload: Ipv4Payload;
 }
 
+export type Icmpv6Message =
+  | { readonly type: "solicitation" | "advertisement"; readonly target: string; readonly mac: MacAddress }
+  | { readonly type: "echo-request" | "echo-reply"; readonly identifier: number; readonly sequence: number; readonly dataLength: number };
+
+export interface Ospfv3Hello {
+  readonly type: "ospfv3-hello";
+  readonly routerId: string;
+  readonly area: number;
+}
+
+export interface Ipv6Packet {
+  readonly kind: "ipv6";
+  readonly source: string;
+  readonly destination: string;
+  readonly hopLimit: number;
+  readonly message: Icmpv6Message | Ospfv3Hello;
+}
+
 export interface EthernetFrame {
   readonly kind: "ethernet";
   readonly source: MacAddress;
@@ -675,16 +693,16 @@ export interface EthernetFrame {
    * (priorité et DEI ne le sont pas).
    */
   readonly vlan?: number | undefined;
-  readonly payload: ArpPacket | Ipv4Packet;
+  readonly payload: ArpPacket | Ipv4Packet | Ipv6Packet;
 }
 
-export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket | HaHeartbeat | CloudMessage | SipMessage | RtpPacket | LoadMessage;
+export type Pdu = EthernetFrame | ArpPacket | Ipv4Packet | Ipv6Packet | IcmpMessage | UdpDatagram | DhcpMessage | DnsMessage | RipMessage | OspfPacket | VrrpAdvertisement | TcpSegment | BgpMessage | AppMessage | HttpMessage | IkeMessage | EspPacket | HaHeartbeat | CloudMessage | SipMessage | RtpPacket | LoadMessage;
 
 export const ZERO_MAC: MacAddress = "00:00:00:00:00:00";
 
 /** EtherType du contenu (IEEE 802.3) : 0x0806 ARP, 0x0800 IPv4. */
 export function etherType(frame: EthernetFrame): number {
-  return frame.payload.kind === "arp" ? 0x0806 : 0x0800;
+  return frame.payload.kind === "arp" ? 0x0806 : frame.payload.kind === "ipv6" ? 0x86dd : 0x0800;
 }
 
 const ETHERNET_HEADER_BYTES = 14;
@@ -760,7 +778,10 @@ export function ipProtocol(packet: Ipv4Packet): number {
 
 /** Taille de la trame, en-tête et FCS compris, complétée au minimum Ethernet de 64 octets. */
 export function frameBytes(frame: EthernetFrame): number {
-  const payload = frame.payload.kind === "arp" ? ARP_BYTES : ipv4Bytes(frame.payload);
+  const packet = frame.payload;
+  const payload = packet.kind === "arp" ? ARP_BYTES : packet.kind === "ipv6"
+    ? 40 + ("dataLength" in packet.message ? 8 + packet.message.dataLength : 32)
+    : ipv4Bytes(packet);
   const tag = frame.vlan === undefined ? 0 : DOT1Q_TAG_BYTES;
   return Math.max(ETHERNET_MIN_FRAME_BYTES, ETHERNET_HEADER_BYTES + tag + payload + ETHERNET_FCS_BYTES);
 }

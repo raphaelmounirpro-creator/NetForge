@@ -13,6 +13,8 @@ import {
   setDeviceLocation,
   setOntSerial,
   switchportOf,
+  configureIpv6Interface,
+  supportsIpv6Port,
   validateDocument,
   type Device,
   type Issue,
@@ -309,6 +311,8 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
           const link = findLinkOnPort(doc, device.id, port.id);
           const other = link?.endpoints.find((end) => !(end.deviceId === device.id && end.portId === port.id));
           const ipv4 = config?.interfaces[port.id]?.ipv4 ?? null;
+          const ipv6 = config?.ipv6Interfaces?.[port.id]?.global;
+          const ipv6Input = ipv6 ? `${ipv6.address}/${String(ipv6.prefixLength)}` : "";
           return (
             <li key={port.id} className="rounded-md border border-border p-3">
               <fieldset className="min-w-0">
@@ -408,6 +412,18 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                       const limit = input === "" ? null : /^\d+$/.test(input) ? Number(input) : Number.NaN;
                       return useLabStore.getState().apply(projectId, (doc) => setMacLimit(doc, { deviceId: device.id, portId: port.id, limit }));
                     }}
+                  />
+                )}
+                {supportsIpv6Port(device.model, port.id) && (
+                  <SingleFieldForm
+                    key={ipv6Input}
+                    label={t.ipv6Address}
+                    hint={t.ipv6AddressHint}
+                    initial={ipv6Input}
+                    submitText={t.applyIpv6Address}
+                    disabled={!editable}
+                    onApply={(input) => useLabStore.getState().apply(projectId, (current) =>
+                      configureIpv6Interface(current, { deviceId: device.id, portId: port.id, input }))}
                   />
                 )}
                 {model.kind === "pc" && <DhcpMode projectId={projectId} deviceId={device.id} portId={port.id} automatic={config?.interfaces[port.id]?.dhcp ?? false} disabled={!editable} />}

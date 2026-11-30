@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
-const fixture = new URL("./fixtures/vlan.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/vlan.nfg.json", import.meta.url));
 
 test("le dossier et le métré téléchargés reflètent le projet et les prix saisis", async ({ page }, testInfo) => {
   await page.goto("/projets");

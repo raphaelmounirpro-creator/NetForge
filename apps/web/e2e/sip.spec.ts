@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel } from "./helpers";
 
@@ -5,7 +6,7 @@ import { propertiesPanel } from "./helpers";
  * SIP simplifié (phase 13, tranche 3) sur sip.nfg.json : SW1 (SC-24P, PoE) ; IPBX1 10.0.10.1 (extensions 201, 202, 203) ;
  * TELIP1 10.0.10.21 (201) et TELIP2 10.0.10.22 (202).
  */
-const fixture = new URL("./fixtures/sip.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/sip.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const phonePanel = (page: Page) => actions(page).getByRole("region", { name: "Téléphone", exact: true });

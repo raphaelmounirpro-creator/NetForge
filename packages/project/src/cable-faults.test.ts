@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { interpret, OPERATION_MODE } from "./cli.js";
-import { addFault, connectDevices, connectPorts, disconnect, setCopper } from "./commands.js";
+import { addFault, connectDevices, connectPorts, disconnect, replaceCopperCable, setCopper } from "./commands.js";
 import { COPPER_FAULT_PARAMETERS, DEFAULT_COPPER, faultParametersValid } from "./copper.js";
 import { parseNfgValue } from "./io.js";
 import { COPPER_FAULT_KINDS, type NfgDocument } from "./schema.js";
@@ -70,6 +70,17 @@ describe("Défauts de paires : format v35", () => {
     doc = expectOk(addFault(doc, { id: "d3", kind: "pair-open", target: onL1, extraLoss: null, pair: "blue", positionM: 3 }));
     doc = expectOk(addFault(doc, { id: "d4", kind: "pair-open", target: onL1, extraLoss: null, pair: "brown", positionM: 3 }));
     expect(codes(addFault(doc, { id: "d5", kind: "pair-open", target: onL1, extraLoss: null, pair: "brown", positionM: 9 }))).toEqual(["fault.duplicate"]);
+  });
+
+  it("remplace uniquement le câble cuivre visé en conservant ses raccordements", () => {
+    let doc = base();
+    doc = expectOk(addFault(doc, { id: "d1", kind: "pair-open", target: onL1, extraLoss: null, pair: "blue", positionM: 4 }));
+    doc = expectOk(addFault(doc, { id: "fautefibre", kind: "cut", target: { kind: "link", linkId: "f1" }, extraLoss: null }));
+    const fixed = expectOk(replaceCopperCable(doc, { linkId: "l1" }));
+    expect(fixed.topology).toEqual(doc.topology);
+    expect(fixed.faults.map((fault) => fault.id)).toEqual(["fautefibre"]);
+    expect(codes(replaceCopperCable(fixed, { linkId: "l1" }))).toEqual(["repair.copper-no-change"]);
+    expect(codes(replaceCopperCable(fixed, { linkId: "f1" }))).toEqual(["link.copper-unexpected"]);
   });
 
   it("table des paramètres conforme au contrôle", () => {

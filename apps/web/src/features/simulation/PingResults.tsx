@@ -11,7 +11,7 @@ const t = messages.simulation;
 export function PingResults({ session }: { session: SimulationSession }) {
   const pings = [...session.pingOrder].reverse().flatMap((id) => {
     const view = session.pings[id];
-    return view ? [view] : [];
+    return view && view.mode !== "traceroute" ? [view] : [];
   });
   if (pings.length === 0) return <p className="p-3 text-sm text-text-muted">{t.pingsEmpty}</p>;
   return (

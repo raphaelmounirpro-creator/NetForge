@@ -15,6 +15,7 @@ export type SimCommand =
       /** Nombre d'échos (défaut 4, maximum 20). */
       readonly count?: number | undefined;
     }
+  | { readonly type: "traceroute"; readonly deviceId: string; readonly destination: string; readonly maxHops?: number | undefined }
   | {
       /** Panne injectée : coupe ou rétablit un câble existant. */
       readonly type: "set-link";

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel } from "./helpers";
 
@@ -5,7 +6,7 @@ import { propertiesPanel } from "./helpers";
  * Accès xDSL (phase 13, tranche 1) sur dsl.nfg.json :
  * SRV (10.0.0.1) — DSLAM1 (VDSL2) dsl1 — ligne de 1 km en 4/10 mm — dsl0 BOX1 (modem en pont) — PC1 (10.0.0.2).
  */
-const fixture = new URL("./fixtures/dsl.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/dsl.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const dock = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
@@ -7,7 +8,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * console écrivent les mêmes ports ; le moteur établit, refuse ou laisse sans
  * réponse les tests de connexion.
  */
-const fixture = new URL("./fixtures/apps.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/apps.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const dock = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });

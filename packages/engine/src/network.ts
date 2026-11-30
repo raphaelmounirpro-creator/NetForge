@@ -52,6 +52,8 @@ import {
   type SsidSecurity,
   type WebCategory,
 } from "@netforge/project";
+import { ipv6Vlan } from "@netforge/project";
+import { ipv6Addresses } from "./ipv6-lan.js";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
 import { resolveLinePhy, resolveOpticalPhy, resolvePhy, unprofiledPhy, VOICE_CUT_PHY, VOICE_PHY, type PhyLink } from "./phy.js";
 import { buildTelephony, type RuntimeTelephony } from "./telephony.js";
@@ -74,6 +76,7 @@ export interface RuntimeAddress {
 }
 
 export interface RuntimePort {
+  readonly ipv6?: readonly import("@netforge/project").Ipv6Interface[];
   readonly deviceId: string;
   readonly portId: string;
   readonly mac: MacAddress;
@@ -100,7 +103,7 @@ export interface RuntimePort {
   txFreeAt: SimTime;
 }
 
-export type PortRole = "physical" | "management" | "ssid" | "wireless";
+export type PortRole = "physical" | "management" | "ssid" | "wireless" | "svi";
 
 /** Port interne du n-ième SSID d'un point d'accès (BSSID propre). */
 export function ssidPortId(index: number): string {
@@ -465,6 +468,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
   const macs = assignMacs(
     sortedDevices.flatMap((device) => [
       ...getModel(device.model).ports.map((port) => `${device.id}/${port.id}`),
+      ...Object.keys(doc.configurations[device.id]?.ipv6Interfaces ?? {}).filter((portId) => ipv6Vlan(portId) !== null).map((portId) => `${device.id}/${portId}`),
       ...(isManagedModel(device.model) ? [`${device.id}/${MANAGEMENT_INTERFACE}`] : []),
       ...(getModel(device.model).kind === "ap" ? Array.from({ length: CLOUD_LIMITS.ssidsPerSite }, (_, index) => `${device.id}/${ssidPortId(index)}`) : []),
     ]),
@@ -477,10 +481,13 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
     const physical: RuntimePort[] = model.ports.map((spec) => {
       const key = `${device.id}/${spec.id}`;
       const ipv4 = config?.interfaces[spec.id]?.ipv4;
+      const mac = macs.get(key) ?? "";
+      const ipv6 = config?.ipv6Interfaces?.[spec.id];
       return {
+        ...(ipv6 ? { ipv6: ipv6Addresses(ipv6, mac) } : {}),
         deviceId: device.id,
         portId: spec.id,
-        mac: macs.get(key) ?? "",
+        mac,
         speedMbps: negotiated.get(key) ?? spec.speedMbps,
         ipv4: ipv4 ? runtimeAddress(ipv4.address, ipv4.prefixLength) : null,
         dhcp: model.kind === "pc" && config?.interfaces[spec.id]?.dhcp === true,
@@ -548,7 +555,17 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
               return [{ ...parent, portId: id, ipv4: runtimeAddress(value.ipv4.address, value.ipv4.prefixLength), dhcp: false, vlan: sub.vlan, parent: parent.portId, switchport: null, txFreeAt: 0, internal: false, role: "physical" as const }];
             })
             .sort((a, b) => a.parent.localeCompare(b.parent) || a.vlan - b.vlan);
-    const ports = [...physical, ...subinterfaces, ...management, ...ssidPorts];
+    const svis: RuntimePort[] = Object.entries(config?.ipv6Interfaces ?? {}).flatMap(([portId, ipv6]) => {
+      const vlan = ipv6Vlan(portId);
+      if (vlan === null || model.kind !== "switch") return [];
+      const mac = macs.get(`${device.id}/${portId}` ) ?? "";
+      return [{
+        deviceId: device.id, portId, mac, speedMbps: 1000, ipv4: null, ipv6: ipv6Addresses(ipv6, mac),
+        dhcp: false, linkId: null, vlan, parent: null, switchport: { mode: "access", vlan },
+        txFreeAt: 0, internal: true, role: "svi",
+      }];
+    });
+    const ports = [...physical, ...subinterfaces, ...management, ...ssidPorts, ...svis];
     const gatewayValue = config?.defaultGateway ? parseIpv4(config.defaultGateway) : null;
     const staticRoutes: RuntimeStaticRoute[] = [];
     for (const route of config?.staticRoutes ?? []) {

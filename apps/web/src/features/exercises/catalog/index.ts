@@ -1,7 +1,10 @@
 import { parseExercise, type Exercise } from "@netforge/engine";
 import { findTried } from "../tried";
+import { voisinIpv6 } from "./voisinIpv6";
+import { paireOuverte } from "./paireOuverte";
 import { connecteurSale } from "./connecteurSale";
 import { retourManquant } from "./retourManquant";
+import { trajetInterrompu } from "./trajetInterrompu";
 import { vlanAbsent } from "./vlanAbsent";
 import { configurationCases } from "./configurationCases";
 
@@ -9,7 +12,7 @@ import { configurationCases } from "./configurationCases";
  * Exercices embarqués, validés au chargement comme toute donnée externe :
  * un exercice invalide n'est pas proposé (son identifiant est signalé).
  */
-const RAW: readonly unknown[] = [configurationCases[0], retourManquant, connecteurSale, vlanAbsent, ...configurationCases.slice(1)];
+const RAW: readonly unknown[] = [configurationCases[0], retourManquant, trajetInterrompu, paireOuverte, voisinIpv6, connecteurSale, vlanAbsent, ...configurationCases.slice(1)];
 
 export const exercises: readonly Exercise[] = RAW.flatMap((raw) => {
   const parsed = parseExercise(raw);

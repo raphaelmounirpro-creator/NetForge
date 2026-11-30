@@ -1,5 +1,5 @@
-import { evaluateCriteria, firewallScenario, lanScenario, measurePower, natScenario, ospfScenario, sameDecibel, type Exercise } from "@netforge/engine";
-import { addStaticRoute, repair, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
+import { evaluateCriteria, firewallScenario, lanScenario, measurePower, natScenario, ospfScenario, sameDecibel, tracerouteScenario, type Exercise } from "@netforge/engine";
+import { addStaticRoute, configureIpv6Interface, repair, replaceCopperCable, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { exercises, findExercise, invalidExercises } from "./index";
 
@@ -22,7 +22,7 @@ describe("catalogue des exercices embarqués", () => {
   it("charge tous les exercices sans erreur de format", () => {
     expect(invalidExercises).toEqual([]);
     expect(exercises.map((item) => item.id)).toEqual([
-      "lan-sans-adresse", "retour-manquant", "abonne-sans-service", "vlan-absent", "ospf-sans-voisins",
+      "lan-sans-adresse", "retour-manquant", "trajet-interrompu", "paire-ouverte", "voisin-ipv6", "abonne-sans-service", "vlan-absent", "ospf-sans-voisins",
       "nat-retour", "dmz-sans-zone", "wifi-ssid-et-vlan", "sdwan-sondes",
     ]);
   });
@@ -46,6 +46,13 @@ describe("catalogue des exercices embarqués", () => {
     expect(result.ok && result.results.every((criterion) => criterion.passed)).toBe(true);
   });
 
+  it("« La paire ouverte » retrouve la connectivité après remplacement du câble", () => {
+    const item = exercise("paire-ouverte");
+    const fixed = ok(replaceCopperCable(item.project, { linkId: "l2" }));
+    const result = evaluateCriteria(fixed, fixCriteria(item));
+    expect(result.ok && result.results.every((criterion) => criterion.passed)).toBe(true);
+  });
+
   it("« Le VLAN absent du trunk » exige une correction aux deux extrémités", () => {
     const item = exercise("vlan-absent");
     const configure = (doc: NfgDocument, deviceId: string) => ok(setSwitchport(doc, {
@@ -58,8 +65,16 @@ describe("catalogue des exercices embarqués", () => {
     expect(complete.ok && complete.results.every((criterion) => criterion.passed)).toBe(true);
   });
 
+  it("le PC retrouve son voisin après correction de l’adresse IPv6", () => {
+    const item = exercise("voisin-ipv6");
+    const fixed = ok(configureIpv6Interface(item.project, { deviceId: "pc2", portId: "eth0", input: "2001:db8:1::20/64" }));
+    const result = evaluateCriteria(fixed, fixCriteria(item));
+    expect(result.ok && result.results.every((criterion) => criterion.passed)).toBe(true);
+  });
+
   it.each([
     ["lan-sans-adresse", lanScenario()],
+    ["trajet-interrompu", tracerouteScenario()],
     ["ospf-sans-voisins", ospfScenario()],
     ["nat-retour", natScenario()],
     ["dmz-sans-zone", firewallScenario()],

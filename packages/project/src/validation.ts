@@ -1,4 +1,5 @@
 import { findPort, firmwareOf, getModel, hasHostStack, isCopperMedium, isForwarding, isManagedModel, isOptical, type DeviceModelId } from "./catalog.js";
+import { canRouteIpv6, supportsIpv6Port, ipv6Network, parseIpv6 } from "./ipv6.js";
 import { copperChain, copperFaultKey, faultParametersValid, isCopperFault, shieldingAllowed } from "./copper.js";
 import { checkPhysical } from "./physical.js";
 import { lineLength } from "./dsl.js";
@@ -768,6 +769,25 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
         if (model.kind !== "router") issues.push(error("dns.server-not-supported", { deviceId: device.id, deviceName: device.name }));
         for (const address of Object.values(config.dnsRecords)) {
           if (!isDnsAddress(address)) issues.push(error("dns.invalid-address", { value: address }));
+        }
+      }
+      if (config.ospfv3) {
+        if (!canRouteIpv6(device.model)) issues.push(error("ipv6.routing-not-supported", {}));
+        for (const portId of Object.keys(config.ospfv3.areas)) {
+          if (!supportsIpv6Port(device.model, portId)) issues.push(error("ipv6.interface-not-supported", { portId }));
+        }
+      }
+      if (config.ipv6Forwarding && !canRouteIpv6(device.model)) issues.push(error("ipv6.routing-not-supported", {}));
+      for (const portId of Object.keys(config.ipv6Interfaces ?? {})) {
+        if (!supportsIpv6Port(device.model, portId)) {
+          issues.push(error("ipv6.interface-not-supported", { portId }));
+        }
+      }
+      for (const route of config.ipv6Routes ?? []) {
+        const address = parseIpv6(route.destination);
+        if ((!canRouteIpv6(device.model) && model.kind !== "pc") || address === null ||
+          ipv6Network(address, route.prefixLength) !== address || (route.outPort && !supportsIpv6Port(device.model, route.outPort))) {
+          issues.push(error("ipv6.invalid-route", { value: route.destination }));
         }
       }
       for (const [portId, portConfig] of Object.entries(config.interfaces)) {

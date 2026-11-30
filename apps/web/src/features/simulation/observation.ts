@@ -7,7 +7,7 @@ import type { JournalEntry, SimulationSession } from "./store";
  * exporté) : décision inspectée, échange suivi, niveau d'explication et
  * onglets affichés. Le niveau d'explication est mémorisé sur l'appareil.
  */
-export type DockTab = "journal" | "pings" | "console" | "supervision" | "calculators" | "defense";
+export type DockTab = "journal" | "pings" | "traceroute" | "console" | "supervision" | "calculators" | "defense";
 export type SideTab = "runtime" | "inspector";
 
 const LEVEL_KEY = "netforge.explanationLevel";

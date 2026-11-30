@@ -60,7 +60,7 @@ function ipv4EchoBytes(packet: Ipv4Packet): Uint8Array<ArrayBuffer> | null {
 }
 
 function ethernetBytes(frame: EthernetFrame): Uint8Array<ArrayBuffer> | null {
-  const payload = frame.payload.kind === "arp" ? arpBytes(frame.payload) : ipv4EchoBytes(frame.payload);
+  const payload = frame.payload.kind === "arp" ? arpBytes(frame.payload) : frame.payload.kind === "ipv4" ? ipv4EchoBytes(frame.payload) : null;
   if (!payload) return null;
   const tagged = frame.vlan !== undefined;
   const header = tagged ? 18 : 14;

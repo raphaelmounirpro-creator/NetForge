@@ -1,4 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page, type Request } from "@playwright/test";
 
 /**
  * Mesure de référence (critère M-11) : scénario versionné de 100 équipements.
@@ -7,7 +10,7 @@ import { expect, test, type Page } from "@playwright/test";
  * blocages du fil principal (tâches longues, rendu compris). Les seuils sont
  * dérivés d'une première mesure (docs/PROGRESS.md) avec une large marge.
  */
-const fixture = (name: string) => new URL(`./fixtures/${name}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
 interface Metrics {
   wallMs: number;
@@ -121,4 +124,57 @@ test("performance : tempête de diffusion interrompue sans figer l'interface", a
   expect(stormMetrics.computeMs).toBeLessThan(2_000);
   expect(stormMetrics.wallMs).toBeLessThan(3_000);
   expect(Math.max(0, ...stormMetrics.longTasks)).toBeLessThan(100);
+});
+
+// Les requêtes de la page et celles du service worker sont comptées séparément.
+test("référence : ouverture de Projets, cache public et premier ping", async ({ context, page }, testInfo) => {
+  const requests: Request[] = [];
+  context.on("requestfinished", (request) => requests.push(request));
+  const started = performance.now();
+  await page.goto("/projets");
+  const importer = page.getByTestId("import-input");
+  await expect(importer).toBeAttached();
+  const initial = requests.filter((request) =>
+    !request.serviceWorker() && new URL(request.url()).pathname.endsWith(".js"),
+  );
+
+  const laboratoryStarted = performance.now();
+  await importer.setInputFiles(fixture("routed.nfg.json"));
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await actions(page).getByLabel("Destination (adresse ou nom)").fill("192.168.2.10");
+  await actions(page).getByLabel("Nombre d'échos").fill("1");
+  await actions(page).getByRole("button", { name: "Lancer le ping" }).click();
+  await page.getByRole("tab", { name: "Pings", exact: true }).click();
+  const pings = page.getByRole("tabpanel", { name: "Pings", exact: true });
+  await expect(pings).toContainText(/en attente|envoyé/);
+  await bar(page).getByRole("button", { name: "Terminer les échanges" }).click();
+  await expect(pings).toContainText("1 envoyé(s), 1 reçu(s), 0 perdu(s)");
+  const completed = performance.now();
+
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  const preload = requests.filter((request) => request.serviceWorker() !== null);
+  const transfer = async (items: readonly Request[]) =>
+    Promise.all(items.map(async (request) => ({
+      path: new URL(request.url()).pathname,
+      bodyBytes: (await request.sizes()).responseBodySize,
+    })));
+  const initialJs = await transfer(initial);
+  const offlineCache = await transfer(preload);
+  expect(initialJs.length).toBeGreaterThan(0);
+  expect(offlineCache.some(({ path }) => path.includes("simulation.worker-"))).toBe(true);
+
+  const initialGzip = await Promise.all(initialJs.map(({ path }) =>
+    readFile(new URL(`../dist${path}`, import.meta.url)).then((data) => gzipSync(data).length),
+  ));
+  const reference = {
+    initialJs,
+    initialJsBodyBytes: initialJs.reduce((sum, item) => sum + item.bodyBytes, 0),
+    initialJsGzipBytes: initialGzip.reduce((sum, bytes) => sum + bytes, 0),
+    offlineCache,
+    offlineCacheBodyBytes: offlineCache.reduce((sum, item) => sum + item.bodyBytes, 0),
+    firstPingFromNavigationMs: Math.round(completed - started),
+    firstPingFromImportMs: Math.round(completed - laboratoryStarted),
+  };
+  await testInfo.attach("reference-chargement.json", { body: JSON.stringify(reference, null, 2), contentType: "application/json" });
+  console.log(JSON.stringify(reference));
 });

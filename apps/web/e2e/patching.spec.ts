@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel } from "./helpers";
 
@@ -6,7 +7,7 @@ import { propertiesPanel } from "./helpers";
  * SW1 ge1 — cordon 2 m — PP1 p1/r1 — lien permanent « B1-12 » (85 m) — PM1 r1/p1 — cordon 3 m — PC1 ;
  * PC2 sur SW1 ge2 ; PC3 sur la prise PM1 p2, dont l'arrière n'est raccordé à rien.
  */
-const fixture = new URL("./fixtures/patching.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/patching.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const actions = (page: Page) => page.getByRole("complementary", { name: "Actions de simulation" });
 const dock = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });

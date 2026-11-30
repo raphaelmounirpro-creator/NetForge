@@ -105,6 +105,37 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
     case "show-interfaces":
       runtime(() => (view ? showInterfaces(view, own.linkPhy, own.links) : []));
       return;
+    case "show-ospfv3":
+      runtime(() => {
+        const protocol = view?.ipv6?.ospfv3;
+        if (!protocol) return [t.ospfv3Disabled];
+        if (request.table === "database") return protocol.database.length
+          ? [t.ospfv3DatabaseHeader, ...protocol.database.map(({ area, routerId, neighbors, prefixes }) =>
+            `${String(area)}  ${routerId}  ${neighbors.join(", ") || "—"}  ${prefixes.join(", ") || "—"}`)]
+          : [t.ospfv3EmptyDatabase];
+        if (request.table === "neighbor") return protocol.neighbors.length
+          ? [t.ospfv3NeighborHeader, ...protocol.neighbors.map(({ routerId, portId, address, area }) => `${routerId}  ${portId}  ${address}  ${String(area)}`)]
+          : [t.ospfv3NoNeighbors];
+        return [`OSPFv3 ${String(protocol.processId)} · Router ID ${protocol.routerId ?? "—"}`, ...protocol.interfaces.map(({ portId, area, up }) =>
+          `${portId}  Area ${String(area)}  ${up ? "up" : "down"}`)];
+      });
+      return;
+    case "show-ipv6":
+      runtime(() => {
+        const ipv6 = view?.ipv6;
+        if (!ipv6) return [t.ipv6Unavailable];
+        if (request.table === "interface brief") return ipv6.interfaces.flatMap(({ portId, up, addresses }) => [
+          `${portId} [${up ? "up/up" : "down/down"}]`,
+          ...addresses.map(({ address, prefixLength }) => `  ${address}/${String(prefixLength)}`),
+        ]);
+        if (request.table === "neighbors") return ipv6.neighbors.length
+          ? [t.ipv6NeighborHeader, ...ipv6.neighbors.map(({ address, mac, portId }) => `${address}  ${mac}  ${portId}`)]
+          : [t.ipv6NoNeighbors];
+        const routes = ipv6.routes.filter((route) => request.table === "route" || route.kind === "static");
+        return routes.length ? routes.map(({ destination, prefixLength, portId, nextHop, kind }) =>
+          `${kind === "connected" ? "C" : kind === "static" ? "S" : "O"}  ${destination}/${String(prefixLength)} via ${nextHop ?? t.ipv6Connected}, ${portId}`) : [t.ipv6NoRoutes];
+      });
+      return;
     case "show-routes":
       runtime(() => (view ? showRoutes(view) : []));
       return;
@@ -301,6 +332,16 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
     case "clear-table": {
       const reply = await simulation.clearTable(deviceId, request.table);
       consoles.append(key, reply.ok ? "info" : "error", [reply.ok ? t.tableCleared[request.table] : formatCommandError(reply.code, reply.params)]);
+      return;
+    }
+    case "traceroute": {
+      const reply = await simulation.traceroute(deviceId, request.destination);
+      if (!reply.ok) {
+        consoles.append(key, "error", [formatCommandError(reply.code, reply.params)]);
+        return;
+      }
+      consoles.append(key, "output", [fill(t.tracerouteStart, { destination: request.destination })]);
+      watchSession(key, reply.sessionId);
       return;
     }
     case "ping": {

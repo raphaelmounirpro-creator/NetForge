@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
@@ -7,7 +8,7 @@ import { propertiesPanel, selectDevice } from "./helpers";
  * CLIENT-B (PCB) ; même la politique « LAN → LAN, tout accepter » ne laisse
  * rien passer de l'un à l'autre. Journal du trafic exporté en CSV.
  */
-const fixture = new URL("./fixtures/domains.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/domains.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });
 const dock = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });

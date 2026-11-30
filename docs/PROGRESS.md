@@ -1,5 +1,12 @@
 # Suivi d'avancement
 
+### IPv6 et commandes du document CCNA fourni — 2026-11-30
+
+NetForge prend en charge l’adressage statique IPv6, le lien local automatique ou explicite, la découverte des voisins et le ping sur un LAN. Le routage inter-réseaux utilise les routes connectées, statiques ou apprises par OSPFv3. Les commutateurs Campus utilisent des interfaces VLAN IPv6. Le format v53 importe les projets v52.
+
+Le parcours **Le voisin IPv6 introuvable** se termine hors ligne à 100/100 dans Edge à 1 024 px. Un deuxième parcours hors ligne configure deux routeurs depuis la console, vérifie la route par défaut, les voisins et la base OSPFv3, puis réussit quatre pings via une route apprise. Les tests moteur couvrent la perte d’une route OSPFv3 après coupure et le routage entre VLAN sur Campus. `pnpm check` a réussi avec 1 075 tests. [Commandes](cli.md#ipv6-et-ospfv3) · [Modèle et limites](protocols/ipv6.md)
+
+
 Le 2026-11-20, à la demande du propriétaire (« oui push github »), `main` a été poussée sans forçage de `8c74b96` à `67af260` (phases 10 et 11) ; identité des SHA local et distant vérifiée par `git ls-remote`. Le projet Vercel n'est pas relié au dépôt GitHub (vérifié par l'API Vercel) : ce push n'a rien déployé. CI GitHub non vérifiée.
 
 Le 2026-11-13, à la fin de la phase 8, le propriétaire a demandé un push GitHub (« une fois fini push github », puis « push github ») : `main` poussée sans forçage de `735cf16` à `b7cfcb3` sur `raphaelmounirpro-creator/NetForge` ; identité des SHA local et distant vérifiée par `git ls-remote`. CI GitHub non vérifiée.
@@ -64,6 +71,12 @@ Le catalogue local inclut des exercices LAN, VLAN, OSPF, NAT, FTTH et DMZ ainsi 
 Le propriétaire d’un projet du compte peut accorder et révoquer le téléchargement pour un destinataire identifié par son adresse vérifiée. Un nouveau projet est privé. Une autorisation d’édition distincte ouvre la collaboration par révision et actualisation explicite (D-093). La révocation empêche les nouvelles lectures et écritures. Les copies déjà téléchargées restent chez leurs destinataires. La galerie affiche uniquement les fiches publiées explicitement, avec le titre saisi et les quantités relevées à la publication. Le partage privé ne met pas les projets en cache. La présence en temps réel reste hors du premier modèle de collaboration.
 
 Les sept parcours de compte dans Edge ont réussi sur la pile locale. Le parcours formateur–élève vérifie l’attribution dans la classe, la note de 30/30 calculée par le serveur et la ligne du fichier CSV indiquant une tentative. Les onze tests de l’API des projets sur PostgreSQL ont réussi. Après révocation, la lecture, le téléchargement et les écritures par enregistrement ou par lot sont refusés.
+
+## Suite après la phase 18 — Réparation cuivre
+
+Le testeur de la vue Câblage permet de remplacer le câble sélectionné par un équivalent sain. Le moteur de projet retire uniquement les défauts cuivre ciblés et le testeur recalcule le verdict. Le remplacement figure dans l’historique d’édition. Le parcours « La paire ouverte » fait mesurer la même coupure à 30 m depuis SW1 et 10 m depuis SW2, puis vérifier le retour du ping de PC1 à PC2. [Fiche cuivre](protocols/cuivre.md#remplacer-un-câble-mesuré)
+
+Vérification Windows du 30 novembre 2026. `pnpm check` a réussi avec 1 068 tests, le lint, le typage et les builds. Les trois parcours hors ligne et deux parcours du testeur formateur dans Edge ont réussi. Le nouveau parcours a obtenu 100/100 à 1 024 px après correction de l’affichage du message d’attente des pings.
 
 ## Phase 18 — Livraison et accessibilité
 

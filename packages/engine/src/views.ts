@@ -634,6 +634,18 @@ export interface ExchangeView {
 }
 
 export interface DeviceView {
+  readonly ipv6?: {
+    readonly interfaces: readonly { portId: string; up: boolean; addresses: readonly { address: string; prefixLength: number }[] }[];
+    readonly neighbors: readonly { portId: string; address: string; mac: string }[];
+    readonly routes: readonly import("./ipv6-lan.js").Ipv6RuntimeRoute[];
+    readonly ospfv3?: {
+      readonly processId: number;
+      readonly routerId: string | null;
+      readonly database: readonly import("./ospfv3.js").Ospfv3DatabaseRow[];
+      readonly interfaces: readonly { portId: string; area: number; up: boolean }[];
+      readonly neighbors: readonly { routerId: string; portId: string; address: string; area: number }[];
+    };
+  };
   /** Poste analogique (v40) ; null ailleurs. */
   readonly phone: PhoneView | null;
   /** Central téléphonique (v40) ; null ailleurs. */
@@ -760,6 +772,7 @@ export interface PingAttemptView {
 }
 
 export interface PingView {
+  readonly mode?: "traceroute";
   readonly id: string;
   readonly deviceId: string;
   /** Destination demandée : adresse IPv4 ou nom d'hôte (forme canonique). */
@@ -772,6 +785,14 @@ export interface PingView {
   readonly identifier: number;
   readonly done: boolean;
   readonly attempts: readonly PingAttemptView[];
+}
+
+export function tracerouteOutcome(view: PingView): "reached" | "unreachable" | "limit" | null {
+  if (view.mode !== "traceroute" || !view.done) return null;
+  const last = view.attempts.at(-1);
+  if (last?.status === "reply") return "reached";
+  if (last?.status === "failed" || (last?.status === "error" && (last.errorType !== "time-exceeded" || last.errorCode !== 0))) return "unreachable";
+  return "limit";
 }
 
 export interface LinkView {

@@ -19,7 +19,7 @@ export function WaitingHint({ session }: { session: SimulationSession }) {
   return (
     <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface-raised px-3 py-2 text-xs text-text">
       <Pause aria-hidden="true" size={14} className="text-accent-text" />
-      <span className="min-w-0 flex-1">{t.waitingHint}</span>
+      <span className="min-w-0 flex-[1_1_10rem]">{t.waitingHint}</span>
       <Button size="sm" variant="primary" onClick={() => void simulation.finish()}>
         <FastForward aria-hidden="true" size={14} />
         {t.finish}

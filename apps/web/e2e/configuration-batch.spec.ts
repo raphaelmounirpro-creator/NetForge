@@ -1,6 +1,7 @@
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
-const fixture = new URL("./fixtures/vlan.nfg.json", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const fixture = fileURLToPath(new URL("./fixtures/vlan.nfg.json", import.meta.url));
 
 test("un lot invalide laisse le projet intact et un lot valide change le plan IPv4", async ({ page }) => {
   await page.goto("/projets");

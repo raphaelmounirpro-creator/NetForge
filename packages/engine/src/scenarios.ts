@@ -1530,6 +1530,37 @@ export function twoRoutersScenario(options: { r1Route?: boolean; r2Route?: boole
   return builder.build();
 }
 
+/** Trajet statique de trois routeurs pour le diagnostic ICMP. */
+export function tracerouteScenario(options: { missingRoute?: boolean; silentRouter?: boolean } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("scenario-traceroute", "Traceroute IPv4")
+    .device("pc1", "PC", 100, 280)
+    .device("r1", "R-200", 260, 200)
+    .device("r2", "R-200", 420, 200)
+    .device("r3", "R-200", 580, 200)
+    .device("pc2", "PC", 740, 280)
+    .link("pc1", "eth0", "r1", "ge0")
+    .link("r1", "ge1", "r2", "ge0")
+    .link("r2", "ge1", "r3", "ge0")
+    .link("r3", "ge1", "pc2", "eth0")
+    .ip("pc1", "eth0", "10.0.1.10/24")
+    .ip("r1", "ge0", "10.0.1.1/24").ip("r1", "ge1", "10.0.12.1/30")
+    .ip("r2", "ge0", "10.0.12.2/30").ip("r2", "ge1", "10.0.23.1/30")
+    .ip("r3", "ge0", "10.0.23.2/30").ip("r3", "ge1", "10.0.3.1/24")
+    .ip("pc2", "eth0", "10.0.3.10/24")
+    .gateway("pc1", "10.0.1.1").gateway("pc2", "10.0.3.1")
+    .route("r1", "10.0.3.0/24", "10.0.12.2");
+  if (!options.missingRoute) builder.route("r2", "10.0.3.0/24", "10.0.23.2");
+  if (options.silentRouter) {
+    // Les réponses au-delà de R2 reviennent directement par R3–R1.
+    builder.link("r1", "ge2", "r3", "ge2")
+      .ip("r1", "ge2", "10.0.13.1/30").ip("r3", "ge2", "10.0.13.2/30")
+      .route("r3", "10.0.1.0/24", "10.0.13.1");
+  } else {
+    builder.route("r2", "10.0.1.0/24", "10.0.12.1").route("r3", "10.0.1.0/24", "10.0.23.1");
+  }
+  return builder.build();
+}
+
 export const VLAN_SCENARIO = {
   /** VLAN 10 : PC1 (SW1) et PC3 (SW2) ; VLAN 20 : PC2 (SW1) ; PC4 en VLAN 20 mais adressé dans le réseau du VLAN 10. */
   pc1: "192.168.10.11",
