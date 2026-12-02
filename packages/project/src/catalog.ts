@@ -32,7 +32,7 @@ import type { DslTechnology } from "./dsl.js";
  * Version 21 : deux variantes Campus fixes avec emplacements SFP28.
  * Version 22 : quatre switches Campus compacts avec liaisons montantes cuivre et SFP+.
  */
-export const CATALOG_VERSION = 26;
+export const CATALOG_VERSION = 27;
 
 export const CAMPUS_BAYS = ["4G", "4X", "2Y", "2Q"] as const;
 export type CampusBay = (typeof CAMPUS_BAYS)[number];
@@ -71,7 +71,7 @@ export type DeviceKind =
  * « rj11 » (v14) : prise de ligne téléphonique (paire de cuivre téléphonique, xDSL et voix ; poste,
  * filtre et central en v15).
  */
-export type PortMedium = "rj45" | "fiber" | "wifi" | "idc" | "sfp" | "rj11";
+export type PortMedium = "rj45" | "fiber" | "wifi" | "idc" | "sfp" | "rj11" | "serial" | "console";
 
 /** Connecteur optique : format (SC, LC) et polissage (APC angle, UPC droit). */
 export type FiberConnector = "SC/APC" | "SC/UPC" | "LC/APC" | "LC/UPC";
@@ -447,6 +447,15 @@ export const DEVICE_MODELS = {
   "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
   "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
   "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
+  "R-SERIAL": { kind: "router", namePrefix: "R", ipCapable: true, rackUnits: 1, ports: [
+    ...rj45Ports("ge", 0, 2, COPPER_PROFILES.gigabitHost),
+    { id: "serial0", medium: "serial", speedMbps: 2, connector: null },
+    { id: "serial1", medium: "serial", speedMbps: 2, connector: null },
+    { id: "console", medium: "console", speedMbps: 0.0096, connector: null },
+  ] },
+  "CONSOLE-1": { kind: "pc", namePrefix: "TERM", ipCapable: false, ports: [
+    { id: "terminal", medium: "console", speedMbps: 0.0096, connector: null },
+  ] },
   "R-300": {
     kind: "router",
     namePrefix: "R",

@@ -26,6 +26,7 @@ export * from "./ipv6.js";
 export * from "./issues.js";
 export * from "./schema.js";
 export * from "./security.js";
+export * from "./serial.js";
 export * from "./stp.js";
 export * from "./validation.js";
 export * from "./vlan.js";

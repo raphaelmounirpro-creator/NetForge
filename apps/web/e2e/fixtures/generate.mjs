@@ -2,7 +2,7 @@
 // scénarios versionnés du moteur. Usage : pnpm build:packages, puis
 // node apps/web/e2e/fixtures/generate.mjs (un test unitaire vérifie la synchronisation).
 import { writeFileSync } from "node:fs";
-import { aggregationScenario, appsScenario, iotScenario, bgpScenario, dhcpScenario, dhcpRelayScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, remoteAccessScenario, haScenario, domainsScenario, cloudScenario, wifiScenario, multiSiteScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario, copperScenario, cableFaultScenario, patchingScenario, moduleScenario, dslScenario, phoneScenario, sipScenario, voiceQosScenario } from "@netforge/engine";
+import { aggregationScenario, appsScenario, iotScenario, bgpScenario, dhcpScenario, dhcpRelayScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, remoteAccessScenario, haScenario, domainsScenario, cloudScenario, wifiScenario, multiSiteScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, serialScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario, copperScenario, cableFaultScenario, patchingScenario, moduleScenario, dslScenario, phoneScenario, sipScenario, voiceQosScenario } from "@netforge/engine";
 import { serializeNfg } from "@netforge/project";
 
 const fixtures = {
@@ -24,6 +24,7 @@ const fixtures = {
   "vlan.nfg.json": vlanScenario(),
   "stp-triangle.nfg.json": stpTriangleScenario(),
   "aggregation.nfg.json": aggregationScenario({ configured: false }),
+  "serial.nfg.json": serialScenario({ clockBps: 0 }),
   "apps.nfg.json": appsScenario(),
   "iot.nfg.json": iotScenario(),
   "firewall.nfg.json": firewallScenario(),

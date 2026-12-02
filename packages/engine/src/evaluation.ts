@@ -43,7 +43,7 @@ import { createSimulation } from "./simulation.js";
  * Version 15 : profils de sécurité simulés du pare-feu (format v20), protégés
  * par « firewall » ; requêtes web simulées et numéros de séquence TCP suivis.
  */
-export const EVALUATOR_VERSION = 21;
+export const EVALUATOR_VERSION = 22;
 
 export const EVALUATION_LIMITS = {
   /** Équipements et liens du projet soumis. */
@@ -200,7 +200,11 @@ const byId = (a: { readonly id: string }, b: { readonly id: string }) => a.id.lo
 
 function topologyOf(doc: NfgDocument): string {
   const devices = [...doc.topology.devices].sort(byId).map(({ id, model }) => [id, model]);
-  const links = [...doc.topology.links].sort(byId).map((link) => [link.id, link.endpoints.map((end) => `${end.deviceId}:${end.portId}`).sort(), link.fiber]);
+  const links = [...doc.topology.links].sort(byId).map((link) => {
+    const serial = link.serial;
+    return [link.id, link.endpoints.map((end) => `${end.deviceId}:${end.portId}`).sort(), link.fiber,
+      serial ? [link.endpoints[serial.dce], serial.clockBps] : null];
+  });
   return stable({ devices, links });
 }
 

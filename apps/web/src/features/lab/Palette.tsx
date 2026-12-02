@@ -55,6 +55,8 @@ const IP_ENTRIES: readonly Entry[] = [
   { model: "CLOUD-8P-2G", label: t.cloud8P, hint: t.cloud8PHint, icon: CloudCog },
   { model: "ACCESS-16T-2G", label: t.access16T, hint: t.access16THint, icon: Network },
   { model: "R-200", label: t.router, hint: t.routerHint, icon: Router },
+  { model: "R-SERIAL", label: t.serialRouter, hint: t.serialRouterHint, icon: Router },
+  { model: "CONSOLE-1", label: t.consoleTerminal, hint: t.consoleTerminalHint, icon: Monitor },
   { model: "R-300", label: t.routerSfp, hint: t.routerSfpHint, icon: Router },
   { model: "NG-100", label: t.firewall, hint: t.firewallHint, icon: BrickWall },
   { model: "EDGE-FW-5G", label: t.edgeFw5G, hint: t.edgeFw5GHint, icon: BrickWall },

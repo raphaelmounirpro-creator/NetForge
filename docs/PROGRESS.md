@@ -1,5 +1,11 @@
 # Suivi d'avancement
 
+### Câbles série et console · 2026-12-02
+
+Le format v61 et le catalogue 27 ajoutent un routeur WAN série et un terminal de console. Le moteur transporte IPv4 sur une liaison point à point cadencée par l’extrémité DCE. Les tests comparent les délais à deux débits et vérifient le comportement sans horloge. Le terminal ouvre la console du routeur par câble dédié. [Configuration et limites](protocols/serie-console.md)
+
+`pnpm check` a réussi avec 1 117 tests, dont 58 sur PostgreSQL. Sept parcours Edge ont aussi réussi. Le parcours série règle l’horloge depuis le terminal, vérifie le ping WAN et confirme que la coupure de la console bloque la saisie.
+
 ### Agrégation statique Ethernet · 2026-12-02
 
 Le format v60 ajoute les groupes Ethernet statiques sur les switches. Les tests moteur vérifient la répartition des flux sur deux câbles, la suspension si les extrémités sont incompatibles et le maintien du trafic après une coupure. Spanning Tree traite le groupe comme un seul segment. [Configuration et limites](protocols/agregation.md)

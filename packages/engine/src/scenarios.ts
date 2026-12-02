@@ -78,6 +78,7 @@ import {
   setPonAuthorization,
   setPonService,
   setSwitchport,
+  setSerialClock,
   setLinkAggregation,
   type CommandResult,
   type DeviceModelId,
@@ -1726,6 +1727,21 @@ export function aggregationScenario(options: { configured?: boolean; peerConfigu
     for (const portId of ["ge23", "ge24"]) doc = ok(setLinkAggregation(doc, { deviceId, portId, group: deviceId === "sw1" ? 1 : 7 }));
   }
   return doc;
+}
+
+export function serialScenario(options: { clockBps?: number } = {}): NfgDocument {
+  const doc = new ScenarioBuilder("serial-wan", "Deux LAN sur une liaison série")
+    .device("pc1", "PC", 80, 160).device("r1", "R-SERIAL", 310, 160)
+    .device("r2", "R-SERIAL", 560, 160).device("pc2", "PC", 790, 160)
+    .device("term1", "CONSOLE-1", 310, 350)
+    .link("pc1", "eth0", "r1", "ge0").link("r1", "serial0", "r2", "serial0").link("r2", "ge0", "pc2", "eth0")
+    .link("term1", "terminal", "r1", "console")
+    .ip("pc1", "eth0", "192.0.2.10/24").gateway("pc1", "192.0.2.1").ip("r1", "ge0", "192.0.2.1/24")
+    .ip("pc2", "eth0", "198.51.100.10/24").gateway("pc2", "198.51.100.1").ip("r2", "ge0", "198.51.100.1/24")
+    .ip("r1", "serial0", "10.0.12.1/30").ip("r2", "serial0", "10.0.12.2/30")
+    .route("r1", "198.51.100.0/24", "10.0.12.2").route("r2", "192.0.2.0/24", "10.0.12.1")
+    .build();
+  return ok(setSerialClock(doc, { deviceId: "r1", portId: "serial0", clockBps: options.clockBps ?? 64000 }));
 }
 
 export const PERFORMANCE_SCENARIO = {

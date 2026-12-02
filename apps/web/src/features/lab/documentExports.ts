@@ -1,4 +1,4 @@
-import type { NfgDocument } from "@netforge/project";
+import { isConsoleCable, type NfgDocument } from "@netforge/project";
 import { analyzeOptics } from "@netforge/engine";
 import { messages } from "../../i18n";
 import { inventoryIpv4 } from "../simulation/networkCalculations";
@@ -90,6 +90,8 @@ export function projectMaterials(doc: NfgDocument): MaterialRow[] {
       if (link.line.length04 > 0) add(t.line, "4/10", link.line.length04);
       if (link.line.length06 > 0) add(t.line, "6/10", link.line.length06);
     }
+    else if (link.serial) add(t.serial, "DCE/DTE");
+    else if (isConsoleCable(link)) add(t.console, "9600 8N1");
   }
   return [...rows.values()];
 }

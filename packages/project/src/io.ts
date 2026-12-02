@@ -709,6 +709,11 @@ const MIGRATIONS: Readonly<Record<number, (doc: Record<string, unknown>) => Reco
   57: (doc) => ({ ...doc, schemaVersion: 58 }),
   58: (doc) => ({ ...doc, schemaVersion: 59 }),
   59: (doc) => ({ ...doc, schemaVersion: 60 }),
+  60: (doc) => ({
+    ...doc,
+    schemaVersion: 61,
+    models: isRecord(doc["models"]) && doc["models"]["catalog"] === 26 ? { ...doc["models"], catalog: 27 } : doc["models"],
+  }),
 };
 
 /** Clés qui modifieraient le prototype des objets reconstruits : toujours refusées. */

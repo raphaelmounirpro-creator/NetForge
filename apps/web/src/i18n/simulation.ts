@@ -158,6 +158,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "phy":
     case "module":
     case "dsl":
+    case "serial":
       return "link";
     case "wifi":
       return "wifi";
@@ -239,6 +240,7 @@ const LOSS_OR_ERROR_CODES: ReadonlySet<TraceCode> = new Set<TraceCode>([
   "app.failed",
   "app.unresolved",
   "lag.unavailable",
+  "serial.down",
   "fw.local-denied",
   "fw.no-session",
   "fw.deny",

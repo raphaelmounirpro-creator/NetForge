@@ -87,6 +87,7 @@ Lorsque le lien local du prochain saut est utilisable sur plusieurs ports, indiq
 | | `dhcp clear` (routeur) | Retire la plage de l'interface |
 | | `ip helper-address <serveur>` / `no ip helper-address` (routeur) | Configure ou retire le serveur destinataire des diffusions DHCP de ce réseau. |
 | | `channel-group <1…64> mode on` / `no channel-group` (switch) | Ajoute ou retire le port d’un agrégat statique. |
+| | `clock rate <bit/s>` (port série DCE) | Configure l’horloge de la liaison série. La valeur `0` la désactive. |
 | | `rip enable` / `rip passive` / `rip disable` (routeur) | Interface active dans RIP / réseau annoncé sans message RIP / retirée de RIP (interface adressée) |
 | | `ospf enable` / `ospf passive` / `ospf disable` (routeur) | Interface active dans OSPF, zone 0 / réseau décrit sans paquet OSPF / retirée d'OSPF (interface adressée ; coût et priorité conservés) |
 | | `vrrp <vrid> <adresse> [priority <priorité>] [preempt on\|off]` / `vrrp clear` (routeur) | Groupe VRRP de l'interface : VRID 1 à 255, adresse virtuelle du réseau de l'interface, priorité 1 à 254 (100 par défaut), préemption (activée par défaut) / retrait |

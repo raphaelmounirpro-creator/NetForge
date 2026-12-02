@@ -149,6 +149,7 @@ export interface RuntimeLink {
   readonly fiber: Fiber | null;
   /** Ligne téléphonique (v39) et ses défauts ; null pour un autre lien. */
   readonly line: { readonly line: Line; readonly faults: readonly Fault[] } | null;
+  readonly transport?: { readonly kind: "serial"; readonly clockBps: number } | { readonly kind: "console" };
   /** Câble cuivre décrit dans le projet (null sans profil cuivre) ; pour une chaîne, catégorie la moins performante et longueur totale. */
   readonly copper: Copper | null;
   /** Câble cuivre au niveau des conducteurs, avec ses défauts (v35) ; null pour une fibre. */
@@ -371,6 +372,7 @@ export function phyOfLink(
     readonly cable: CableModel | null;
     readonly fiber: Fiber | null;
     readonly line: { readonly line: Line; readonly faults: readonly Fault[] } | null;
+    readonly transport?: RuntimeLink["transport"];
   },
   modelOf: (deviceId: string) => DeviceModelId | undefined,
   modules: ReadonlyMap<string, ModuleId>,
@@ -383,6 +385,11 @@ export function phyOfLink(
   });
   const [a, b] = ends;
   if (!a || !b) return unprofiledPhy(0);
+  if (link.transport?.kind === "serial") {
+    if (link.transport.clockBps === 0) return { ...unprofiledPhy(0), status: "no-link", speedMbps: null, reason: "serial-no-clock" };
+    return unprofiledPhy(link.transport.clockBps / 1_000_000);
+  }
+  if (link.transport?.kind === "console") return unprofiledPhy(0.0096);
   if (link.fiber) return resolveOpticalPhy(a.module, b.module, link.fiber);
   if (link.line) {
     const dslOf = (end: PortRef) => {
@@ -459,12 +466,15 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       link.line && chain
         ? { line: chainLine(chain), faults: doc.faults.filter((fault) => fault.kind === "line-cut" && fault.target.kind === "link" && segments.includes(fault.target.linkId)) }
         : null;
-    const phy = phyOfLink({ ends: [a, b], cable, fiber: link.fiber, line }, (deviceId) => modelOf.get(deviceId), modules);
+    const medium = findPort(modelOf.get(a.deviceId) ?? "PC", a.portId)?.medium;
+    const transport: RuntimeLink["transport"] = link.serial ? { kind: "serial", clockBps: link.serial.clockBps }
+      : medium === "console" ? { kind: "console" } : undefined;
+    const phy = phyOfLink({ ends: [a, b], cable, fiber: link.fiber, line, transport }, (deviceId) => modelOf.get(deviceId), modules);
     if (phy.speedMbps !== null) {
       negotiated.set(`${a.deviceId}/${a.portId}`, phy.speedMbps);
       negotiated.set(`${b.deviceId}/${b.portId}`, phy.speedMbps);
     }
-    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true, phy, copper: cable ? cable.copper : link.copper, cable, fiber: link.fiber, line, segments, down: new Set() });
+    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true, phy, copper: cable ? cable.copper : link.copper, cable, fiber: link.fiber, line, segments, down: new Set(), ...(transport ? { transport } : {}) });
     for (const id of segments) linkOfSegment.set(id, link.id);
     linkOfPort.set(`${a.deviceId}/${a.portId}`, link.id);
     linkOfPort.set(`${b.deviceId}/${b.portId}`, link.id);

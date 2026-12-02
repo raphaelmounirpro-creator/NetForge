@@ -1,9 +1,10 @@
-import { cliPrompt, complete, getModel, isOptical, isPassiveCopper } from "@netforge/project";
+import { cliPrompt, complete, consoleConnection, getModel, isOptical, isPassiveCopper } from "@netforge/project";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type SubmitEvent } from "react";
 import { compareNames, fill, messages } from "../../i18n";
 import type { OpenProject } from "../lab/store";
 import { runConsoleLine } from "./consoleActions";
 import { consoleKey, EMPTY_CONSOLE, useConsoleStore, type ConsoleLineKind } from "./consoleStore";
+import { useSimulationStore } from "./store";
 
 const t = messages.console;
 
@@ -37,8 +38,14 @@ export function ConsolePanel({ projectId, project }: { projectId: string; projec
   );
   const selected = project.selection?.kind === "device" ? project.selection.id : null;
   const [chosen, setChosen] = useState<string | null>(null);
-  const deviceId = [chosen, selected, devices[0]?.id].find((id) => id && devices.some((device) => device.id === id)) ?? null;
-  const device = devices.find((item) => item.id === deviceId);
+  const sourceId = [chosen, selected, devices[0]?.id].find((id) => id && devices.some((device) => device.id === id)) ?? null;
+  const source = devices.find((item) => item.id === sourceId);
+  const terminal = source?.model === "CONSOLE-1";
+  const cable = terminal ? consoleConnection(doc, source.id) : null;
+  const cut = useSimulationStore((store) => Boolean(cable && store.session?.projectId === projectId && store.session.links[cable.linkId] === false));
+  const deviceId = terminal ? cable?.routerId ?? null : sourceId;
+  const device = devices.find((item) => item.id === deviceId) ?? source;
+  const canOperate = deviceId !== null && !cut;
   const key = deviceId ? consoleKey(projectId, deviceId) : "";
   const state = useConsoleStore((store) => store.consoles[key] ?? EMPTY_CONSOLE);
   const [value, setValue] = useState("");
@@ -49,11 +56,12 @@ export function ConsolePanel({ projectId, project }: { projectId: string; projec
     if (output) output.scrollTop = output.scrollHeight;
   }, [state.lines]);
 
-  if (!device || !deviceId) return <p className="p-3 text-sm text-text-muted">{messages.palette.noDevices}</p>;
-  const prompt = cliPrompt(device, state.mode);
+  if (!device) return <p className="p-3 text-sm text-text-muted">{messages.palette.noDevices}</p>;
+  const prompt = canOperate ? cliPrompt(device, state.mode) : "";
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
+    if (!deviceId || !canOperate) return;
     const line = value;
     setValue("");
     setHistoryIndex(null);
@@ -61,6 +69,7 @@ export function ConsolePanel({ projectId, project }: { projectId: string; projec
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!deviceId || !canOperate) return;
     const history = state.history;
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       if (history.length === 0) return;
@@ -87,7 +96,7 @@ export function ConsolePanel({ projectId, project }: { projectId: string; projec
         </label>
         <select
           id={selectId}
-          value={deviceId}
+          value={sourceId ?? ""}
           onChange={(event) => {
             setChosen(event.target.value);
           }}
@@ -100,6 +109,11 @@ export function ConsolePanel({ projectId, project }: { projectId: string; projec
           ))}
         </select>
       </div>
+      {terminal && (
+        <p role="status" className="border-b border-border px-3 py-2 text-xs text-text-muted">
+          {!cable ? t.consoleCableMissing : cut ? t.consoleCableCut : fill(t.consoleCableConnected, { device: device.name })}
+        </p>
+      )}
       <div
         ref={outputRef}
         role="log"
@@ -130,6 +144,7 @@ export function ConsolePanel({ projectId, project }: { projectId: string; projec
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
+          disabled={!canOperate}
           onChange={(event) => {
             setValue(event.target.value);
             setHistoryIndex(null);

@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 60,
+  "schemaVersion": 61,
   "models": {
-    "catalog": 26
+    "catalog": 27
   },
   "metadata": {
     "id": "vpn",

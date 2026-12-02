@@ -80,6 +80,7 @@ import {
   setVrrpGroup,
   setStp,
   setLldp,
+  setSerialClock,
   setLinkAggregation,
   setSwitchport,
   setMacLimit,
@@ -1496,6 +1497,21 @@ const COMMANDS: readonly CommandSpec[] = [
     run: ({ device, mode }) => {
       if (mode.kind !== "interface") return fail(mode, "cli.wrong-mode", { command: "address clear" });
       return ok(mode, { edit: (doc) => setInterfaceIpv4(doc, { deviceId: device.id, portId: mode.portId, ipv4: null }) });
+    },
+  },
+  {
+    id: "serial-clock",
+    words: ["clock", "rate"],
+    syntax: "<bits/s>",
+    modes: ["interface"],
+    devices: ["router"],
+    required: ["bits/s"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.unknown-command");
+      const value = args[0] ?? "";
+      if (!/^\d+$/.test(value)) return invalid(mode, [error("serial.invalid-clock", { value })]);
+      return ok(mode, { edit: (doc) => setSerialClock(doc, { deviceId: device.id, portId: mode.portId, clockBps: Number(value) }) });
     },
   },
   {
@@ -3290,6 +3306,12 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
   for (const port of model.ports) {
     const ipv4 = config?.interfaces[port.id]?.ipv4;
     if (ipv4) lines.push(`interface ${port.id}`, `address ${ipv4.address}/${String(ipv4.prefixLength)}`, "exit");
+    const serial = doc.topology.links.find((link) => {
+      if (!link.serial) return false;
+      const dce = link.endpoints[link.serial.dce];
+      return dce.deviceId === deviceId && dce.portId === port.id;
+    })?.serial;
+    if (serial?.clockBps) lines.push(`interface ${port.id}`, `clock rate ${String(serial.clockBps)}`, "exit");
     // Sous-interfaces 802.1Q du port, par VLAN croissant.
     const subinterfaces = Object.entries(config?.interfaces ?? {})
       .flatMap(([id, value]) => {

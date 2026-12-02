@@ -1,5 +1,6 @@
 import {
   isForwarding,
+  isConsoleCable,
   disconnect,
   editAnnotation,
   getModel,
@@ -525,6 +526,8 @@ function DeviceProperties({ projectId, project, device, issues }: { projectId: s
 function LinkProperties({ projectId, project, linkId }: { projectId: string; project: OpenProject; linkId: string }) {
   const link = project.document.topology.links.find((item) => item.id === linkId);
   if (!link) return null;
+  const serial = link.serial;
+  const dce = serial ? link.endpoints[serial.dce] : null;
   return (
     <div className="flex flex-col gap-4 p-4">
       <h2 className="text-base font-semibold text-text">{t.linkTitle}</h2>
@@ -536,7 +539,15 @@ function LinkProperties({ projectId, project, linkId }: { projectId: string; pro
           </dd>
         ))}
         <dt className="mt-2 text-text-muted">{t.medium}</dt>
-        <dd className="text-text">{link.fiber ? t.linkMediumFiber : t.linkMedium}</dd>
+        <dd className="text-text">{serial ? t.linkMediumSerial : isConsoleCable(link) ? t.linkMediumConsole : link.fiber ? t.linkMediumFiber : t.linkMedium}</dd>
+        {serial && dce && (
+          <>
+            <dt className="mt-2 text-text-muted">{t.serialDce}</dt>
+            <dd className="font-mono text-text">{deviceName(project.document, dce.deviceId)} · {dce.portId}</dd>
+            <dt className="mt-2 text-text-muted">{t.serialClock}</dt>
+            <dd className="text-text">{serial.clockBps ? fill(t.serialRate, { rate: serial.clockBps }) : t.serialNoClock}</dd>
+          </>
+        )}
       </dl>
       {link.copper && (
         <SingleFieldForm

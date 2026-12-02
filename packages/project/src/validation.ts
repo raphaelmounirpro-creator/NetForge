@@ -570,6 +570,10 @@ function checkMedia(link: Link, devices: ReadonlyMap<string, Device>): Issue[] {
   if (a.port.medium !== "fiber" && link.fiber !== null) return [error("link.fiber-unexpected", { linkId: link.id })];
   if (a.port.medium === "rj11" && link.line === null) return [error("link.line-missing", { linkId: link.id })];
   if (a.port.medium !== "rj11" && link.line !== null) return [error("link.line-unexpected", { linkId: link.id })];
+  if ((a.port.medium === "serial") !== (link.serial !== undefined)) return [error("serial.link-invalid", { linkId: link.id })];
+  if (a.port.medium === "console" && ((a.device.model === "CONSOLE-1") === (b.device.model === "CONSOLE-1"))) {
+    return [error("serial.console-endpoints", { linkId: link.id })];
+  }
   if (isCopperMedium(a.port.medium) && link.copper === null) return [error("link.copper-missing", { linkId: link.id })];
   if (!isCopperMedium(a.port.medium) && link.copper !== null) return [error("link.copper-unexpected", { linkId: link.id })];
   if (link.fiber && isMultimode(link.fiber.type) && isOptical(getModel(a.device.model).kind) && isOptical(getModel(b.device.model).kind)) {
@@ -828,6 +832,9 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
         }
       }
       for (const [portId, portConfig] of Object.entries(config.interfaces)) {
+        if (portConfig.ipv4 && findPort(device.model, portId)?.medium === "console") {
+          issues.push(error("serial.console-address", { portId }));
+        }
         if (portId.includes(".")) {
           // Sous-interface 802.1Q (v5) : routeur seulement, port parent existant, VLAN 1 à 4094.
           const sub = parseSubinterface(portId);

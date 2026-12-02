@@ -323,6 +323,7 @@ export function connectPorts(
           endpoints: [params.a, params.b],
           fiber: fiberLink ? automaticFiber(deviceA, params.a.portId, deviceB, params.b.portId) : null,
           copper: copperLink ? automaticCopperFor(effectiveCopperProfile(deviceA, params.a.portId), effectiveCopperProfile(deviceB, params.b.portId)) : null,
+          ...(mediumA === "serial" && mediumB === "serial" ? { serial: { dce: 0 as const, clockBps: 0 as const } } : {}),
           label: null,
           // Ligne de 1 km, ou cordon de 2 m vers la prise téléphone ou modem d'un filtre (v40).
           line: mediumA === "rj11" && mediumB === "rj11" ? defaultLineFor(deviceA.model, params.a.portId, deviceB.model, params.b.portId) : null,
@@ -330,6 +331,19 @@ export function connectPorts(
       ],
     },
   });
+}
+
+export function setSerialClock(doc: NfgDocument, params: { deviceId: string; portId: string; clockBps: number }): CommandResult {
+  const link = doc.topology.links.find((item) => item.serial && item.endpoints.some((end) => end.deviceId === params.deviceId && end.portId === params.portId));
+  const serial = link?.serial;
+  if (!link || !serial) return fail(error("serial.no-cable", { portId: params.portId }));
+  const dce = link.endpoints[serial.dce];
+  if (dce.deviceId !== params.deviceId || dce.portId !== params.portId) return fail(error("serial.not-dce", { portId: params.portId }));
+  const clockBps = ([0, 64000, 128000, 256000, 512000, 1000000, 2000000] as const).find((rate) => rate === params.clockBps);
+  if (clockBps === undefined) return fail(error("serial.invalid-clock", { value: params.clockBps }));
+  return commit(doc, { ...doc, topology: { ...doc.topology,
+    links: doc.topology.links.map((item) => item.id === link.id ? { ...item, serial: { ...serial, clockBps } } : item),
+  } });
 }
 
 /** Fibre par défaut d'un nouveau lien optique : jarretière intérieure G.657.A2 de 2 m. */

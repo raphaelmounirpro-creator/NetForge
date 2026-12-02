@@ -87,6 +87,7 @@ import {
   UNSPECIFIED_ADDRESS,
   ZERO_MAC,
   frameBytes,
+  ipv4Bytes,
   isIcmpError,
   type ArpPacket,
   type DhcpMessage,
@@ -188,6 +189,7 @@ import type {
 
 type EventValue =
   | { readonly type: "ospfv3-hello" }
+  | { readonly type: "serial-packet"; readonly to: { deviceId: string; portId: string }; readonly linkId: string; readonly packet: Ipv4Packet; readonly exchange: string | null }
   | { readonly type: "ipv6-router-advertise" }
   | { readonly type: "ipv6-dad-complete"; readonly key: string; readonly address: string }
   | { readonly type: "ipv6-slaac-expire"; readonly key: string; readonly expiresAt: SimTime }
@@ -1971,6 +1973,15 @@ export class Simulation {
       case "frame":
         this.onFrame(value.deviceId, value.portId, value.linkId, value.frame, value.exchange);
         return;
+      case "serial-packet": {
+        const link = this.network.links.get(value.linkId);
+        const device = this.device(value.to.deviceId);
+        const port = device.portById.get(value.to.portId);
+        if (!link || !port || !carries(link)) return;
+        this.emit("serial.received", { linkId: link.id, destination: value.packet.destination }, { device, port, exchange: value.exchange, pdu: value.packet });
+        this.onIpv4(device, port, value.packet, value.exchange);
+        return;
+      }
       case "loopback": {
         const device = this.network.devices.get(value.deviceId);
         if (device) this.deliverLocal(device, value.packet, value.exchange);
@@ -5372,8 +5383,8 @@ export class Simulation {
       }
     }
 
-    for (const { ends: [a, b], line } of this.network.links.values()) {
-      if (line || !this.lldpNeighbors.has(a.deviceId) || !this.lldpNeighbors.has(b.deviceId)) continue;
+    for (const { ends: [a, b], line, transport } of this.network.links.values()) {
+      if (line || transport || !this.lldpNeighbors.has(a.deviceId) || !this.lldpNeighbors.has(b.deviceId)) continue;
       const local = this.device(a.deviceId).portById.get(a.portId);
       const remote = this.device(b.deviceId).portById.get(b.portId);
       if (local?.role !== "physical" || remote?.role !== "physical" || !this.isUp(local) || !this.isUp(remote)) continue;
@@ -5482,6 +5493,7 @@ export class Simulation {
       return false;
     }
     const link = this.network.links.get(port.linkId);
+    if (link?.transport) return false;
     // Câble coupé, ou sans lien physique établi (croisement, conditions du câble) : rien n'est émis.
     if (!link || !carries(link)) {
       this.emit("eth.link-down", { linkId: port.linkId }, where);
@@ -5944,6 +5956,11 @@ export class Simulation {
     origin: PacketOrigin,
     exchange: string | null,
   ): void {
+    const link = port.linkId ? this.network.links.get(port.linkId) : undefined;
+    if (link?.transport?.kind === "serial") {
+      this.sendSerial(device, port, link, link.transport.clockBps, packet, origin, exchange);
+      return;
+    }
     const state = this.state(device.id);
     const ip = formatIpv4(nextHop);
     const key = arpKey(port.portId, ip);
@@ -5997,6 +6014,22 @@ export class Simulation {
       exchange: first?.exchange ?? null,
     });
     for (const item of pending.queue) this.failOrigin(device, item.origin, "host-unreachable", item.packet, item.exchange);
+  }
+
+  private sendSerial(device: RuntimeDevice, port: RuntimePort, link: RuntimeLink, clockBps: number, packet: Ipv4Packet, origin: PacketOrigin, exchange: string | null): void {
+    const where = { device, port, exchange, pdu: packet };
+    if (!carries(link) || clockBps === 0) {
+      this.emit("serial.down", { linkId: link.id }, where);
+      this.failOrigin(device, origin, "host-unreachable", packet, exchange);
+      return;
+    }
+    const peer = peerOf(link, device.id, port.portId);
+    const bytes = ipv4Bytes(packet) + 8;
+    const departure = Math.max(this.clock + this.latency(device), port.txFreeAt);
+    port.txFreeAt = departure + Math.ceil(bytes * 8 * 1_000_000_000 / clockBps);
+    const arrival = port.txFreeAt + this.parameters.propagationDelay;
+    this.emit("serial.transmit", { linkId: link.id, toDeviceId: peer.deviceId, toPortId: peer.portId, clockBps, bytes, arrival }, where);
+    this.schedule(arrival, { type: "serial-packet", to: peer, linkId: link.id, packet, exchange });
   }
 
   private releasePending(device: RuntimeDevice, state: DeviceState, port: RuntimePort, ip: string, mac: MacAddress): void {

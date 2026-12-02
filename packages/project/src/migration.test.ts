@@ -5,6 +5,13 @@ import { setPonAuthorization, connectDevices, setDhcpPool, setDnsRecord, setInte
 import { parseNfgText, parseNfgValue, serializeNfg } from "./io.js";
 import { expectOk, projectWith } from "./test-helpers.js";
 
+it("importe le format v60 et conserve les équipements et les câbles Ethernet", () => {
+  const doc = projectWith(["pc1", "PC"], ["r1", "R-200"]);
+  const wired = expectOk(connectDevices(doc, { aDeviceId: "pc1", bDeviceId: "r1", linkId: "l1" }));
+  const result = parseNfgValue({ ...wired, schemaVersion: 60, models: { catalog: 26 } });
+  expect(result.ok && result.document).toEqual(wired);
+});
+
 it("importe le format v59 sans créer de groupe d’agrégation sur les anciens switches", () => {
   const doc = projectWith(["sw1", "S-24"], ["sw2", "ACCESS-16T-2G"]);
   const result = parseNfgValue({ ...doc, schemaVersion: 59 });

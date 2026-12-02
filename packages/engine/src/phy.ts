@@ -48,6 +48,7 @@ export type PhyReason =
   | "line-cut"
   | "line-attenuation"
   | "dsl-ends"
+  | "serial-no-clock"
   | "filtered";
 
 export type LinkSpeed = EthernetSpeed | 25000 | 40000;

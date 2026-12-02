@@ -56,6 +56,12 @@ export const ISSUE_CODES = [
   "stp.invalid-priority",
   "config.lldp-not-supported",
   "lag.invalid-group",
+  "serial.no-cable",
+  "serial.not-dce",
+  "serial.invalid-clock",
+  "serial.link-invalid",
+  "serial.console-endpoints",
+  "serial.console-address",
   // DHCP
   "config.dhcp-client-not-supported",
   "config.dhcp-with-address",

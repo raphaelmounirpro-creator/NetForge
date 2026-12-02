@@ -123,6 +123,9 @@ export const TRACE_CODES = [
   "lldp.expired",
   "lag.member",
   "lag.unavailable",
+  "serial.transmit",
+  "serial.received",
+  "serial.down",
   "ntp.sample",
   "snmp.read",
   // UDP et DHCP
