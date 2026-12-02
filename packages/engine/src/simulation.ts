@@ -91,6 +91,7 @@ import {
   type ArpPacket,
   type DhcpMessage,
   type DhcpMessageType,
+  type Dhcpv6Message,
   type DhcpOptions,
   type DnsMessage,
   type EthernetFrame,
@@ -189,6 +190,7 @@ type EventValue =
   | { readonly type: "ipv6-router-advertise" }
   | { readonly type: "ipv6-dad-complete"; readonly key: string; readonly address: string }
   | { readonly type: "ipv6-slaac-expire"; readonly key: string; readonly expiresAt: SimTime }
+  | { readonly type: "ipv6-dhcp"; readonly key: string; readonly stage: "start" | "retry" | "dad" | "renew" | "expire"; readonly token: number }
   | { readonly type: "lldp-advertise" }
   | { readonly type: "command"; readonly command: SimCommand; readonly sessionId: string | null }
   | {
@@ -368,6 +370,26 @@ interface SlaacAddress {
   phase: "tentative" | "ready" | "duplicate";
   expiresAt: SimTime;
   expiry: number;
+}
+
+interface Dhcpv6Client {
+  readonly port: RuntimePort;
+  readonly key: string;
+  readonly clientId: string;
+  phase: "init" | "solicit" | "request" | "tentative" | "bound" | "renew" | "failed";
+  transaction: number;
+  attempts: number;
+  address?: string;
+  serverId?: string;
+  expiresAt: SimTime;
+  lifetime: number;
+}
+
+interface Dhcpv6Lease {
+  readonly address: string;
+  readonly clientId: string;
+  expiresAt: SimTime;
+  bound: boolean;
 }
 
 interface DeviceState {
@@ -747,6 +769,8 @@ const APP_DATA_LENGTH = 32;
 const SNMP_UPTIME_OID = "1.3.6.1.2.1.1.3.0";
 const IPV6_ALL_NODES = "ff02::1";
 const IPV6_ALL_NODES_MAC = "33:33:00:00:00:01";
+const DHCPV6_SERVERS = "ff02::1:2";
+const DHCPV6_SERVERS_MAC = "33:33:00:01:00:02";
 const SLAAC_LIFETIME_SECONDS = 90;
 /** Code ICMP « port inaccessible » d'une destination inaccessible (RFC 792). */
 const ICMP_PORT_UNREACHABLE = 3;
@@ -1207,6 +1231,8 @@ export class Simulation {
   private readonly ospfv3Neighbors = new Map<string, Ospfv3Neighbor>();
   private readonly ipv6Neighbors = new Map<string, { mac: MacAddress; expiresAt: SimTime }>();
   private readonly slaacAddresses = new Map<string, SlaacAddress>();
+  private readonly dhcpv6Clients = new Map<string, Dhcpv6Client>();
+  private readonly dhcpv6Leases = new Map<string, Map<string, Dhcpv6Lease>>();
   private readonly ipv6Pending = new Map<string, { port: RuntimePort; nextHop: string; packet: Ipv6Packet; exchange: string }>();
   private readonly log: Array<{ readonly time: SimTime; readonly command: SimCommand }> = [];
   private readonly dirtyDevices = new Set<string>();
@@ -1350,6 +1376,11 @@ export class Simulation {
     // Les postes en DHCP demandent une adresse dès le démarrage (sans l'attente aléatoire de 1 à 10 s).
     for (const device of this.network.devices.values()) {
       for (const port of device.ports) {
+        if (this.configurations[device.id]?.ipv6Interfaces?.[port.portId]?.dhcpClient) {
+          const key = device.id + "/" + port.portId;
+          this.dhcpv6Clients.set(key, { port, key, clientId: this.dhcpv6Identifier(port), phase: "init", attempts: 0, transaction: 0, expiresAt: 0, lifetime: 0 });
+          this.schedule(0, { type: "ipv6-dhcp", key, stage: "start", token: 0 });
+        }
         if (!port.dhcp) continue;
         this.dhcpClients.set(dhcpClientKey(device.id, port.portId), {
           deviceId: device.id,
@@ -2028,6 +2059,9 @@ export class Simulation {
         return;
       case "ipv6-slaac-expire":
         this.expireSlaac(value.key, value.expiresAt);
+        return;
+      case "ipv6-dhcp":
+        this.dhcpv6Timer(value.key, value.stage, value.token);
         return;
       case "lldp-advertise":
         this.advertiseLldp();
@@ -5593,10 +5627,13 @@ export class Simulation {
       (this.vrrpOn(device, logical)?.state === "master" && this.vrrpOn(device, logical)?.mac === frame.destination) ||
       (this.haRole(device) === "active" && device.firewall?.ha?.virtual.some((item) => item.portId === logical.portId && item.mac === frame.destination) === true);
     const candidate = frame.payload.kind === "ipv6" ? this.slaacAddresses.get(device.id + "/" + logical.portId) : undefined;
+    const dhcpv6Candidate = frame.payload.kind === "ipv6" ? this.dhcpv6Clients.get(device.id + "/" + logical.portId) : undefined;
     const joinsIpv6 = frame.payload.kind === "ipv6" && (
       (frame.destination === IPV6_ALL_NODES_MAC && logical.ipv6 !== undefined) ||
       logical.ipv6?.some((address) => ipv6SolicitedNode(address.address).mac === frame.destination) ||
       (candidate?.phase === "tentative" && ipv6SolicitedNode(candidate.address).mac === frame.destination) ||
+      (dhcpv6Candidate?.phase === "tentative" && dhcpv6Candidate.address !== undefined && ipv6SolicitedNode(dhcpv6Candidate.address).mac === frame.destination) ||
+      (frame.destination === DHCPV6_SERVERS_MAC && this.configurations[device.id]?.ipv6Interfaces?.[logical.portId]?.dhcpPool !== undefined) ||
       (frame.destination === OSPFV3_ALL_ROUTERS_MAC && ospfv3Port(this.configurations[device.id]?.ospfv3, logical, this.isUp) !== null));
     if (frame.destination !== logical.mac && frame.destination !== BROADCAST_MAC && !vrrpMaster && !joinsIpv6 && !this.joinsGroup(device, logical, frame.destination)) {
       this.emit("nic.filtered", { destination: frame.destination, own: logical.mac }, { device, port: logical, exchange, pdu: frame });
@@ -9730,6 +9767,167 @@ export class Simulation {
     for (const id of this.network.devices.keys()) this.dirtyDevices.add(id);
   }
 
+  private dhcpv6Identifier(port: RuntimePort): string {
+    return "00:03:00:01:" + port.mac;
+  }
+
+  private dhcpv6Timer(key: string, stage: "start" | "retry" | "dad" | "renew" | "expire", token: number): void {
+    const client = this.dhcpv6Clients.get(key);
+    if (!client) return;
+    const device = this.device(client.port.deviceId);
+    if (stage === "expire" || stage === "renew") {
+      if (client.expiresAt !== token || !client.address) return;
+      if (stage === "renew" && client.phase === "bound") {
+        client.phase = "renew";
+        client.transaction = this.prng.nextInt(0x1000000);
+        this.sendDhcpv6Client(device, client);
+      }
+      if (stage === "renew") return;
+      const address = client.address;
+      client.port.ipv6 = (client.port.ipv6 ?? []).filter((item) => item.address !== address);
+      this.dirtyDevices.add(device.id);
+      this.emit("dhcpv6.expired", { address }, { device, port: client.port });
+      delete client.address;
+      delete client.serverId;
+      this.startDhcpv6(device, client);
+      return;
+    }
+    if (stage === "start") {
+      this.startDhcpv6(device, client);
+    } else if (stage === "dad" && client.phase === "tentative" && client.transaction === token) {
+      if (this.isUp(client.port)) this.bindDhcpv6(device, client);
+      else client.phase = "failed";
+    } else if (stage === "retry" && client.transaction === token && (client.phase === "solicit" || client.phase === "request")) {
+      if (client.attempts < 4) this.sendDhcpv6Client(device, client);
+      else {
+        client.phase = "failed";
+        this.emit("dhcpv6.timeout", {}, { device, port: client.port });
+      }
+    }
+  }
+
+  private startDhcpv6(device: RuntimeDevice, client: Dhcpv6Client): void {
+    client.phase = "solicit";
+    client.attempts = 0;
+    client.expiresAt = 0;
+    client.transaction = this.prng.nextInt(0x1000000);
+    this.sendDhcpv6Client(device, client);
+  }
+
+  private sendDhcpv6Client(device: RuntimeDevice, client: Dhcpv6Client): void {
+    const { phase, port } = client;
+    if (phase !== "solicit" && phase !== "request" && phase !== "renew") return;
+    const local = port.ipv6?.find((item) => isIpv6LinkLocal(item.address))?.address;
+    if (!local) return;
+    const packet: Ipv6Packet = {
+      kind: "ipv6", source: local, destination: DHCPV6_SERVERS, hopLimit: 1,
+      message: { type: "dhcpv6", operation: phase, transaction: client.transaction, clientId: client.clientId,
+        ...(client.serverId ? { serverId: client.serverId } : {}), ...(client.address ? { address: client.address } : {}) },
+    };
+    client.attempts += 1;
+    this.emit("dhcpv6.sent", { operation: phase }, { device, port, pdu: packet });
+    this.transmitIpv6(device, port, DHCPV6_SERVERS_MAC, packet, null);
+    const next = this.clock + fromSeconds(2 ** (client.attempts - 1));
+    if (phase !== "renew" && next <= MAX_SIM_TIME) this.schedule(next, { type: "ipv6-dhcp", key: client.key, stage: "retry", token: client.transaction });
+  }
+
+  private receiveDhcpv6(device: RuntimeDevice, port: RuntimePort, packet: Ipv6Packet, sourceMac: MacAddress): void {
+    const message = packet.message;
+    if (message.type !== "dhcpv6" || !isIpv6LinkLocal(packet.source)) return;
+    if (message.operation === "solicit" || message.operation === "request" || message.operation === "renew") {
+      if (packet.destination === DHCPV6_SERVERS && packet.hopLimit === 1) this.serveDhcpv6(device, port, packet, message, sourceMac);
+      return;
+    }
+    const client = this.dhcpv6Clients.get(device.id + "/" + port.portId);
+    if (!client || !port.ipv6?.some((item) => item.address === packet.destination && isIpv6LinkLocal(item.address)) ||
+      message.clientId !== client.clientId || message.transaction !== client.transaction || !message.serverId || !message.address || !message.lifetime) return;
+    if (message.operation === "advertise" && client.phase === "solicit") {
+      client.serverId = message.serverId;
+      client.address = message.address;
+      client.phase = "request";
+      client.transaction = this.prng.nextInt(0x1000000);
+      client.attempts = 0;
+      this.sendDhcpv6Client(device, client);
+      return;
+    }
+    if (message.operation !== "reply" || (client.phase !== "request" && client.phase !== "renew") ||
+      message.serverId !== client.serverId || message.address !== client.address) return;
+    client.lifetime = message.lifetime;
+    client.expiresAt = Math.min(this.clock + fromSeconds(client.lifetime), MAX_SIM_TIME);
+    if (client.phase === "renew") {
+      this.bindDhcpv6(device, client);
+      return;
+    }
+    const group = ipv6SolicitedNode(message.address);
+    const solicitation: Ipv6Packet = {
+      kind: "ipv6", source: "::", destination: group.address, hopLimit: 255, message: { type: "dad-solicit", address: message.address },
+    };
+    if (!this.transmitIpv6(device, port, group.mac, solicitation, null)) return;
+    client.phase = "tentative";
+    this.emit("ipv6.dad-probe", { address: message.address }, { device, port, pdu: solicitation });
+    this.schedule(Math.min(this.clock + fromSeconds(1), MAX_SIM_TIME), { type: "ipv6-dhcp", key: client.key, stage: "dad", token: client.transaction });
+  }
+
+  private serveDhcpv6(device: RuntimeDevice, port: RuntimePort, packet: Ipv6Packet, message: Dhcpv6Message, sourceMac: MacAddress): void {
+    const pool = this.configurations[device.id]?.ipv6Interfaces?.[port.portId]?.dhcpPool;
+    const own = port.ipv6?.find((item) => isIpv6LinkLocal(item.address))?.address;
+    if (!pool || !own) return;
+    const serverId = this.dhcpv6Identifier(port);
+    const initial = message.operation === "solicit";
+    if (!initial && message.serverId !== serverId) return;
+    const key = device.id + "/" + port.portId;
+    const leases = this.dhcpv6Leases.get(key) ?? new Map<string, Dhcpv6Lease>();
+    this.dhcpv6Leases.set(key, leases);
+    for (const [id, lease] of leases) if (lease.expiresAt <= this.clock) leases.delete(id);
+    let lease = leases.get(message.clientId);
+    if (initial && !lease) {
+      const available = this.dhcpv6Address(pool, leases);
+      if (!available) {
+        this.emit("dhcpv6.no-address", {}, { device, port });
+        return;
+      }
+      lease = { clientId: message.clientId, address: available, expiresAt: Math.min(this.clock + fromSeconds(60), MAX_SIM_TIME), bound: false };
+      leases.set(message.clientId, lease);
+    }
+    if (!lease || (!initial && message.address !== lease.address) || (message.operation === "renew" && !lease.bound)) return;
+    if (!initial) {
+      lease.expiresAt = Math.min(this.clock + fromSeconds(pool.leaseSeconds), MAX_SIM_TIME);
+      lease.bound = true;
+    }
+    const operation = initial ? "advertise" : "reply";
+    const response: Ipv6Packet = {
+      kind: "ipv6", source: own, destination: packet.source, hopLimit: 1,
+      message: { type: "dhcpv6", operation, transaction: message.transaction, clientId: lease.clientId,
+        serverId, address: lease.address, lifetime: pool.leaseSeconds },
+    };
+    this.emit("dhcpv6.server", { operation, address: lease.address, lifetime: pool.leaseSeconds }, { device, port, pdu: response });
+    this.transmitIpv6(device, port, sourceMac, response, null);
+  }
+
+  private dhcpv6Address(pool: { start: string; end: string }, leases: ReadonlyMap<string, Dhcpv6Lease>): string | null {
+    const first = parseIpv6(pool.start);
+    const last = parseIpv6(pool.end);
+    if (first === null || last === null) return null;
+    const reserved = new Set([...leases.values()].map(({ address }) => address));
+    for (let value = first; value <= last; value += 1n) {
+      const address = formatIpv6(value);
+      if (!reserved.has(address)) return address;
+    }
+    return null;
+  }
+
+  private bindDhcpv6(device: RuntimeDevice, client: Dhcpv6Client): void {
+    const { address, port } = client;
+    if (!address) return;
+    if (client.phase === "tentative") port.ipv6 = [...(port.ipv6 ?? []), { address, prefixLength: 128 }];
+    client.phase = "bound";
+    this.dirtyDevices.add(device.id);
+    const renewAt = client.expiresAt - fromSeconds(client.lifetime / 2);
+    if (renewAt >= this.clock && renewAt < client.expiresAt) this.schedule(renewAt, { type: "ipv6-dhcp", key: client.key, stage: "renew", token: client.expiresAt }, true);
+    this.schedule(client.expiresAt, { type: "ipv6-dhcp", key: client.key, stage: "expire", token: client.expiresAt }, true);
+    this.emit("dhcpv6.bound", { address, lifetime: client.lifetime }, { device, port });
+  }
+
   private advertiseIpv6Routers(): void {
     for (const device of this.network.devices.values()) {
       for (const [id, config] of Object.entries(this.configurations[device.id]?.ipv6Interfaces ?? {})) {
@@ -9806,9 +10004,14 @@ export class Simulation {
   }
 
   private ipv6DadConflict(device: RuntimeDevice, port: RuntimePort, address: string, packet: Ipv6Packet): boolean {
-    const entry = this.slaacAddresses.get(device.id + "/" + port.portId);
-    if (entry?.phase !== "tentative" || entry.address !== address) return false;
-    entry.phase = "duplicate";
+    const key = device.id + "/" + port.portId;
+    const slaac = this.slaacAddresses.get(key);
+    const dhcpv6 = this.dhcpv6Clients.get(key);
+    const slaacConflict = slaac?.phase === "tentative" && slaac.address === address;
+    const dhcpConflict = dhcpv6?.phase === "tentative" && dhcpv6.address === address;
+    if (!slaacConflict && !dhcpConflict) return false;
+    if (slaacConflict) slaac.phase = "duplicate";
+    if (dhcpConflict) dhcpv6.phase = "failed";
     this.dirtyDevices.add(device.id);
     this.emit("ipv6.dad-duplicate", { address }, { device, port, pdu: packet });
     return true;
@@ -9952,6 +10155,10 @@ export class Simulation {
 
   private onIpv6(device: RuntimeDevice, port: RuntimePort, packet: Ipv6Packet, sourceMac: MacAddress, exchange: string | null): void {
     const message = packet.message;
+    if (message.type === "dhcpv6") {
+      this.receiveDhcpv6(device, port, packet, sourceMac);
+      return;
+    }
     if (message.type === "router-advertisement") {
       this.receiveIpv6Ra(device, port, packet);
       return;

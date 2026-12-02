@@ -808,6 +808,17 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
         if (address.advertise && (!canRouteIpv6(device.model) || !config.ipv6Forwarding || address.global?.prefixLength !== 64)) {
           issues.push(error("ipv6.advertise-invalid-interface", { portId }));
         }
+        if (address.dhcpClient && (model.kind !== "pc" || address.global !== null || address.slaac)) issues.push(error("dhcpv6.client-invalid-interface", { portId }));
+        if (address.dhcpPool) {
+          const first = parseIpv6(address.dhcpPool.start);
+          const last = parseIpv6(address.dhcpPool.end);
+          const own = address.global ? parseIpv6(address.global.address) : null;
+          if (!canRouteIpv6(device.model) || address.global?.prefixLength !== 64 || first === null || last === null || own === null ||
+            first > last || last - first >= 256n || first === ipv6Network(first, 64) || (own >= first && own <= last) ||
+            ipv6Network(first, 64) !== ipv6Network(own, 64) || ipv6Network(last, 64) !== ipv6Network(own, 64)) {
+            issues.push(error("dhcpv6.invalid-pool", { portId }));
+          }
+        }
       }
       for (const route of config.ipv6Routes ?? []) {
         const address = parseIpv6(route.destination);

@@ -191,6 +191,8 @@ export const ISSUE_CODES = [
   "ipv6.interface-not-supported",
   "ipv6.slaac-invalid-interface",
   "ipv6.advertise-invalid-interface",
+  "dhcpv6.client-invalid-interface",
+  "dhcpv6.invalid-pool",
   "ipv6.routing-not-supported",
   "ipv6.invalid-route",
   "ospfv3.invalid-process",

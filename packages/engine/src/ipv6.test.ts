@@ -106,6 +106,55 @@ describe("SLAAC et DAD", () => {
   });
 });
 
+describe("DHCPv6 sur le LAN", () => {
+  function leased(options: { secondClient?: boolean } = {}) {
+    let doc = commands(autoconfiguration(), "r1", [
+      "configure", "interface ge0", "ipv6 address fe80::1 link-local", "ipv6 dhcp pool 2001:db8:1::100 2001:db8:1::100 120", "end",
+    ]);
+    doc = commands(doc, "pc1", [
+      "configure", "interface eth0", "ipv6 slaac disable", "ipv6 dhcp client enable", "exit", "ipv6 route ::/0 eth0 fe80::1", "end",
+    ]);
+    if (options.secondClient) doc = commands(doc, "pc2", ["configure", "interface eth0", "ipv6 dhcp client enable", "end"]);
+    return doc;
+  }
+
+  it("scelle le bail après DAD, démarre le renouvellement à T1 et retire l’adresse expirée", () => {
+    const doc = leased();
+    const sim = start(doc);
+    const trace = settle(sim);
+    expect(find(trace, "dhcpv6.sent", "pc1").map(({ params }) => params["operation"])).toEqual(["solicit", "request"]);
+    expect(find(trace, "dhcpv6.server", "r1").map(({ params }) => params["operation"])).toEqual(["advertise", "reply"]);
+    expect(find(trace, "ipv6.dad-probe", "pc1").map(({ params }) => params["address"])).toEqual(["2001:db8:1::100"]);
+    expect(find(trace, "dhcpv6.bound", "pc1")).toHaveLength(1);
+    const addresses = () => sim.snapshot().devices.find((item) => item.deviceId === "pc1")?.ipv6?.interfaces[0]?.addresses;
+    expect(addresses()).toContainEqual({ address: "2001:db8:1::100", prefixLength: 128 });
+    expect(sim.enqueue({ type: "ping", deviceId: "pc1", destination: "2001:db8:1::1", count: 1 }).ok).toBe(true);
+    settle(sim);
+    expect(sim.snapshot().pings[0]?.attempts[0]?.status).toBe("reply");
+    const renewal = advanceTo(sim, fromSeconds(61));
+    expect(find(renewal, "dhcpv6.sent", "pc1").map(({ params }) => params["operation"])).toEqual(["renew"]);
+    expect(find(renewal, "dhcpv6.bound", "pc1")).toHaveLength(1);
+    command(sim, { type: "set-link", linkId: "l3", up: false });
+    expect(find(advanceTo(sim, fromSeconds(181)), "dhcpv6.expired", "pc1")).toHaveLength(1);
+    expect(addresses()).not.toContainEqual({ address: "2001:db8:1::100", prefixLength: 128 });
+  });
+
+  it("n’attribue jamais le même bail à deux postes", () => {
+    const sim = start(leased({ secondClient: true }));
+    const trace = settle(sim);
+    expect(find(trace, "dhcpv6.no-address", "r1").length).toBeGreaterThan(0);
+    expect(find(trace, "dhcpv6.bound").map(({ deviceId }) => deviceId)).toEqual(["pc1"]);
+    expect(find(trace, "dhcpv6.timeout", "pc2")).toHaveLength(1);
+  });
+
+  it("n’active pas le bail quand la sonde DAD trouve une adresse manuelle identique", () => {
+    const sim = start(address(leased(), "pc2", "eth0", "2001:db8:1::100/64"));
+    const trace = settle(sim);
+    expect(find(trace, "ipv6.dad-duplicate", "pc1").map(({ params }) => params["address"])).toEqual(["2001:db8:1::100"]);
+    expect(find(trace, "dhcpv6.bound", "pc1")).toHaveLength(0);
+  });
+});
+
 describe("IPv6 simulé", () => {
   it("migre un projet v52 et préserve les configurations v53 au réimport", () => {
     const old = lanScenario();

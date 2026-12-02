@@ -29,6 +29,8 @@ Les exemples du document *Commandes Cisco Switch Routeur CCNA* se saisissent dan
 | Interface | `ipv6 enable` | Active IPv6 et génère une adresse de lien local. |
 | Interface (poste Ethernet) | `ipv6 slaac enable` / `ipv6 slaac disable` | Active ou désactive l’adresse IPv6 et la route par défaut apprises par annonce du routeur. |
 | Interface (routeur, Campus) | `ipv6 advertise enable` / `ipv6 advertise disable` | Active ou désactive l’annonce de l’adresse /64 configurée sur l’interface. Le routage IPv6 doit être actif. |
+| Interface (poste Ethernet) | `ipv6 dhcp client enable` / `ipv6 dhcp client disable` | Demande un bail DHCPv6 au serveur sur le même lien. |
+| Interface (routeur, Campus) | `ipv6 dhcp pool <début> <fin> [durée]` / `no ipv6 dhcp pool` | Configure ou retire la plage DHCPv6 du /64 de l’interface. |
 | Interface | `ipv6 address 2001:db8:10::1/64` | Configure l’adresse globale et son préfixe. |
 | Interface | `ipv6 address fe80::1 link-local` | Configure l’adresse de lien local. |
 | Configuration | `ipv6 route 2001:db8:20::/64 2001:db8:10::2` | Configure une route statique. |

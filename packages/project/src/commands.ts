@@ -520,6 +520,27 @@ export function setIpv6Autoconfiguration(doc: NfgDocument, params: { deviceId: s
   } });
 }
 
+export function setDhcpv6(doc: NfgDocument, params: { deviceId: string; portId: string } & (
+  { role: "client"; enabled: boolean } | { role: "server"; pool: { start: string; end: string; leaseSeconds: number } | null }
+)): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (!supportsIpv6Port(device.model, params.portId)) return fail(error("ipv6.interface-not-supported", { portId: params.portId }));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  const previous = config.ipv6Interfaces?.[params.portId] ?? { global: null, linkLocal: null };
+  const current = (() => {
+    if (params.role === "client") {
+      const { dhcpClient: _previous, ...values } = previous;
+      return params.enabled ? { ...values, dhcpClient: true as const } : values;
+    }
+    const { dhcpPool: _previous, ...values } = previous;
+    return params.pool ? { ...values, dhcpPool: params.pool } : values;
+  })();
+  return commit(doc, { ...doc, configurations: {
+    ...doc.configurations, [device.id]: { ...config, ipv6Interfaces: { ...config.ipv6Interfaces, [params.portId]: current } },
+  } });
+}
+
 export function enableIpv6Forwarding(doc: NfgDocument, deviceId: string): CommandResult {
   const device = findDevice(doc, deviceId);
   if (!device) return deviceNotFound(deviceId);

@@ -131,6 +131,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "ipv6":
       return "ip";
     case "dhcp":
+    case "dhcpv6":
     case "udp":
       return "dhcp";
     case "dns":
@@ -688,6 +689,15 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
           ? [[f.ipv6RaPrefix, pdu.message.prefix + "/64"] as const, [f.ipv6RaLifetime, fill(v.ipv6Lifetime, { seconds: pdu.message.lifetime })] as const]
           : []),
         ...(pdu.message.type === "dad-solicit" ? [[f.ipv6DadTarget, pdu.message.address] as const] : []),
+        ...(pdu.message.type === "dhcpv6" ? [
+          [f.type, pdu.message.operation.toUpperCase()] as const,
+          [f.transaction, String(pdu.message.transaction)] as const,
+          [f.dhcpv6Client, pdu.message.clientId] as const,
+          [f.dhcpv6Server, pdu.message.serverId ?? "—"] as const,
+          [f.yourIp, pdu.message.address ?? "—"] as const,
+          [f.sourcePort, pdu.message.operation === "advertise" || pdu.message.operation === "reply" ? "547" : "546"] as const,
+          [f.destinationPort, pdu.message.operation === "advertise" || pdu.message.operation === "reply" ? "546" : "547"] as const,
+        ] : []),
         ...("target" in pdu.message ? [[f.targetIp, pdu.message.target] as const] : []),
       ])];
     case "ipv4":

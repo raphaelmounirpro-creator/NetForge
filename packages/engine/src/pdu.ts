@@ -686,7 +686,17 @@ export interface Ipv6Packet {
   readonly source: string;
   readonly destination: string;
   readonly hopLimit: number;
-  readonly message: Icmpv6Message | Ospfv3Hello;
+  readonly message: Icmpv6Message | Ospfv3Hello | Dhcpv6Message;
+}
+
+export interface Dhcpv6Message {
+  readonly type: "dhcpv6";
+  readonly operation: "solicit" | "advertise" | "request" | "reply" | "renew";
+  readonly transaction: number;
+  readonly clientId: string;
+  readonly serverId?: string;
+  readonly address?: string;
+  readonly lifetime?: number;
 }
 
 export interface EthernetFrame {
@@ -787,7 +797,8 @@ export function frameBytes(frame: EthernetFrame): number {
   const packet = frame.payload;
   const payload = packet.kind === "arp" ? ARP_BYTES : packet.kind === "ipv6"
     ? 40 + ("dataLength" in packet.message ? 8 + packet.message.dataLength :
-      packet.message.type === "router-advertisement" ? 48 : packet.message.type === "dad-solicit" ? 24 : 32)
+      packet.message.type === "router-advertisement" ? 48 : packet.message.type === "dad-solicit" ? 24 :
+      packet.message.type === "dhcpv6" ? 64 : 32)
     : ipv4Bytes(packet);
   const tag = frame.vlan === undefined ? 0 : DOT1Q_TAG_BYTES;
   return Math.max(ETHERNET_MIN_FRAME_BYTES, ETHERNET_HEADER_BYTES + tag + payload + ETHERNET_FCS_BYTES);

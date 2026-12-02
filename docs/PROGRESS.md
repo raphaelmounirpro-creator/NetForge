@@ -1,5 +1,11 @@
 # Suivi d'avancement
 
+### DHCPv6 avec attribution d’adresse · 2026-12-02
+
+Le format v59 ajoute un client et un serveur DHCPv6 sur le même LAN. Le poste obtient une adresse après Solicit, Advertise, Request, Reply et DAD. Le moteur vérifie l’épuisement de la plage, le renouvellement et le retrait de l’adresse expirée. Le journal affiche le bail et la console permet de vérifier l’adresse. [Configuration et limites](protocols/ipv6.md#dhcpv6-avec-attribution-dadresse)
+
+`pnpm check` a réussi avec 1 107 tests, dont 58 sur PostgreSQL. Onze parcours Edge ont aussi réussi, dont l’attribution d’un bail DHCPv6 configuré à la console.
+
 ### SLAAC et détection de doublons IPv6 · 2026-12-02
 
 Le format v58 permet à un routeur d’annoncer un préfixe /64 et à un poste Ethernet d’en déduire une adresse. Le moteur vérifie l’adresse par DAD avant de l’activer et d’installer la route par défaut. Les tests vérifient le ping vers un autre réseau, le rejet d’une adresse déjà utilisée et l’expiration sans annonce. DAD concerne les adresses générées par SLAAC. [Configuration et limites](protocols/ipv6.md#slaac-et-détection-des-doublons)

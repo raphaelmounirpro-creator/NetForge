@@ -1,5 +1,5 @@
 import { isAppProtocol, parseAppPort, type AppProtocol } from "./apps.js";
-import { canRouteIpv6, ipv6Vlan, parseIpv6 } from "./ipv6.js";
+import { canRouteIpv6, formatIpv6, ipv6Vlan, parseIpv6 } from "./ipv6.js";
 import { effectiveMedium } from "./modules.js";
 import type { Application, WebCategory } from "./security.js";
 import { DEFAULT_FIREWALL_CLOCK, SDWAN_DEFAULTS, FIREWALL_LIMITS, formatClockTime, isFirewallZone, isWeekDay, parseClockTime, parsePortRange } from "./firewall.js";
@@ -24,6 +24,7 @@ import {
   setDhcpPool,
   setDhcpRelay,
   setDhcpRelayPool,
+  setDhcpv6,
   setDnsEnabled,
   setDnsRecord,
   setDnsServer,
@@ -86,7 +87,7 @@ import {
   type CommandResult,
   setCopper,
 } from "./commands.js";
-import { DHCP_LEASE_DEFAULT, formatLeaseDuration, parseDhcpPoolInput } from "./dhcp.js";
+import { DHCP_LEASE_DEFAULT, formatLeaseDuration, isDhcpLease, parseDhcpPoolInput, parseLeaseDuration } from "./dhcp.js";
 import { isDnsAddress, normalizeDnsName, parseDnsRecordInput, sortedDnsRecords } from "./dns.js";
 import { BGP_AS_MAX, BGP_AS_MIN, isBgpAs } from "./bgp.js";
 import { error, type Issue } from "./issues.js";
@@ -542,6 +543,53 @@ const COMMANDS: readonly CommandSpec[] = [
     required: [],
     maxArgs: 0,
     run: ({ mode, device }) => mode.kind === "interface" ? ok(mode, { edit: (doc) => configureIpv6Interface(doc, { deviceId: device.id, portId: mode.portId, input: null }) }) : fail(mode, "cli.unknown-command"),
+  },
+  {
+    id: "dhcpv6-client",
+    words: ["ipv6", "dhcp", "client"],
+    syntax: "<enable|disable>",
+    modes: ["interface"],
+    devices: ["pc"],
+    required: ["enable ou disable"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.unknown-command");
+      const option = args[0]?.toLowerCase();
+      if (option !== "enable" && option !== "disable") return fail(mode, "cli.unexpected-argument", { word: args[0] ?? "" });
+      return ok(mode, { edit: (doc) => setDhcpv6(doc, { deviceId: device.id, portId: mode.portId, role: "client", enabled: option === "enable" }) });
+    },
+  },
+  {
+    id: "dhcpv6-pool",
+    words: ["ipv6", "dhcp", "pool"],
+    syntax: "<début> <fin> [durée]",
+    modes: ["interface"],
+    devices: IPV6_ROUTERS,
+    required: ["début", "fin"],
+    maxArgs: 3,
+    run: ({ device, mode, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.unknown-command");
+      const [start = "", end = "", duration = formatLeaseDuration(DHCP_LEASE_DEFAULT)] = args;
+      const first = parseIpv6(start);
+      const last = parseIpv6(end);
+      if (first === null || last === null) return invalid(mode, [error("ipv6.invalid-address", { value: first === null ? start : end })]);
+      const leaseSeconds = parseLeaseDuration(duration);
+      if (leaseSeconds === null || !isDhcpLease(leaseSeconds)) return invalid(mode, [error("dhcpv6.invalid-pool", { portId: mode.portId })]);
+      return ok(mode, { edit: (doc) => setDhcpv6(doc, { deviceId: device.id, portId: mode.portId, role: "server",
+        pool: { start: formatIpv6(first), end: formatIpv6(last), leaseSeconds } }) });
+    },
+  },
+  {
+    id: "dhcpv6-pool-clear",
+    words: ["no", "ipv6", "dhcp", "pool"],
+    syntax: "",
+    modes: ["interface"],
+    devices: IPV6_ROUTERS,
+    required: [],
+    maxArgs: 0,
+    run: ({ device, mode }) => mode.kind === "interface"
+      ? ok(mode, { edit: (doc) => setDhcpv6(doc, { deviceId: device.id, portId: mode.portId, role: "server", pool: null }) })
+      : fail(mode, "cli.unknown-command"),
   },
   {
     id: "ipv6-slaac",
@@ -3055,8 +3103,10 @@ function ipv6ConfigurationCommands(config: NfgDocument["configurations"][string]
     if (address?.global) lines.push(`ipv6 address ${address.global.address}/${String(address.global.prefixLength)}`);
     if (address?.linkLocal) lines.push(`ipv6 address ${address.linkLocal} link-local`);
     if (address?.slaac) lines.push("ipv6 slaac enable");
+    if (address?.dhcpClient) lines.push("ipv6 dhcp client enable");
+    if (address?.dhcpPool) lines.push(`ipv6 dhcp pool ${address.dhcpPool.start} ${address.dhcpPool.end} ${formatLeaseDuration(address.dhcpPool.leaseSeconds)}`);
     if (address?.advertise) lines.push("ipv6 advertise enable");
-    if (address && !address.global && !address.linkLocal && !address.slaac) lines.push("ipv6 enable");
+    if (address && !address.global && !address.linkLocal && !address.slaac && !address.dhcpClient) lines.push("ipv6 enable");
     if (process && area !== undefined) lines.push(`ospfv3 ${String(process.processId)} ipv6 area ${String(area)}`);
     lines.push("exit");
   }
