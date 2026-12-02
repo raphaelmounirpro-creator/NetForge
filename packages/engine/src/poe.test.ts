@@ -20,6 +20,31 @@ function ok(result: CommandResult): NfgDocument {
 }
 
 describe("PoE : budget de la source", () => {
+  it.each(["CAMPUS-CX-8UXG-2X", "CAMPUS-CX-8UXG-2XH"] as const)("%s alimente des points d’accès sur les deux types de ports", (model) => {
+    const sim = start(new ScenarioBuilder("poe-8uxg", "PoE des compacts 8UXG")
+      .device("sw1", model, 0, 0)
+      .device("ap1", "AP-1", 0, 100)
+      .device("ap2", "AP-1", 200, 100)
+      .link("sw1", "ge1", "ap1", "eth0")
+      .link("sw1", "ge8", "ap2", "eth0")
+      .build());
+    settle(sim);
+    expect(poeOf(sim, "sw1")).toMatchObject({ budgetW: 240, usedW: 60 });
+    expect(poeOf(sim, "ap1")).toMatchObject({ powered: true, source: { portId: "ge1" } });
+    expect(poeOf(sim, "ap2")).toMatchObject({ powered: true, source: { portId: "ge8" } });
+  });
+
+  it("le Campus compact 12T transporte des données sur sa troisième liaison montante sans fournir de PoE", () => {
+    const sim = start(new ScenarioBuilder("poe-12t", "Liaison montante Campus compact 12T")
+      .device("sw1", "CAMPUS-CX-12T-2X2G", 0, 0)
+      .device("ap1", "AP-1", 0, 100)
+      .link("sw1", "up3", "ap1", "eth0")
+      .build());
+    settle(sim);
+    expect(sim.snapshot().links.find((link) => link.linkId === "l1")?.phy.speedMbps).toBe(1000);
+    expect(poeOf(sim, "ap1")).toMatchObject({ powered: false, reason: "no-pse" });
+  });
+
   it.each([
     ["CAMPUS-CX-8P-2X2G", 8],
     ["CAMPUS-CX-12P-2X2G", 12],

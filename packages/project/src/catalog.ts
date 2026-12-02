@@ -32,7 +32,7 @@ import type { DslTechnology } from "./dsl.js";
  * Version 21 : deux variantes Campus fixes avec emplacements SFP28.
  * Version 22 : quatre switches Campus compacts avec liaisons montantes cuivre et SFP+.
  */
-export const CATALOG_VERSION = 23;
+export const CATALOG_VERSION = 24;
 
 export type DeviceKind =
   | "pc"
@@ -313,15 +313,21 @@ function campusSwitch(portCount: number, poeBudgetW?: number, maxSpeedMbps?: num
   };
 }
 
-function campusCompactPoe(portCount: number): DeviceModelSpec {
-  const uplinks = rj45Ports("up", 1, 2, COPPER_PROFILES.gigabitSwitch).map((port) => ({ ...port, poeOut: false as const }));
+function campusCompact(portCount: number, copperUplinks: number, poeBudgetW?: number, multigigPorts = 0): DeviceModelSpec {
+  const gigabitPorts = portCount - multigigPorts;
+  const uplinks = rj45Ports("up", 1, copperUplinks, COPPER_PROFILES.gigabitSwitch).map((port) => ({ ...port, poeOut: false as const }));
   return {
     kind: "switch",
     namePrefix: "SW",
     ipCapable: false,
-    ports: [...rj45Ports("ge", 1, portCount, COPPER_PROFILES.gigabitSwitch), ...uplinks, ...cagePorts("sfp", 1, 2)],
+    ports: [
+      ...rj45Ports("ge", 1, gigabitPorts, COPPER_PROFILES.gigabitSwitch),
+      ...rj45Ports("ge", gigabitPorts + 1, portCount, COPPER_PROFILES.multigigabitSwitch),
+      ...uplinks,
+      ...cagePorts("sfp", 1, 2),
+    ],
     cages: { hotSwap: true },
-    poeBudgetW: 240,
+    ...(poeBudgetW === undefined ? {} : { poeBudgetW }),
   };
 }
 
@@ -368,10 +374,13 @@ export const DEVICE_MODELS = {
   "CAMPUS-48PXG-4X": campusSwitch(48, 740, undefined, 12),
   "CAMPUS-24PXG-2Y": campusSwitch(24, 370, 25000, 8, 2),
   "CAMPUS-48PXG-2Y": campusSwitch(48, 740, 25000, 8, 2),
-  "CAMPUS-CX-8P-2X2G": campusCompactPoe(8),
-  "CAMPUS-CX-12P-2X2G": campusCompactPoe(12),
-  "CAMPUS-CX-8P-2XGH": campusCompactPoe(8),
-  "CAMPUS-CX-12P-2XGH": campusCompactPoe(12),
+  "CAMPUS-CX-8P-2X2G": campusCompact(8, 2, 240),
+  "CAMPUS-CX-12P-2X2G": campusCompact(12, 2, 240),
+  "CAMPUS-CX-8P-2XGH": campusCompact(8, 2, 240),
+  "CAMPUS-CX-12P-2XGH": campusCompact(12, 2, 240),
+  "CAMPUS-CX-12T-2X2G": campusCompact(12, 3),
+  "CAMPUS-CX-8UXG-2X": campusCompact(8, 0, 240, 4),
+  "CAMPUS-CX-8UXG-2XH": campusCompact(8, 0, 240, 4),
   "DSLAM-A24": dslam("adsl2+"),
   "DSLAM-V24": dslam("vdsl2"),
   "BOX-DSL": {

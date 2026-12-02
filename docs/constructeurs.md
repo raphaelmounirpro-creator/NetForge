@@ -16,7 +16,7 @@ Pour chaque modèle, conserver dans le référentiel de développement la réfé
 
 ### Recensement commencé
 
-- Cisco. [31 références matérielles de la série Catalyst 9200](constructeurs-cisco-9200.md), dont quatorze modèles Campus fixes et quatre compacts intégrés à la palette.
+- Cisco. [31 références matérielles de la série Catalyst 9200](constructeurs-cisco-9200.md), dont quatorze modèles Campus fixes et sept compacts intégrés à la palette.
 
 ## Intégration dans le laboratoire
 

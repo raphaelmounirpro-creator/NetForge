@@ -87,6 +87,10 @@ test("console d'équipement : modes, consultation, configuration et ping", async
   await expect(output).toContainText("Vouliez-vous dire « show » ?");
   await input.fill("sh i");
   await input.press("Tab");
+  await expect(input).toHaveValue("sh i");
+  await expect(output).toContainText(/Possibilités :.*interfaces.*ipv6/);
+  await input.fill("sh in");
+  await input.press("Tab");
   await expect(input).toHaveValue("sh interfaces ");
 
   // Configuration par la console : même commande métier que le formulaire.

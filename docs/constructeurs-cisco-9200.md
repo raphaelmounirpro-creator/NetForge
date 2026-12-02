@@ -2,7 +2,7 @@
 
 Références relevées le 28 novembre 2026 dans le [tableau des configurations matérielles Cisco](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-9200-series-switches/nb-06-cat9200-ser-data-sheet-cte-en.html). Les variantes de licence sont à associer aux références matérielles lors du relevé logiciel. Les noms NetForge sont provisoires.
 
-Les 31 références disposent d’un relevé des ports, des liaisons montantes et du type de PoE. Les débits indiqués pour les ports cuivre sont des plafonds par port. L’intégration des dix-huit modèles disponibles est décrite en fin de page.
+Les 31 références disposent d’un relevé des ports, des liaisons montantes et du type de PoE. Les débits indiqués pour les ports cuivre sont des plafonds par port. L’intégration des 21 modèles disponibles est décrite en fin de page.
 
 | Référence officielle | Nom NetForge proposé | Ports cuivre descendants | PoE sortant | Liaisons montantes |
 |---|---|---|---|---|
@@ -77,4 +77,6 @@ Les variantes 24PXG-2Y et 48PXG-2Y ont chacune huit ports cuivre multigigabit (1
 
 Les compacts 8P-2X2G, 12P-2X2G, 8P-2XGH et 12P-2XGH disposent de 8 ou 12 ports d’accès PoE+ qui partagent 240 W. Les deux liaisons montantes cuivre gigabit (`up1` et `up2`) et les deux emplacements SFP/SFP+ transportent les données sans fournir de PoE. Les suffixes H identifient les variantes à alimentation interne compatible CA et CC haute tension. Les quatre profils utilisent le même budget. [Guide matériel Cisco Catalyst 9200CX, consulté le 28 novembre 2026](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9200/hardware/install/b-c9200cx-hig/b-c9200cx-product-overview.html)
 
-La configuration des blocs d’alimentation et le logiciel constructeur restent à modéliser.
+Les compacts 8UXG-2X et 8UXG-2XH ajoutent quatre ports gigabit (`ge1` à `ge4`), quatre ports multigigabit jusqu’à 10 Gb/s (`ge5` à `ge8`) et deux emplacements SFP/SFP+. Le moteur applique le budget de 240 W aux classes PoE déjà prises en charge (0 à 4). L’alimentation UPOE jusqu’à 60 W par port reste à modéliser. Le compact 12T-2X2G ajoute douze ports d’accès gigabit, trois liaisons montantes gigabit et deux emplacements SFP/SFP+. Il utilise l’alimentation externe dans la simulation. La troisième liaison montante transporte les données et le modèle ne fournit aucun PoE. [Fiche Cisco](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-9200-series-switches/nb-06-cat9200-ser-data-sheet-cte-en.html) · [Guide matériel Cisco](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9200/hardware/install/b-c9200cx-hig/b-c9200cx-product-overview.html)
+
+Les neuf châssis à baie modulaire et le compact 8PT-2G restent à intégrer. La configuration des alimentations, la réception du PoE par les ports montants et le logiciel constructeur restent à modéliser.

@@ -128,6 +128,9 @@ test("les modèles Campus fixes et compacts sont disponibles dans la palette du 
     "12P-2X2G 12 ports gigabit PoE+, 2 liaisons montantes RJ45 gigabit, 2 emplacements SFP/SFP+ et budget PoE simulé de 240 W",
     "8P-2XGH 8 ports gigabit PoE+, 2 liaisons montantes RJ45 gigabit, 2 emplacements SFP/SFP+ et budget PoE simulé de 240 W",
     "12P-2XGH 12 ports gigabit PoE+, 2 liaisons montantes RJ45 gigabit, 2 emplacements SFP/SFP+ et budget PoE simulé de 240 W",
+    "12T-2X2G 12 ports et 3 liaisons montantes gigabit, 2 emplacements SFP/SFP+ et alimentation externe dans la simulation",
+    "8UXG-2X 4 ports gigabit, 4 ports jusqu’à 10 Gb/s, 2 emplacements SFP/SFP+ et budget PoE simulé de 240 W",
+    "8UXG-2XH 4 ports gigabit, 4 ports jusqu’à 10 Gb/s, 2 emplacements SFP/SFP+ et budget PoE simulé de 240 W",
   ]) {
     await expect(page.getByRole("button", { name: `Switch Campus compact ${name}`, exact: true })).toBeVisible();
   }
@@ -314,6 +317,49 @@ test("Campus : retrait d’un VLAN sur le trunk, diagnostic et rétablissement �
   await expect(pings(page).getByText("✓ 1 envoyé(s), 1 reçu(s), 0 perdu(s) (0 % de perte)")).toBeVisible();
 });
 
+test("VLAN : le formulaire mobile garde la configuration actuelle visible pendant la correction au clavier", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(fixture("vlan.nfg.json"));
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  await page.getByRole("button", { name: "Afficher la palette" }).click();
+  await selectDevice(page, "SW1");
+  await page.getByRole("button", { name: "Masquer la palette" }).click();
+  const panel = propertiesPanel(page);
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Afficher les propriétés" }).click();
+  await panel.getByRole("tab", { name: "Interfaces" }).click();
+
+  const port = panel.getByRole("group", { name: "Port ge1", exact: true });
+  const current = port.getByRole("status");
+  await expect(current).toContainText("Accès sur le VLAN 10");
+  await port.getByLabel("Mode du port ge1", { exact: true }).selectOption("trunk");
+  const native = port.getByRole("textbox", { name: "VLAN natif", exact: true });
+  const allowed = port.getByRole("textbox", { name: "VLAN autorisés", exact: true });
+  await native.fill("4095");
+  await allowed.fill("10,foo");
+  await allowed.press("Enter");
+  await expect(native).toBeFocused();
+  await expect(native).toHaveAttribute("aria-invalid", "true");
+  await expect(native).toHaveAccessibleDescription("Saisissez un numéro de VLAN de 1 à 4094.");
+  await expect(allowed).toHaveAttribute("aria-invalid", "true");
+  await expect(current).toContainText("Accès sur le VLAN 10");
+
+  await native.fill("1");
+  await expect(native).not.toHaveAttribute("aria-invalid");
+  await expect(allowed).toHaveAttribute("aria-invalid", "true");
+  await native.press("Tab");
+  await expect(allowed).toBeFocused();
+  await allowed.fill("10,20");
+  await allowed.press("Tab");
+  const apply = port.getByRole("button", { name: "Appliquer", exact: true });
+  await expect(apply).toBeFocused();
+  await apply.press("Enter");
+  await expect(current).toContainText("Trunk 802.1Q, VLAN natif 1, VLAN autorisés : 10,20");
+  await expect(apply).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test("VLAN : routage inter-VLAN, étiquette 802.1Q, port reconfiguré par formulaire et vérifié à la console", async ({ page }) => {
   await page.goto("/projets");
   await page.getByTestId("import-input").setInputFiles(fixture("vlan.nfg.json"));
@@ -338,8 +384,10 @@ test("VLAN : routage inter-VLAN, étiquette 802.1Q, port reconfiguré par formul
   await panel.getByRole("tab", { name: "Interfaces" }).click();
   const port = panel.getByRole("group", { name: "Port ge1", exact: true });
   await expect(port.getByLabel("Mode du port ge1", { exact: true })).toHaveValue("access");
+  await expect(port.getByRole("status")).toContainText("Accès sur le VLAN 10");
   await port.getByLabel("VLAN", { exact: true }).fill("20");
   await port.getByRole("button", { name: "Appliquer" }).click();
+  await expect(port.getByRole("status")).toContainText("Accès sur le VLAN 20");
 
   // La console décrit la nouvelle répartition.
   await page.getByRole("tab", { name: "Simulation" }).click();

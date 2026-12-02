@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 53,
+  "schemaVersion": 54,
   "models": {
-    "catalog": 23
+    "catalog": 24
   },
   "metadata": {
     "id": "firewall",

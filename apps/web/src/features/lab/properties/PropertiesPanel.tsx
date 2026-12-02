@@ -391,7 +391,7 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                 {isManagedModel(device.model) && <p className="mt-2 text-xs text-text-muted">{fill(t.cloudPort, { config: cloudPortText(project.document, config?.serialNumber ?? null, port.id, model.kind === "ap") })}</p>}
                 {model.kind === "switch" && !isManagedModel(device.model) && (
                   <SwitchportForm
-                    key={`${port.id}:${JSON.stringify(switchportOf(config?.switchports, port.id))}`}
+                    key={`${projectId}:${device.id}:${port.id}`}
                     projectId={projectId}
                     deviceId={device.id}
                     portId={port.id}

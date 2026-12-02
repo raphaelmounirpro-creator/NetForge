@@ -54,7 +54,20 @@ describe("Couche physique : projets existants", () => {
   });
 });
 
-describe("Couche physique : ports Campus PXG", () => {
+describe("Couche physique : ports Campus multigigabit", () => {
+  it("distingue les ports gigabit et multigigabit des deux Campus compacts 8UXG", () => {
+    const doc = new ScenarioBuilder("campus-compact", "Campus compacts 8UXG")
+      .device("sw1", "CAMPUS-CX-8UXG-2X", 0, 0)
+      .device("sw2", "CAMPUS-CX-8UXG-2XH", 200, 0)
+      .link("sw1", "ge5", "sw2", "ge5")
+      .copper({ category: "6A", length: 100 })
+      .link("sw1", "ge4", "sw2", "ge4")
+      .build();
+    const sim = start(doc);
+    expect(linkOf(sim, "l1")?.phy.speedMbps).toBe(10000);
+    expect(linkOf(sim, "l2")?.phy.speedMbps).toBe(1000);
+  });
+
   it.each([
     ["6A", 100, 10000],
     ["6", 55, 10000],

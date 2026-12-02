@@ -5,6 +5,21 @@ import { setPonAuthorization, connectDevices, setDhcpPool, setDnsRecord, setInte
 import { parseNfgText, parseNfgValue, serializeNfg } from "./io.js";
 import { expectOk, projectWith } from "./test-helpers.js";
 
+it("ouvre le format v53 et conserve les modèles Campus ainsi que leur configuration", () => {
+  const project = projectWith(["sw1", "CAMPUS-CX-8P-2X2G"], ["r1", "R-200"]);
+  const original = expectOk(setInterfaceIpv4(project, {
+    deviceId: "r1", portId: "ge0", ipv4: { address: "192.0.2.1", prefixLength: 24 },
+  }));
+  const migrated = parseNfgValue({ ...original, schemaVersion: 53, models: { catalog: 23 } });
+  expect(migrated.ok && migrated.document).toEqual(original);
+});
+
+it.each(["CAMPUS-CX-12T-2X2G", "CAMPUS-CX-8UXG-2X", "CAMPUS-CX-8UXG-2XH"] as const)("réimporte un projet contenant %s", (model) => {
+  const document = projectWith(["sw1", model]);
+  const imported = parseNfgText(serializeNfg(document));
+  expect(imported.ok && imported.document).toEqual(document);
+});
+
 it("ouvre un projet v42 en conservant ses équipements", () => {
   const original = projectWith(["sw1", "S-24"]);
   const migrated = parseNfgValue({ ...original, schemaVersion: 42, models: { catalog: 16 } });

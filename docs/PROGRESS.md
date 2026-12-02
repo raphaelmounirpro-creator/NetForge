@@ -1,5 +1,15 @@
 # Suivi d'avancement
 
+### Campus compact et lecture de la configuration VLAN · 2026-12-02
+
+Trois profils Campus compacts ont rejoint la palette. Le 12T-2X2G utilise une alimentation externe dans le modèle. Les 8UXG-2X et 8UXG-2XH ajoutent quatre ports multigigabit jusqu’à 10 Gb/s et partagent 240 W pour les classes PoE prises en charge. Le catalogue 24 et le format v54 préservent les projets v53. Les neuf châssis modulaires, le 8PT-2G, les classes PoE supérieures et les autres gammes restent ouverts. [Inventaire et limites](constructeurs-cisco-9200.md)
+
+Le formulaire VLAN affiche le port visé et maintient la configuration appliquée à l’écran pendant la saisie. Une erreur dirige le focus vers le premier champ invalide. Après validation, le résumé s’actualise et le bouton conserve le focus. La commande d’édition du projet reste commune à la console et au formulaire.
+
+La suite Edge générale a réussi 102 parcours sur 103 au premier passage. La complétion de la console propose désormais plusieurs choix pour `sh i` depuis l’ajout d’IPv6. L’assertion obsolète a été corrigée et les trois parcours du fichier concerné ont réussi à la relance. Les cinq parcours du build hors ligne ont réussi, y compris IPv6, OSPFv3, traceroute et le remplacement d’un câble. [Parcours](../apps/web/e2e)
+
+`pnpm check` a réussi avec 1 083 tests, dont 58 tests API sur PostgreSQL. Les sept parcours de comptes ont aussi réussi dans Edge sur une pile locale isolée. Windows a nécessité une exécution hors du bac à sable pour démarrer la grappe PostgreSQL temporaire.
+
 ### IPv6 et commandes du document CCNA fourni — 2026-11-30
 
 NetForge prend en charge l’adressage statique IPv6, le lien local automatique ou explicite, la découverte des voisins et le ping sur un LAN. Le routage inter-réseaux utilise les routes connectées, statiques ou apprises par OSPFv3. Les commutateurs Campus utilisent des interfaces VLAN IPv6. Le format v53 importe les projets v52.
