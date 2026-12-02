@@ -33,6 +33,8 @@ import {
   setDhcpGuard,
   setArpBindings,
   effectiveMedium,
+  devicePoeBudget,
+  isCage,
   FILTER_PORTS,
   isLineFilter,
   isVoiceDevice,
@@ -43,6 +45,7 @@ import {
 import { formatPhoneNumber } from "../../../i18n/telephony";
 import { PbxExtensionsSection, SipAccountForm, VoicePriorityToggle } from "./SipForms";
 import { ModuleForm } from "./ModuleForm";
+import { CampusHardwareForm } from "./CampusHardwareForm";
 import { LineForm } from "./LineForm";
 import { useMemo, useState } from "react";
 import { Button } from "../../../components/ui/Button";
@@ -125,6 +128,7 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
   const serial = project.document.configurations[device.id]?.serialNumber ?? "";
   const trustedPorts = project.document.configurations[device.id]?.dhcpTrustedPorts;
   const arpBindings = project.document.configurations[device.id]?.arpBindings?.join(",") ?? "";
+  const budget = devicePoeBudget(device);
   return (
     <div className="flex flex-col gap-4 p-4">
       <SingleFieldForm
@@ -152,10 +156,10 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
                 ? fill(t.portsWifi, { count: model.ports.length })
                 : copperPortsText(model)}
         </dd>
-        {model.poeBudgetW !== undefined && (
+        {budget !== undefined && (
           <>
             <dt className="text-text-muted">{t.poeBudget}</dt>
-            <dd className="text-text">{fill(t.poeBudgetValue, { watts: model.poeBudgetW })}</dd>
+            <dd className="text-text">{fill(t.poeBudgetValue, { watts: formatWatts(budget) })}</dd>
           </>
         )}
         {model.poeClass !== undefined && (
@@ -171,6 +175,9 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
           </>
         )}
       </dl>
+      {(model.bays || model.poeSupplies) && (
+        <CampusHardwareForm key={JSON.stringify([device.id, device.bay, device.poeSupply])} projectId={projectId} device={device} disabled={!editable} />
+      )}
       {isOptical(model.kind) && (
         <LocationForm
           key={JSON.stringify(device.location)}
@@ -227,7 +234,7 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
       )}
       {model.kind === "switch" && (
         <StpForm
-          key={JSON.stringify(project.document.configurations[device.id]?.stp)}
+          key={JSON.stringify([device.id, project.document.configurations[device.id]?.stp])}
           projectId={projectId}
           deviceId={device.id}
           current={project.document.configurations[device.id]?.stp ?? { enabled: false, priority: 32768 }}
@@ -356,8 +363,8 @@ function InterfacesTab({ projectId, project, device }: { projectId: string; proj
                 {port.medium === "wifi" && <p className="mt-2 text-xs text-text-muted">{t.wirelessPort}</p>}
                 {port.medium === "sfp" && (
                   <div className="mt-2 flex flex-col gap-1">
-                    <span className="text-xs text-text-muted">{model.cages?.maxSpeedMbps === 25000 ? t.cagePort25G : model.cages?.maxSpeedMbps === 1000 ? t.cagePortGigabit : t.cagePort}</span>
-                    <ModuleForm key={`${port.id}:${device.modules[port.id] ?? "-"}`} projectId={projectId} deviceId={device.id} model={device.model} portId={port.id} current={device.modules[port.id] ?? null} disabled={!editable} />
+                    <span className="text-xs text-text-muted">{model.bays ? (device.bay && isCage(device, port.id) ? fill(t.bayPort, { bay: device.bay }) : t.bayPortUnavailable) : model.cages?.maxSpeedMbps === 25000 ? t.cagePort25G : model.cages?.maxSpeedMbps === 1000 ? t.cagePortGigabit : t.cagePort}</span>
+                    {isCage(device, port.id) && <ModuleForm key={`${port.id}:${device.bay ?? "-"}:${device.modules[port.id] ?? "-"}`} projectId={projectId} device={device} portId={port.id} current={device.modules[port.id] ?? null} disabled={!editable} />}
                   </div>
                 )}
                 {isCopperMedium(effectiveMedium(device, port.id) ?? port.medium) && (

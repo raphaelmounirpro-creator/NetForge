@@ -69,6 +69,7 @@ Lorsque le lien local du prochain saut est utilisable sur plusieurs ports, indiq
 | | `route delete <réseau>/<préfixe>` | Retire une route statique |
 | | `spanning-tree enable` / `spanning-tree disable` (switch) | Active / désactive le Spanning Tree |
 | | `spanning-tree priority <priorité>` (switch) | Priorité du pont : multiple de 4096 entre 0 et 61440 (la plus petite devient racine) |
+| | `spanning-tree rapid` / `spanning-tree classic` (switch) | Sélectionne le modèle de convergence RSTP ou STP classique. |
 | | `dns enable` / `dns disable` (routeur) | Active le service DNS / le désactive (ses noms sont retirés ; annulable) |
 | | `dns record <nom> <adresse>` (routeur) | Enregistre ou remplace un nom (enregistrement A) ; active le service |
 | | `dns delete <nom>` (routeur) | Retire un nom enregistré |

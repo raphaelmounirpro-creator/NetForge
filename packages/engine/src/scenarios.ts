@@ -14,6 +14,7 @@ import {
   setLinkLabel,
   setPortLabel,
   setModule,
+  setCampusHardware,
   setLine,
   setLineNumber,
   setPbxExtension,
@@ -911,6 +912,11 @@ export class ScenarioBuilder {
   /** Module inséré dans un emplacement SFP (v38). */
   module(deviceId: string, portId: string, module: ModuleId): this {
     this.doc = ok(setModule(this.doc, { deviceId, portId, module }));
+    return this;
+  }
+
+  campusHardware(params: Parameters<typeof setCampusHardware>[1]): this {
+    this.doc = ok(setCampusHardware(this.doc, params));
     return this;
   }
 

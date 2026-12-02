@@ -99,7 +99,7 @@ export function phyValues(params: TraceParams): Record<string, string> {
     ...moduleFields(params),
   };
   values["reasonText"] = fill(c.reasons[key], fields);
-  if (key === "cable-limited" && isSpeed(max) && max !== 25000 && typeof category === "string") {
+  if (key === "cable-limited" && isSpeed(max) && max !== 25000 && max !== 40000 && typeof category === "string") {
     const maxLength = SPEED_REQUIREMENTS[max].maxLengthM[category as CopperCategory];
     values["reasonTechnical"] =
       maxLength === undefined ? fill(c.technical["cable-limited-category"], fields) : fill(c.technical["cable-limited"], { ...fields, maxLength: String(maxLength) });

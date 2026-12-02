@@ -21,6 +21,25 @@ function initial(options: Parameters<typeof moduleScenario>[0]) {
 }
 
 describe("Modules : lien Ethernet optique", () => {
+  it("établit un lien à 40 Gb/s entre deux baies 2Q et applique le budget de l’alimentation", () => {
+    const doc = new ScenarioBuilder("campus-2q", "Liaison Campus 40 Gb/s")
+      .device("sw1", "CAMPUS-M-24PXG", 0, 0)
+      .device("sw2", "CAMPUS-M-48PXG", 200, 0)
+      .campusHardware({ deviceId: "sw1", bay: "2Q", poeSupply: "ac-2" })
+      .campusHardware({ deviceId: "sw2", bay: "2Q", poeSupply: "dc-2" })
+      .module("sw1", "sfp2", "QSFP+-LR4")
+      .module("sw2", "sfp2", "QSFP+-LR4")
+      .link("sw1", "sfp2", "sw2", "sfp2")
+      .fiber(10000)
+      .build();
+    const sim = start(doc);
+    expect(phyOf(sim, "l1")).toMatchObject({ status: "ok", speedMbps: 40000 });
+    expect(sim.snapshot().devices.map(({ bay, poe }) => ({ bay, poe }))).toMatchObject([
+      { bay: "2Q", poe: { budgetW: 740 } },
+      { bay: "2Q", poe: { budgetW: 970 } },
+    ]);
+  });
+
   it.each([
     ["SFP28-SR", "OM3", 70, "ok"],
     ["SFP28-SR", "OM3", 71, "fiber-reach"],

@@ -50,7 +50,7 @@ export type PhyReason =
   | "dsl-ends"
   | "filtered";
 
-export type LinkSpeed = EthernetSpeed | 25000;
+export type LinkSpeed = EthernetSpeed | 25000 | 40000;
 
 export interface PhyLink {
   readonly status: PhyStatus;

@@ -352,6 +352,7 @@ function templateKey(entry: TraceEntry): keyof typeof messages.trace {
       return typeof params["vlan"] === "number" ? "eth.transmit.tagged" : entry.code;
     case "stp.discarded":
     case "stp.port-state": {
+      if (entry.code === "stp.port-state" && params["rapid"] === true) return "stp.port-state.rapid";
       const key = `${entry.code}.${String(params["state"])}`;
       return key in messages.trace ? (key as keyof typeof messages.trace) : `${entry.code}.blocking`;
     }

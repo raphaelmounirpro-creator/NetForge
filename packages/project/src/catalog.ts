@@ -32,7 +32,12 @@ import type { DslTechnology } from "./dsl.js";
  * Version 21 : deux variantes Campus fixes avec emplacements SFP28.
  * Version 22 : quatre switches Campus compacts avec liaisons montantes cuivre et SFP+.
  */
-export const CATALOG_VERSION = 24;
+export const CATALOG_VERSION = 25;
+
+export const CAMPUS_BAYS = ["4G", "4X", "2Y", "2Q"] as const;
+export type CampusBay = (typeof CAMPUS_BAYS)[number];
+export const POE_SUPPLIES = ["ac-1", "ac-2", "dc-1", "dc-2", "aux-80", "aux-150"] as const;
+export type PoeSupply = (typeof POE_SUPPLIES)[number];
 
 export type DeviceKind =
   | "pc"
@@ -155,6 +160,8 @@ export interface DeviceModelSpec {
   managed?: boolean;
   /** Source PoE (v28) : puissance totale que l'équipement peut fournir sur ses ports, en watts (valeur du modèle NetForge). */
   poeBudgetW?: number;
+  poeSupplies?: Readonly<Partial<Record<PoeSupply, number>>>;
+  bays?: readonly CampusBay[];
   /** Équipement alimenté par PoE (v28) : classe IEEE 802.3 annoncée. */
   poeClass?: PoeClass;
   /** Équipement géré (v30) : micrologiciel d'usine et versions fictives disponibles. */
@@ -313,7 +320,7 @@ function campusSwitch(portCount: number, poeBudgetW?: number, maxSpeedMbps?: num
   };
 }
 
-function campusCompact(portCount: number, copperUplinks: number, poeBudgetW?: number, multigigPorts = 0): DeviceModelSpec {
+function campusCompact(portCount: number, copperUplinks: number, poeBudgetW?: number, multigigPorts = 0, fiberUplinks = 2): DeviceModelSpec {
   const gigabitPorts = portCount - multigigPorts;
   const uplinks = rj45Ports("up", 1, copperUplinks, COPPER_PROFILES.gigabitSwitch).map((port) => ({ ...port, poeOut: false as const }));
   return {
@@ -324,11 +331,28 @@ function campusCompact(portCount: number, copperUplinks: number, poeBudgetW?: nu
       ...rj45Ports("ge", 1, gigabitPorts, COPPER_PROFILES.gigabitSwitch),
       ...rj45Ports("ge", gigabitPorts + 1, portCount, COPPER_PROFILES.multigigabitSwitch),
       ...uplinks,
-      ...cagePorts("sfp", 1, 2),
+      ...cagePorts("sfp", 1, fiberUplinks),
     ],
-    cages: { hotSwap: true },
+    ...(fiberUplinks > 0 ? { cages: { hotSwap: true } } : {}),
     ...(poeBudgetW === undefined ? {} : { poeBudgetW }),
   };
+}
+
+const campusPower24 = { "ac-1": 370, "ac-2": 740, "dc-1": 485, "dc-2": 740 } as const;
+const campusPower48 = { "ac-1": 740, "ac-2": 1440, "dc-1": 485, "dc-2": 970 } as const;
+const campusPower48Partial = { "ac-1": 370, "ac-2": 740, "dc-1": 485, "dc-2": 970 } as const;
+
+function campusModular(portCount: number, poeSupplies?: DeviceModelSpec["poeSupplies"], multigigPorts = 0): DeviceModelSpec {
+  return {
+    ...campusSwitch(portCount, poeSupplies?.["ac-1"], 40000, multigigPorts),
+    bays: multigigPorts > 0 ? ["4X", "2Y", "2Q"] : ["4G", "4X"],
+    ...(poeSupplies === undefined ? {} : { poeSupplies }),
+  };
+}
+
+export function devicePoeBudget(device: { model: DeviceModelId; poeSupply?: PoeSupply | undefined }): number | undefined {
+  const model = getModel(device.model);
+  return (device.poeSupply === undefined ? undefined : model.poeSupplies?.[device.poeSupply]) ?? model.poeBudgetW;
 }
 
 /** Une sortie PoE est un port RJ45 natif du modèle, sauf s’il est réservé aux données. */
@@ -381,6 +405,16 @@ export const DEVICE_MODELS = {
   "CAMPUS-CX-12T-2X2G": campusCompact(12, 3),
   "CAMPUS-CX-8UXG-2X": campusCompact(8, 0, 240, 4),
   "CAMPUS-CX-8UXG-2XH": campusCompact(8, 0, 240, 4),
+  "CAMPUS-CX-8PT-2G": { ...campusCompact(8, 2, 59.5, 0, 0), poeSupplies: { "aux-80": 59.5, "aux-150": 129.5 } },
+  "CAMPUS-M-24T": campusModular(24),
+  "CAMPUS-M-24P": campusModular(24, campusPower24),
+  "CAMPUS-M-24PB": campusModular(24, campusPower24),
+  "CAMPUS-M-24PXG": campusModular(24, campusPower24, 8),
+  "CAMPUS-M-48T": campusModular(48),
+  "CAMPUS-M-48P": campusModular(48, campusPower48),
+  "CAMPUS-M-48PL": campusModular(48, campusPower48Partial),
+  "CAMPUS-M-48PB": campusModular(48, campusPower48),
+  "CAMPUS-M-48PXG": campusModular(48, campusPower48, 8),
   "DSLAM-A24": dslam("adsl2+"),
   "DSLAM-V24": dslam("vdsl2"),
   "BOX-DSL": {

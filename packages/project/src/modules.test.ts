@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getModel } from "./catalog.js";
-import { connectPorts, setFiber, setModule } from "./commands.js";
+import { devicePoeBudget, getModel } from "./catalog.js";
+import { connectPorts, setCampusHardware, setFiber, setModule } from "./commands.js";
 import { parseNfgValue } from "./io.js";
 import { effectiveMedium, effectiveSpeed, hotSwappable, MODULES } from "./modules.js";
 import type { CommandResult, NfgDocument } from "./index.js";
@@ -16,6 +16,23 @@ const device = (doc: NfgDocument, id: string) => {
 };
 
 describe("Modules : emplacements et support effectif", () => {
+  it("valide la baie Campus, la compatibilité des transceivers et le budget choisi", () => {
+    const doc = projectWith(["sw1", "CAMPUS-M-48PXG"], ["sw2", "CAMPUS-M-24T"]);
+    expect(codes(setModule(doc, { deviceId: "sw1", portId: "sfp1", module: "QSFP+-LR4" }))).toEqual(["module.not-a-cage"]);
+    expect(codes(setCampusHardware(doc, { deviceId: "sw2", bay: "2Q", poeSupply: undefined }))).toEqual(["device.unsupported-bay"]);
+    expect(codes(setCampusHardware(doc, { deviceId: "sw2", bay: "4G", poeSupply: "dc-2" }))).toEqual(["device.unsupported-power-supply"]);
+
+    const equipped = expectOk(setCampusHardware(doc, { deviceId: "sw1", bay: "2Q", poeSupply: "dc-2" }));
+    expect(devicePoeBudget(device(equipped, "sw1"))).toBe(970);
+    expect(codes(setModule(equipped, { deviceId: "sw1", portId: "sfp3", module: "QSFP+-LR4" }))).toEqual(["module.not-a-cage"]);
+    expect(codes(setModule(equipped, { deviceId: "sw1", portId: "sfp1", module: "SFP28-LR" }))).toEqual(["module.unsupported"]);
+
+    const ready = expectOk(setModule(equipped, { deviceId: "sw1", portId: "sfp1", module: "QSFP+-LR4" }));
+    expect(effectiveSpeed(device(ready, "sw1"), "sfp1")).toBe(40000);
+    expect(codes(setCampusHardware(ready, { deviceId: "sw1", bay: "2Y", poeSupply: "dc-2" }))).toEqual(["module.unsupported"]);
+    expect(parseNfgValue(ready)).toMatchObject({ ok: true, document: ready });
+  });
+
   it("le Campus 2Y accepte les modules de 1, 10 et 25 Gb/s sur deux emplacements", () => {
     const doc = projectWith(["sw1", "CAMPUS-24PXG-2Y"], ["sw2", "CAMPUS-48PXG-4X"]);
     const first = expectOk(setModule(doc, { deviceId: "sw1", portId: "sfp1", module: "SFP-SX" }));

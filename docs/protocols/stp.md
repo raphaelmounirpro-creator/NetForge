@@ -39,6 +39,12 @@ end
 show spanning-tree
 ```
 
+## Convergence rapide
+
+Dans les propriétés du switch ou avec `spanning-tree rapid`, le modèle pédagogique RSTP recalcule le même arbre à la coupure ou au retour d’un lien. Lorsqu’un port doit passer en transmission, la bascule est immédiate sur un lien point à point vers un autre switch en RSTP ou vers un équipement qui ne commute pas de trames. Avec un switch voisin en STP classique, les états d’écoute et d’apprentissage conservent leurs temporisations. Le journal distingue la transition rapide.
+
+Le calcul applique l’arbre convergé en une étape. Les échanges de propositions et d’accords des BPDU, les segments partagés et les instances multiples ne sont pas simulés. [Référence Cisco sur RSTP](https://www.cisco.com/c/en/us/support/docs/lan-switching/spanning-tree-protocol/24062-146.html)
+
 ## Simplifications et limites
 
 - Les BPDU ne sont pas simulés trame par trame : l'arbre est calculé avec les comparaisons de 802.1D (même résultat qu'un échange de BPDU jusqu'à stabilité). L'inspecteur n'affiche donc pas de BPDU.

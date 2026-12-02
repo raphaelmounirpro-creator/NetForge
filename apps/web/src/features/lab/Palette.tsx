@@ -41,6 +41,13 @@ const IP_ENTRIES: readonly Entry[] = [
   { model: "CAMPUS-CX-12T-2X2G", label: t.campusCx12T2X2G, hint: t.campusCx12T2X2GHint, icon: Network },
   { model: "CAMPUS-CX-8UXG-2X", label: t.campusCx8Uxg2X, hint: t.campusCx8UxgHint, icon: Network },
   { model: "CAMPUS-CX-8UXG-2XH", label: t.campusCx8Uxg2Xh, hint: t.campusCx8UxgHint, icon: Network },
+  { model: "CAMPUS-CX-8PT-2G", label: t.campusCx8Pt, hint: t.campusCx8PtHint, icon: Network },
+  ...(["24T", "24P", "24PB", "24PXG", "48T", "48P", "48PL", "48PB", "48PXG"] as const).map((profile) => ({
+    model: `CAMPUS-M-${profile}` as const,
+    label: fill(t.campusModular, { profile }),
+    hint: t.campusModularHint,
+    icon: Network,
+  })),
   { model: "CAMPUS-48P-4X", label: t.campus48P, hint: t.campus48PHint, icon: Network },
   { model: "PC-100", label: t.pcFast, hint: t.pcFastHint, icon: Monitor },
   { model: "IOT-1", label: t.iotSensor, hint: t.iotSensorHint, icon: Monitor },

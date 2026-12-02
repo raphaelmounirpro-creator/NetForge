@@ -7,10 +7,10 @@ import type { Device, FiberType } from "./schema.js";
  * Portées et longueurs d'onde : pages Wikipédia « Gigabit Ethernet » et
  * « 10 Gigabit Ethernet », citant IEEE 802.3 (docs/protocols/cuivre.md).
  */
-export const MODULE_IDS = ["SFP-T", "SFP-SX", "SFP-LX", "SFP+-SR", "SFP+-LR", "SFP28-SR", "SFP28-LR"] as const;
+export const MODULE_IDS = ["SFP-T", "SFP-SX", "SFP-LX", "SFP+-SR", "SFP+-LR", "SFP28-SR", "SFP28-LR", "QSFP+-LR4"] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
-export type OpticalStandard = "1000BASE-SX" | "1000BASE-LX" | "10GBASE-SR" | "10GBASE-LR" | "25GBASE-SR" | "25GBASE-LR";
+export type OpticalStandard = "1000BASE-SX" | "1000BASE-LX" | "10GBASE-SR" | "10GBASE-LR" | "25GBASE-SR" | "25GBASE-LR" | "40GBASE-LR4";
 
 export type ModuleSpec =
   | {
@@ -22,7 +22,7 @@ export type ModuleSpec =
   | {
       readonly kind: "optical";
       readonly standard: OpticalStandard;
-      readonly speedMbps: 1000 | 10000 | 25000;
+      readonly speedMbps: 1000 | 10000 | 25000 | 40000;
       readonly wavelengthNm: 850 | 1310;
       /** Portée maximale par type de fibre (m) ; un type absent n'est pas admis par ce module. */
       readonly reachM: Readonly<Partial<Record<FiberType, number>>>;
@@ -40,14 +40,32 @@ export const MODULES: Readonly<Record<ModuleId, ModuleSpec>> = {
   "SFP+-LR": { kind: "optical", standard: "10GBASE-LR", speedMbps: 10000, wavelengthNm: 1310, reachM: { "G.652.D": 10000, "G.657.A2": 10000 } },
   "SFP28-SR": { kind: "optical", standard: "25GBASE-SR", speedMbps: 25000, wavelengthNm: 850, reachM: { OM3: 70, OM4: 100 } },
   "SFP28-LR": { kind: "optical", standard: "25GBASE-LR", speedMbps: 25000, wavelengthNm: 1310, reachM: { "G.652.D": 10000, "G.657.A2": 10000 } },
+  "QSFP+-LR4": { kind: "optical", standard: "40GBASE-LR4", speedMbps: 40000, wavelengthNm: 1310, reachM: { "G.652.D": 10000 } },
 };
+
+function moduleSpeed(id: ModuleId): number {
+  const spec = MODULES[id];
+  return spec.kind === "copper" ? Math.max(...spec.copper.speeds) : spec.speedMbps;
+}
 
 export function supportsModule(model: Device["model"], id: ModuleId): boolean {
   const cages = getModel(model).cages;
   if (cages === undefined) return false;
-  const spec = MODULES[id];
-  const speed = spec.kind === "copper" ? Math.max(...spec.copper.speeds) : spec.speedMbps;
-  return speed <= (cages.maxSpeedMbps ?? 10000);
+  return moduleSpeed(id) <= (cages.maxSpeedMbps ?? 10000);
+}
+
+type ModuleHost = Pick<Device, "model" | "bay">;
+
+export function supportsPortModule(device: ModuleHost, portId: string, id: ModuleId): boolean {
+  if (!isCage(device, portId)) return false;
+  const speed = moduleSpeed(id);
+  switch (device.bay) {
+    case "4G": return speed === 1000;
+    case "4X": return speed <= 10000;
+    case "2Y": return speed === 25000;
+    case "2Q": return speed === 40000;
+    default: return supportsModule(device.model, id);
+  }
 }
 
 export function isModuleId(value: string): value is ModuleId {
@@ -55,8 +73,12 @@ export function isModuleId(value: string): value is ModuleId {
 }
 
 /** Emplacement de module d'un équipement (port de support « sfp »). */
-export function isCage(device: Pick<Device, "model">, portId: string): boolean {
-  return findPort(device.model, portId)?.medium === "sfp";
+export function isCage(device: ModuleHost, portId: string): boolean {
+  if (findPort(device.model, portId)?.medium !== "sfp") return false;
+  const bays = getModel(device.model).bays;
+  if (!bays) return true;
+  if (device.bay === undefined || !bays.includes(device.bay)) return false;
+  return device.bay === "4G" || device.bay === "4X" || portId === "sfp1" || portId === "sfp2";
 }
 
 /** Remplacement à chaud admis par les emplacements du modèle (profil du modèle). */

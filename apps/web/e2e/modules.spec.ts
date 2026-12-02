@@ -44,6 +44,28 @@ async function inspect(page: Page, device: string): Promise<void> {
   await runtime(page).getByLabel("Équipement inspecté").selectOption({ label: device });
 }
 
+test("Campus modulaire : baie, alimentation et compatibilité du transceiver dans les propriétés", async ({ page }) => {
+  await load(page);
+  await page.getByRole("button", { name: /^Switch Campus modulaire 24PXG / }).click();
+  const panel = propertiesPanel(page);
+  await panel.getByRole("tab", { name: "Général", exact: true }).click();
+  await panel.getByLabel("Module de baie montante").selectOption("2Q");
+  await panel.getByLabel("Alimentation PoE").selectOption("ac-2");
+  await panel.getByRole("button", { name: "Appliquer le matériel" }).click();
+  await expect(panel.getByText("740 W sur l'ensemble des ports", { exact: true })).toBeVisible();
+  await panel.getByRole("tab", { name: "Interfaces", exact: true }).click();
+  const cage = panel.getByRole("group", { name: "Port sfp1", exact: true });
+  await cage.getByLabel("Module de sfp1").selectOption("QSFP+-LR4");
+  await cage.getByRole("button", { name: "Équiper" }).click();
+  await expect(cage.getByLabel("Module de sfp1")).toHaveValue("QSFP+-LR4");
+  await expect(panel.getByRole("group", { name: "Port sfp3", exact: true })).toContainText("Emplacement indisponible");
+
+  await panel.getByRole("tab", { name: "Général", exact: true }).click();
+  await panel.getByLabel("Module de baie montante").selectOption("2Y");
+  await panel.getByRole("button", { name: "Appliquer le matériel" }).click();
+  await expect(panel.getByRole("alert")).toContainText("ne prend pas en charge le module QSFP+-LR4");
+});
+
 test("module multimode sur fibre monomode : aucun lien expliqué ; fibre OM3 au formulaire : ping ; remplacement à chaud selon le profil", async ({ page }) => {
   await load(page);
   await views(page).getByRole("tab", { name: "Simulation", exact: true }).click();

@@ -1,5 +1,15 @@
 # Suivi d'avancement
 
+### Baies et alimentations Campus, RSTP et spécification DOCSIS · 2026-12-02
+
+Les 31 références Catalyst 9200 recensées sont représentées dans la palette Campus. Le catalogue 25 et le format v55 ajoutent neuf châssis modulaires et le compact 8PT-2G. Les baies 4G, 4X, 2Y et 2Q contrôlent les emplacements et transceivers disponibles. Le moteur vérifie une liaison à 40 Gb/s entre deux baies 2Q et applique le budget de l’alimentation sélectionnée. L’alimentation reçue par les liaisons montantes du 8PT-2G, les classes PoE 5 à 8 et les blocs hétérogènes restent à modéliser. [Inventaire et limites](constructeurs-cisco-9200.md)
+
+Le mode de convergence RSTP se règle dans les propriétés ou à la console. Le moteur bascule rapidement vers le port alternatif si le voisin est compatible. Il conserve les temporisations sur un lien vers un switch en mode classique. Les parcours Edge vérifient le formulaire de baie et le rétablissement du ping en RSTP. [Modèle de commutation](protocols/stp.md)
+
+La spécification DOCSIS précise la topologie, les états du modem câble et les critères de validation du parcours opérateur. [Spécification](protocols/docsis.md)
+
+Le contrôle `pnpm check` a réussi avec 1 088 tests, dont 58 sur PostgreSQL. Treize parcours Edge couvrent les modules, les VLAN et le Spanning Tree. Les cinq parcours hors ligne ont réussi après ajout d’une attente avant la capture de l’arbre d’accessibilité de la page Parcours.
+
 ### Campus compact et lecture de la configuration VLAN · 2026-12-02
 
 Trois profils Campus compacts ont rejoint la palette. Le 12T-2X2G utilise une alimentation externe dans le modèle. Les 8UXG-2X et 8UXG-2XH ajoutent quatre ports multigigabit jusqu’à 10 Gb/s et partagent 240 W pour les classes PoE prises en charge. Le catalogue 24 et le format v54 préservent les projets v53. Les neuf châssis modulaires, le 8PT-2G, les classes PoE supérieures et les autres gammes restent ouverts. [Inventaire et limites](constructeurs-cisco-9200.md)

@@ -95,6 +95,22 @@ describe("Spanning Tree : effet sur la commutation", () => {
 });
 
 describe("Spanning Tree : reconvergence après une coupure", () => {
+  it.each([true, false])("active rapidement le port alternatif si le voisin est compatible RSTP : %s", (neighborRapid) => {
+    let doc = stpTriangleScenario();
+    for (const deviceId of ["sw2", "sw3"]) {
+      const current = doc.configurations[deviceId]?.stp;
+      if (!current) throw new Error("Configuration Spanning Tree absente");
+      doc = ok(setStp(doc, { ...current, deviceId, rapid: deviceId === "sw3" || neighborRapid }));
+    }
+    const sim = simulation(doc);
+    expect(portStp(sim, "sw3", "ge2")?.state).toBe("blocking");
+    sim.enqueue({ type: "set-link", linkId: "l3", up: false });
+    const cut = sim.run({ stopWhenIdle: false, until: 1, maxEvents: 1_000 });
+    expect(portStp(sim, "sw3", "ge2")?.state).toBe(neighborRapid ? "forwarding" : "listening");
+    expect(cut.trace.some((entry) => entry.deviceId === "sw3" && entry.portId === "ge2" && entry.code === "stp.port-state" && entry.params["rapid"] === true)).toBe(neighborRapid);
+    expect(ping(sim, "pc1", "192.168.1.11").replies).toBe(neighborRapid ? 1 : 0);
+  });
+
   it("débloque le port alternatif en passant par l'écoute puis l'apprentissage (Forward Delay de 15 s chacun)", () => {
     const sim = simulation(stpTriangleScenario());
     sim.enqueue({ type: "set-link", linkId: "l3", up: false });

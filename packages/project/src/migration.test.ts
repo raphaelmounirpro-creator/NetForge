@@ -5,6 +5,12 @@ import { setPonAuthorization, connectDevices, setDhcpPool, setDnsRecord, setInte
 import { parseNfgText, parseNfgValue, serializeNfg } from "./io.js";
 import { expectOk, projectWith } from "./test-helpers.js";
 
+it("migre le format v54 sans modifier le matériel existant", () => {
+  const document = projectWith(["sw1", "CAMPUS-CX-8UXG-2X"], ["r1", "R-200"]);
+  const migrated = parseNfgValue({ ...document, schemaVersion: 54, models: { catalog: 24 } });
+  expect(migrated.ok && migrated.document).toEqual(document);
+});
+
 it("ouvre le format v53 et conserve les modèles Campus ainsi que leur configuration", () => {
   const project = projectWith(["sw1", "CAMPUS-CX-8P-2X2G"], ["r1", "R-200"]);
   const original = expectOk(setInterfaceIpv4(project, {

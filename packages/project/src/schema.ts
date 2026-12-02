@@ -2,7 +2,7 @@ import { z } from "zod";
 import { APP_PORT_MAX, APP_PORT_MIN, APP_PROTOCOLS, compareListening, MAX_LISTENING_PORTS } from "./apps.js";
 import { FIREWALL_ACTIONS, FIREWALL_LIMITS, FIREWALL_NAME_PATTERN, FIREWALL_ZONES, INTERFACE_ZONES, MINUTES_PER_DAY, VPN_KEY_PATTERN, WEEK_DAYS } from "./firewall.js";
 import { APPLICATIONS, WEB_CATEGORIES } from "./security.js";
-import { CATALOG_VERSION, DEVICE_MODEL_IDS } from "./catalog.js";
+import { CAMPUS_BAYS, CATALOG_VERSION, DEVICE_MODEL_IDS, POE_SUPPLIES } from "./catalog.js";
 import { DHCP_LEASE_MAX, DHCP_LEASE_MIN } from "./dhcp.js";
 import { DNS_MAX_RECORDS, normalizeDnsName } from "./dns.js";
 import { BGP_AS_MAX, BGP_AS_MIN, BGP_MAX_NEIGHBORS, BGP_MAX_NETWORKS } from "./bgp.js";
@@ -34,7 +34,7 @@ import { compareExtensions, PHONE_NUMBER_PATTERN, SIP_EXTENSION_PATTERN, SIP_MAX
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 54;
+export const CURRENT_SCHEMA_VERSION = 55;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -319,10 +319,11 @@ const deviceConfigSchema = z.strictObject({
   macLimits: z.record(portIdSchema, z.int().min(1).max(64)).optional(),
   dhcpTrustedPorts: z.array(portIdSchema).max(64).optional(),
   arpBindings: arpBindingsSchema.optional(),
-  /** Spanning Tree 802.1D (switches uniquement ; null ailleurs) : activation et priorité du pont. */
+  /** Spanning Tree (switches uniquement), en mode classique ou rapide. */
   stp: z
     .strictObject({
       enabled: z.boolean(),
+      rapid: z.literal(true).optional(),
       priority: z
         .int()
         .min(0)
@@ -439,6 +440,8 @@ const deviceSchema = z.strictObject({
   portLabels: z.record(portIdSchema, labelSchema),
   /** Modules insérés (v38), par emplacement : SFP cuivre ou optique. */
   modules: z.record(portIdSchema, z.enum(MODULE_IDS)),
+  bay: z.enum(CAMPUS_BAYS).optional(),
+  poeSupply: z.enum(POE_SUPPLIES).optional(),
 });
 
 const endpointSchema = z.strictObject({

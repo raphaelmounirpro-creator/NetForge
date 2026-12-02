@@ -44,7 +44,9 @@ import {
   MANAGEMENT_INTERFACE,
   CLOUD_LIMITS,
   credentialDigest,
+  devicePoeBudget,
   poeDemandW,
+  type CampusBay,
   siteSsids,
   autoVpnTunnelName,
   firmwareOf,
@@ -196,7 +198,7 @@ export interface RuntimeDevice {
   gateway: { readonly address: string; readonly value: number } | null;
   readonly staticRoutes: readonly RuntimeStaticRoute[];
   /** Spanning Tree (switches) : activation et priorité du pont ; null ailleurs. */
-  readonly stp: { readonly enabled: boolean; readonly priority: number } | null;
+  readonly stp: { readonly enabled: boolean; readonly priority: number; readonly rapid: boolean } | null;
   /** Serveur DHCP (routeur) : plage de chaque interface qui en a une. */
   readonly dhcpPools: ReadonlyMap<string, RuntimeDhcpPool>;
   /** Résolveur (PC) : serveur DNS interrogé, ou null. */
@@ -218,6 +220,7 @@ export interface RuntimeDevice {
   /** Équipement géré par le Cloud Manager (v26) : numéro de série d'usine ; null ailleurs. */
   readonly serial: string | null;
   readonly model: string;
+  readonly bay: CampusBay | undefined;
   /** Source PoE (v28) : budget total en watts ; null ailleurs. */
   readonly poeBudgetW: number | null;
   /** Équipement alimenté par PoE (v28) : puissance réservée à sa source, en watts ; null ailleurs. */
@@ -582,7 +585,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       portById: new Map(ports.map((port) => [port.portId, port])),
       gateway: config?.defaultGateway && gatewayValue !== null ? { address: config.defaultGateway, value: gatewayValue } : null,
       staticRoutes,
-      stp: model.kind === "switch" && config?.stp ? { enabled: config.stp.enabled, priority: config.stp.priority } : null,
+      stp: model.kind === "switch" && config?.stp ? { enabled: config.stp.enabled, priority: config.stp.priority, rapid: config.stp.rapid === true } : null,
       dhcpPools: new Map(
         model.kind !== "router"
           ? []
@@ -602,7 +605,8 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       firewall: model.kind === "firewall" && config?.firewall ? compileFirewall(config.firewall, autoVpnOf(doc, device.id)) : null,
       serial: isManagedModel(device.model) ? (config?.serialNumber ?? null) : null,
       model: device.model,
-      poeBudgetW: model.poeBudgetW ?? null,
+      bay: device.bay,
+      poeBudgetW: devicePoeBudget(device) ?? null,
       poeDemandW: poeDemandW(device.model),
       firmware: firmwareOf(device.model)?.factory ?? null,
       sip: model.kind === "ip-phone" ? (config?.sip ?? null) : null,

@@ -164,6 +164,8 @@ export const ISSUE_CODES = [
   "qos.not-supported",
   "module.not-a-cage",
   "module.unsupported",
+  "device.unsupported-bay",
+  "device.unsupported-power-supply",
   "link.multimode-ftth",
   "physical.invalid-parent",
   "physical.duplicate-name",

@@ -119,7 +119,7 @@ export function showStp(view: DeviceView, names: NameIndex): string[] {
   const c = t.columns;
   const roles = messages.simulation.stpRoles;
   const states = messages.simulation.stpStates;
-  return [summary, "", ...table([c.port, c.role, c.stpState, c.cost], stp.ports.map((port) => [port.portId, roles[port.role], states[port.state], String(port.cost)]))];
+  return [stp.rapid ? messages.properties.stpRapid : messages.properties.stpClassic, summary, "", ...table([c.port, c.role, c.stpState, c.cost], stp.ports.map((port) => [port.portId, roles[port.role], states[port.state], String(port.cost)]))];
 }
 
 /** Affiche uniquement les plages et baux calculés par le moteur. */

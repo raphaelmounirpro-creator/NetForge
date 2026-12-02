@@ -5,7 +5,7 @@ import { SIP_REGISTER_EXPIRES, SIP_RTP_PORT, SIP_T1, SIP_T2, SIP_TRANSACTION_TIM
 import { voiceScore } from "./quality.js";
 import { SIP_PORT } from "@netforge/project";
 import { phyOfLink } from "./network.js";
-import { MODULES, canSourcePoe, findPort, getModel, lineAttenuationDb, supportsModule, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
+import { MODULES, canSourcePoe, getModel, isCage, lineAttenuationDb, supportsPortModule, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
 
 /** Portée d'un module sur un type de fibre (m), ou undefined s'il ne l'admet pas. */
 const moduleReach = (module: ModuleId, type: FiberType): number | undefined => {
@@ -1527,8 +1527,9 @@ export class Simulation {
     if (!device) return reject("command.unknown-device", { deviceId: command.deviceId });
     if (command.type === "set-module") {
       // Remplacement à chaud (v38) : seulement sur un emplacement d'un modèle qui l'admet.
-      if (findPort(device.model as DeviceModelId, command.portId)?.medium !== "sfp") return reject("command.not-a-cage", { deviceName: device.name, portId: command.portId });
-      if (command.module !== null && !supportsModule(device.model as DeviceModelId, command.module)) {
+      const hardware = { model: device.model as DeviceModelId, bay: device.bay };
+      if (!isCage(hardware, command.portId)) return reject("command.not-a-cage", { deviceName: device.name, portId: command.portId });
+      if (command.module !== null && !supportsPortModule(hardware, command.portId, command.module)) {
         return reject("command.unsupported-module", { deviceName: device.name, portId: command.portId, module: command.module });
       }
       if (getModel(device.model as DeviceModelId).cages?.hotSwap !== true) return reject("command.not-hot-swappable", { deviceName: device.name, portId: command.portId });
@@ -5239,10 +5240,15 @@ export class Simulation {
       const target = stableState(port.role);
       if (target === "forwarding") {
         if (current.state === "blocking" || current.state === "disabled") {
-          current.state = "listening";
           current.generation += 1;
-          this.schedule(this.clock + delay, { type: "stp-timer", deviceId: current.deviceId, portId: current.portId, generation: current.generation });
-          this.emit("stp.port-state", { state: "listening", role: port.role, until: this.clock + delay }, { device, port: runtimePort });
+          if (device.stp?.rapid && this.canRapidForward(device, runtimePort)) {
+            current.state = "forwarding";
+            this.emit("stp.port-state", { state: "forwarding", role: port.role, rapid: true }, { device, port: runtimePort });
+          } else {
+            current.state = "listening";
+            this.schedule(this.clock + delay, { type: "stp-timer", deviceId: current.deviceId, portId: current.portId, generation: current.generation });
+            this.emit("stp.port-state", { state: "listening", role: port.role, until: this.clock + delay }, { device, port: runtimePort });
+          }
         }
       } else if (current.state !== target) {
         current.state = target;
@@ -5264,6 +5270,14 @@ export class Simulation {
       state.macTable.clear();
       this.emit("stp.topology-change", { rootDeviceId: bridge.rootDeviceId, rootCost: bridge.rootCost, rootPort: bridge.rootPort ?? "", flushed }, { device });
     }
+  }
+
+  private canRapidForward(device: RuntimeDevice, port: RuntimePort | undefined): boolean {
+    if (!port?.linkId) return false;
+    const other = this.network.links.get(port.linkId)?.ends.find((end) => end.deviceId !== device.id);
+    if (!other) return false;
+    const neighbor = this.device(other.deviceId);
+    return !isBridge(neighbor.kind) || (neighbor.stp?.enabled === true && neighbor.stp.rapid);
   }
 
   private onStpTimer(deviceId: string, portId: string, generation: number): void {
@@ -9874,6 +9888,7 @@ export class Simulation {
     const bridge = this.tree.bridges.get(device.id);
     return {
       enabled: device.stp.enabled,
+      ...(device.stp.rapid ? { rapid: true as const } : {}),
       bridgeId: own ? formatBridgeId(own) : "",
       rootBridgeId: bridge ? formatBridgeId(bridge.root) : null,
       rootDeviceId: bridge?.rootDeviceId ?? null,
@@ -9951,6 +9966,7 @@ export class Simulation {
       exchange: this.exchangeView(device),
       pbx: this.pbxView(device),
       modules: Object.fromEntries([...this.network.modules].filter(([key]) => key.startsWith(`${device.id}/`)).map(([key, module]) => [key.slice(device.id.length + 1), module])),
+      ...(device.bay === undefined ? {} : { bay: device.bay }),
       sockets: this.socketsOf(device),
       firewall: this.firewallView(device),
       poe: this.poeView(device),

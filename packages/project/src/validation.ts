@@ -4,7 +4,7 @@ import { copperChain, copperFaultKey, faultParametersValid, isCopperFault, shiel
 import { checkPhysical } from "./physical.js";
 import { lineLength } from "./dsl.js";
 import { isFictionalNumber, VOICE_PRIORITY_KINDS } from "./telephony.js";
-import { effectiveMedium, isCage, isMultimode, supportsModule } from "./modules.js";
+import { effectiveMedium, isCage, isMultimode, supportsPortModule } from "./modules.js";
 import { CLOUD_SERIAL_PATTERN, MANAGEMENT_INTERFACE } from "./cloud.js";
 import { NAT_INTERFACE, isFirewallName, isPredefinedAddress, isPredefinedService, shadowedPolicies, domainOf } from "./firewall.js";
 import { isDnsAddress } from "./dns.js";
@@ -644,6 +644,13 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
   const sipOwners = new Map<string, string>();
 
   for (const device of doc.topology.devices) {
+    const model = getModel(device.model);
+    if (device.bay !== undefined && !model.bays?.includes(device.bay)) {
+      issues.push(error("device.unsupported-bay", { deviceName: device.name }));
+    }
+    if (device.poeSupply !== undefined && model.poeSupplies?.[device.poeSupply] === undefined) {
+      issues.push(error("device.unsupported-power-supply", { deviceName: device.name }));
+    }
     if (devices.has(device.id)) {
       issues.push(error("device.duplicate-id", { deviceId: device.id }));
     }
@@ -652,7 +659,7 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
     }
     for (const [portId, module] of Object.entries(device.modules)) {
       if (!isCage(device, portId)) issues.push(error("module.not-a-cage", { deviceName: device.name, portId }));
-      else if (!supportsModule(device.model, module)) issues.push(error("module.unsupported", { deviceName: device.name, portId, module }));
+      else if (!supportsPortModule(device, portId, module)) issues.push(error("module.unsupported", { deviceName: device.name, portId, module }));
     }
     devices.set(device.id, device);
     const key = device.name.toLowerCase();

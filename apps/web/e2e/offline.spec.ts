@@ -119,6 +119,7 @@ test("le laboratoire et son moteur restent utilisables hors ligne sans cache des
   const installability = await chromium.send("Page.getInstallabilityErrors");
   // Le contexte Playwright éphémère interdit l’installation dans le navigateur.
   expect(installability.installabilityErrors.filter(({ errorId }) => errorId !== "in-incognito")).toEqual([]);
+  await expect(page.getByRole("button", { name: "Commencer l'exercice", exact: true }).first()).toBeVisible();
   const tree = await chromium.send("Accessibility.getFullAXTree");
   expect(tree.nodes).toEqual(expect.arrayContaining([
     expect.objectContaining({ role: expect.objectContaining({ value: "main" }) }),

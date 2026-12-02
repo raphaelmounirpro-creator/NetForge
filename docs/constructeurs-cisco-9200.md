@@ -2,7 +2,7 @@
 
 Références relevées le 28 novembre 2026 dans le [tableau des configurations matérielles Cisco](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-9200-series-switches/nb-06-cat9200-ser-data-sheet-cte-en.html). Les variantes de licence sont à associer aux références matérielles lors du relevé logiciel. Les noms NetForge sont provisoires.
 
-Les 31 références disposent d’un relevé des ports, des liaisons montantes et du type de PoE. Les débits indiqués pour les ports cuivre sont des plafonds par port. L’intégration des 21 modèles disponibles est décrite en fin de page.
+Les 31 références sont représentées dans la palette. Les débits indiqués pour les ports cuivre sont des plafonds par port. Les comportements modélisés sont décrits en fin de page.
 
 | Référence officielle | Nom NetForge proposé | Ports cuivre descendants | PoE sortant | Liaisons montantes |
 |---|---|---|---|---|
@@ -79,4 +79,6 @@ Les compacts 8P-2X2G, 12P-2X2G, 8P-2XGH et 12P-2XGH disposent de 8 ou 12 ports d
 
 Les compacts 8UXG-2X et 8UXG-2XH ajoutent quatre ports gigabit (`ge1` à `ge4`), quatre ports multigigabit jusqu’à 10 Gb/s (`ge5` à `ge8`) et deux emplacements SFP/SFP+. Le moteur applique le budget de 240 W aux classes PoE déjà prises en charge (0 à 4). L’alimentation UPOE jusqu’à 60 W par port reste à modéliser. Le compact 12T-2X2G ajoute douze ports d’accès gigabit, trois liaisons montantes gigabit et deux emplacements SFP/SFP+. Il utilise l’alimentation externe dans la simulation. La troisième liaison montante transporte les données et le modèle ne fournit aucun PoE. [Fiche Cisco](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-9200-series-switches/nb-06-cat9200-ser-data-sheet-cte-en.html) · [Guide matériel Cisco](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9200/hardware/install/b-c9200cx-hig/b-c9200cx-product-overview.html)
 
-Les neuf châssis à baie modulaire et le compact 8PT-2G restent à intégrer. La configuration des alimentations, la réception du PoE par les ports montants et le logiciel constructeur restent à modéliser.
+Les neuf châssis modulaires démarrent avec leur baie vide. Le panneau Général permet de choisir une baie compatible. Les baies 4G et 4X exposent quatre emplacements, les 2Y et 2Q en exposent deux. NetForge propose respectivement des transceivers de 1 Gb/s, de 1 ou 10 Gb/s, de 25 Gb/s et de 40 Gb/s. Le transceiver QSFP+-LR4 est modélisé sur fibre G.652.D jusqu’à 10 km. Le projet refuse un changement de baie qui rendrait un transceiver installé incompatible. Les châssis modulaires PoE reprennent les budgets du tableau ci-dessus pour une ou deux alimentations homogènes. [Fiche Cisco QSFP](https://www.cisco.com/c/en/us/products/collateral/interfaces-modules/transceiver-modules/data_sheet_c78-660083.html)
+
+Le compact 8PT-2G propose ses huit ports d’accès PoE+ et ses deux liaisons montantes gigabit. Les adaptateurs externes de 80 W et 150 W fournissent respectivement 59,5 W et 129,5 W aux appareils raccordés dans le scénario sans apport PoE amont. L’entrée PoE des liaisons montantes, les classes PoE 5 à 8 et les alimentations mixtes ne sont pas modélisées. [Livre blanc Cisco, tableau 2](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-9200-series-switches/catalyst-9200cx-architecture-wp.html)

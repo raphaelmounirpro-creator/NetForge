@@ -10,15 +10,16 @@ const t = messages.properties;
 const PRIORITIES = Array.from({ length: STP_PRIORITY_MAX / STP_PRIORITY_STEP + 1 }, (_, index) => index * STP_PRIORITY_STEP);
 
 /** Spanning Tree d'un switch : même commande que « spanning-tree enable|disable|priority » de la console. */
-export function StpForm({ projectId, deviceId, current, disabled }: { projectId: string; deviceId: string; current: { enabled: boolean; priority: number }; disabled: boolean }) {
+export function StpForm({ projectId, deviceId, current, disabled }: { projectId: string; deviceId: string; current: { enabled: boolean; priority: number; rapid?: true | undefined }; disabled: boolean }) {
   const [enabled, setEnabled] = useState(current.enabled);
   const [priority, setPriority] = useState(current.priority);
+  const [rapid, setRapid] = useState(current.rapid === true);
   const [error, setError] = useState<string | null>(null);
   const checkboxId = useId();
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    const result = useLabStore.getState().apply(projectId, (doc) => setStp(doc, { deviceId, enabled, priority }));
+    const result = useLabStore.getState().apply(projectId, (doc) => setStp(doc, { deviceId, enabled, priority, rapid }));
     setError(result && !result.ok ? result.errors.map(formatIssue).join(" ") : null);
   };
 
@@ -40,6 +41,13 @@ export function StpForm({ projectId, deviceId, current, disabled }: { projectId:
           {t.stpEnabled}
         </label>
       </div>
+      <SelectField
+        label={t.stpMode}
+        value={rapid ? "rapid" : "classic"}
+        disabled={disabled}
+        options={[{ value: "classic", label: t.stpClassic }, { value: "rapid", label: t.stpRapid }]}
+        onChange={(event) => { setRapid(event.target.value === "rapid"); }}
+      />
       <SelectField
         label={t.stpPriority}
         value={String(priority)}

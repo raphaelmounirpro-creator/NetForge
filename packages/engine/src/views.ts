@@ -1,5 +1,5 @@
 import type { PhoneServiceReason } from "./telephony.js";
-import type { ModuleId } from "@netforge/project";
+import type { CampusBay, ModuleId } from "@netforge/project";
 import type { DeviceKind, FirewallAction, FirewallZone, SsidSecurity, WebCategory, WeekDay } from "@netforge/project";
 import type { PhyLink } from "./phy.js";
 import type { MacAddress } from "./mac.js";
@@ -72,6 +72,7 @@ export interface StpPortView {
 /** Spanning Tree d'un switch : son pont, la racine élue, son port racine et l'état de chaque port. */
 export interface StpView {
   readonly enabled: boolean;
+  readonly rapid?: true;
   /** « priorité.MAC » (identifiant de pont 802.1D). */
   readonly bridgeId: string;
   readonly rootBridgeId: string | null;
@@ -654,6 +655,7 @@ export interface DeviceView {
   readonly pbx: { readonly extensions: readonly PbxExtensionView[] } | null;
   /** Modules insérés par emplacement (v38), après remplacements à chaud éventuels. */
   readonly modules: Readonly<Record<string, ModuleId>>;
+  readonly bay?: CampusBay;
   readonly deviceId: string;
   readonly name: string;
   readonly kind: DeviceKind;

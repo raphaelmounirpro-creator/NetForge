@@ -976,6 +976,26 @@ const COMMANDS: readonly CommandSpec[] = [
     run: ({ device, mode, doc }) => ok(mode, { edit: (current) => setStp(current, { deviceId: device.id, enabled: false, priority: stpOf(doc, device).priority }) }),
   },
   {
+    id: "stp-rapid",
+    words: ["spanning-tree", "rapid"],
+    syntax: "",
+    modes: ["config"],
+    devices: ["switch"],
+    required: [],
+    maxArgs: 0,
+    run: ({ device, mode }) => ok(mode, { edit: (current) => setStp(current, { deviceId: device.id, ...stpOf(current, device), rapid: true }) }),
+  },
+  {
+    id: "stp-classic",
+    words: ["spanning-tree", "classic"],
+    syntax: "",
+    modes: ["config"],
+    devices: ["switch"],
+    required: [],
+    maxArgs: 0,
+    run: ({ device, mode }) => ok(mode, { edit: (current) => setStp(current, { deviceId: device.id, ...stpOf(current, device), rapid: false }) }),
+  },
+  {
     id: "stp-priority",
     words: ["spanning-tree", "priority"],
     syntax: "<priorité>",
@@ -3176,6 +3196,7 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
   }
   // STP : seulement ce qui diffère d'un switch neuf (activé, priorité 32768).
   if (config?.stp && !config.stp.enabled) lines.push("spanning-tree disable");
+  if (config?.stp?.rapid) lines.push("spanning-tree rapid");
   if (config?.stp && config.stp.priority !== STP_DEFAULT_PRIORITY) lines.push(`spanning-tree priority ${String(config.stp.priority)}`);
   lines.push("end");
   return lines;

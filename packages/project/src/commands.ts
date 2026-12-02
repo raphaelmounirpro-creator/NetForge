@@ -730,13 +730,15 @@ export function setSwitchport(doc: NfgDocument, params: { deviceId: string; port
 }
 
 /** Spanning Tree d'un switch : activation et priorité du pont (multiple de 4096, de 0 à 61440). */
-export function setStp(doc: NfgDocument, params: { deviceId: string; enabled: boolean; priority: number }): CommandResult {
+export function setStp(doc: NfgDocument, params: { deviceId: string; enabled: boolean; priority: number; rapid?: boolean }): CommandResult {
   const device = findDevice(doc, params.deviceId);
   if (!device) return deviceNotFound(params.deviceId);
   if (getModel(device.model).kind !== "switch") return fail(error("config.stp-not-supported", { deviceId: device.id, deviceName: device.name }));
   if (!isStpPriority(params.priority)) return fail(error("stp.invalid-priority", { value: String(params.priority), max: STP_PRIORITY_MAX, step: STP_PRIORITY_STEP }));
   const config = doc.configurations[device.id] ?? emptyConfig();
-  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, stp: { enabled: params.enabled, priority: params.priority } } } });
+  const rapid = params.rapid ?? config.stp?.rapid ?? false;
+  const stp = { enabled: params.enabled, priority: params.priority, ...(rapid ? { rapid: true as const } : {}) };
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, stp } } });
 }
 
 export function setDefaultGateway(
@@ -2145,6 +2147,23 @@ export function placeDevice(doc: NfgDocument, params: { deviceId: string; placem
 }
 
 // ---------------------------------------------------------------- Modules (v38)
+
+/** Un changement de baie ou d’alimentation est enregistré avec le matériel du projet. */
+export function setCampusHardware(doc: NfgDocument, params: {
+  deviceId: string;
+  bay: Device["bay"];
+  poeSupply: Device["poeSupply"];
+}): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  const { bay: _bay, poeSupply: _poeSupply, ...rest } = device;
+  const updated = {
+    ...rest,
+    ...(params.bay === undefined ? {} : { bay: params.bay }),
+    ...(params.poeSupply === undefined ? {} : { poeSupply: params.poeSupply }),
+  };
+  return commit(doc, { ...doc, topology: { ...doc.topology, devices: doc.topology.devices.map((item) => item.id === device.id ? updated : item) } });
+}
 
 /**
  * Insère un module dans un emplacement SFP, ou l'en retire (null). Le câble
