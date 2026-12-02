@@ -150,6 +150,8 @@ export interface RuntimeLink {
   /** Ligne téléphonique (v39) et ses défauts ; null pour un autre lien. */
   readonly line: { readonly line: Line; readonly faults: readonly Fault[] } | null;
   readonly transport?: { readonly kind: "serial"; readonly clockBps: number } | { readonly kind: "console" };
+  readonly docsisAllowed?: boolean;
+  docsisRegistrationAt?: SimTime;
   /** Câble cuivre décrit dans le projet (null sans profil cuivre) ; pour une chaîne, catégorie la moins performante et longueur totale. */
   readonly copper: Copper | null;
   /** Câble cuivre au niveau des conducteurs, avec ses défauts (v35) ; null pour une fibre. */
@@ -179,7 +181,7 @@ export interface IncompleteChain {
 
 /** Le lien transporte des trames : câble intact et couche physique établie. */
 export function carries(link: RuntimeLink): boolean {
-  return link.up && link.phy.status !== "no-link";
+  return link.up && link.phy.status !== "no-link" && (link.phy.docsis === undefined || link.phy.docsis === "registered");
 }
 
 export interface RuntimeStaticRoute {
@@ -469,12 +471,18 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
     const medium = findPort(modelOf.get(a.deviceId) ?? "PC", a.portId)?.medium;
     const transport: RuntimeLink["transport"] = link.serial ? { kind: "serial", clockBps: link.serial.clockBps }
       : medium === "console" ? { kind: "console" } : undefined;
-    const phy = phyOfLink({ ends: [a, b], cable, fiber: link.fiber, line, transport }, (deviceId) => modelOf.get(deviceId), modules);
+    const physical = phyOfLink({ ends: [a, b], cable, fiber: link.fiber, line, transport }, (deviceId) => modelOf.get(deviceId), modules);
+    const initialCut = link.docsis?.initialCut === true;
+    const phy: PhyLink = link.docsis ? { ...physical, docsis: initialCut ? "no-signal" : "registering" } : physical;
     if (phy.speedMbps !== null) {
       negotiated.set(`${a.deviceId}/${a.portId}`, phy.speedMbps);
       negotiated.set(`${b.deviceId}/${b.portId}`, phy.speedMbps);
     }
-    links.set(link.id, { id: link.id, ends: [{ ...a }, { ...b }], up: true, phy, copper: cable ? cable.copper : link.copper, cable, fiber: link.fiber, line, segments, down: new Set(), ...(transport ? { transport } : {}) });
+    links.set(link.id, {
+      id: link.id, ends: [{ ...a }, { ...b }], up: !initialCut, phy, copper: cable ? cable.copper : link.copper,
+      cable, fiber: link.fiber, line, segments, down: new Set(initialCut ? [link.id] : []),
+      ...(transport ? { transport } : {}), ...(link.docsis ? { docsisAllowed: link.docsis.allowed } : {}),
+    });
     for (const id of segments) linkOfSegment.set(id, link.id);
     linkOfPort.set(`${a.deviceId}/${a.portId}`, link.id);
     linkOfPort.set(`${b.deviceId}/${b.portId}`, link.id);

@@ -60,6 +60,7 @@ export const ISSUE_CODES = [
   "serial.not-dce",
   "serial.invalid-clock",
   "serial.link-invalid",
+  "docsis.link-invalid",
   "serial.console-endpoints",
   "serial.console-address",
   // DHCP

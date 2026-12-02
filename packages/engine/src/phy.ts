@@ -54,6 +54,7 @@ export type PhyReason =
 export type LinkSpeed = EthernetSpeed | 25000 | 40000;
 
 export interface PhyLink {
+  readonly docsis?: "no-signal" | "registering" | "refused" | "registered";
   readonly status: PhyStatus;
   /** Débit établi (null sans lien). */
   readonly speedMbps: LinkSpeed | null;

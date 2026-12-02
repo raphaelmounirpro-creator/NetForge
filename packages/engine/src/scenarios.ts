@@ -79,6 +79,8 @@ import {
   setPonService,
   setSwitchport,
   setSerialClock,
+  setDocsisLink,
+  addAnnotation,
   setLinkAggregation,
   type CommandResult,
   type DeviceModelId,
@@ -1742,6 +1744,20 @@ export function serialScenario(options: { clockBps?: number } = {}): NfgDocument
     .route("r1", "198.51.100.0/24", "10.0.12.2").route("r2", "192.0.2.0/24", "10.0.12.1")
     .build();
   return ok(setSerialClock(doc, { deviceId: "r1", portId: "serial0", clockBps: options.clockBps ?? 64000 }));
+}
+
+export function docsisScenario(options: { allowed?: boolean; initialCut?: boolean } = {}): NfgDocument {
+  const doc = new ScenarioBuilder("acces-docsis", "Accès DOCSIS sur réseau HFC")
+    .device("pc1", "PC", 80, 160).device("cm1", "MODEM-CABLE", 300, 160)
+    .device("cmts1", "CMTS-1", 540, 160).device("pc2", "PC", 760, 160)
+    .link("pc1", "eth0", "cm1", "lan1").link("cm1", "rf0", "cmts1", "rf0").link("cmts1", "ge0", "pc2", "eth0")
+    .ip("pc1", "eth0", "192.0.2.10/24").ip("pc2", "eth0", "192.0.2.20/24")
+    .build();
+  const configured = ok(setDocsisLink(doc, { linkId: "l2", allowed: options.allowed ?? true, initialCut: options.initialCut ?? false }));
+  return ok(addAnnotation(configured, {
+    id: "chemin-hfc", position: { x: 255, y: 62 },
+    text: "CMTS → fibre opérateur → nœud optique → coaxial → modem câble.\nLe tronçon HFC complet est représenté par une seule liaison d’accès.",
+  }));
 }
 
 export const PERFORMANCE_SCENARIO = {

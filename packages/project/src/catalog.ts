@@ -32,7 +32,7 @@ import type { DslTechnology } from "./dsl.js";
  * Version 21 : deux variantes Campus fixes avec emplacements SFP28.
  * Version 22 : quatre switches Campus compacts avec liaisons montantes cuivre et SFP+.
  */
-export const CATALOG_VERSION = 28;
+export const CATALOG_VERSION = 29;
 
 export const CAMPUS_BAYS = ["4G", "4X", "2Y", "2Q"] as const;
 export type CampusBay = (typeof CAMPUS_BAYS)[number];
@@ -71,7 +71,7 @@ export type DeviceKind =
  * « rj11 » (v14) : prise de ligne téléphonique (paire de cuivre téléphonique, xDSL et voix ; poste,
  * filtre et central en v15).
  */
-export type PortMedium = "rj45" | "fiber" | "wifi" | "idc" | "sfp" | "rj11" | "serial" | "console";
+export type PortMedium = "rj45" | "fiber" | "wifi" | "idc" | "sfp" | "rj11" | "serial" | "console" | "coax";
 
 /** Connecteur optique : format (SC, LC) et polissage (APC angle, UPC droit). */
 export type FiberConnector = "SC/APC" | "SC/UPC" | "LC/APC" | "LC/UPC";
@@ -461,6 +461,14 @@ export const DEVICE_MODELS = {
   "EDGE-SW-48FP-4X": edgeAccessSwitch(48, 48, 740),
   "DSLAM-A24": dslam("adsl2+"),
   "DSLAM-V24": dslam("vdsl2"),
+  "CMTS-1": {
+    kind: "dslam", namePrefix: "CMTS", ipCapable: false, rackUnits: 1,
+    ports: [{ id: "rf0", medium: "coax", speedMbps: 100, connector: null }, ...rj45Ports("ge", 0, 0, COPPER_PROFILES.gigabitSwitch)],
+  },
+  "MODEM-CABLE": {
+    kind: "modem", namePrefix: "CM", ipCapable: false,
+    ports: [{ id: "rf0", medium: "coax", speedMbps: 100, connector: null }, ...rj45Ports("lan", 1, 1, COPPER_PROFILES.gigabitSwitch)],
+  },
   "BOX-DSL": {
     kind: "modem",
     namePrefix: "BOX",

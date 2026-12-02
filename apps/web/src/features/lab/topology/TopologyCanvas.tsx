@@ -308,7 +308,9 @@ export const TopologyCanvas = memo(function TopologyCanvas({ projectId, project,
                   const ratio = Math.min(switchport ? 0.45 : 0.4, (switchport ? PORT_LABEL_DISTANCE + 24 : PORT_LABEL_DISTANCE) / distance);
                   const x = from.x + (to.x - from.x) * ratio;
                   const y = from.y + (to.y - from.y) * ratio;
-                  const ledColor = !phy || !up || phy.status === "no-link" ? null : phy.status === "ok" ? colors.success : colors.warning;
+                  const ledColor = !phy || !up || phy.status === "no-link" ? null
+                    : phy.docsis && phy.docsis !== "registered" ? colors.warning
+                    : phy.status === "ok" ? colors.success : colors.warning;
                   return [
                     <Text
                       key={`${link.id}-${end.deviceId}`}

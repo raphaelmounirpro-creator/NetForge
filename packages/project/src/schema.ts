@@ -34,7 +34,7 @@ import { compareExtensions, PHONE_NUMBER_PATTERN, SIP_EXTENSION_PATTERN, SIP_MAX
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 62;
+export const CURRENT_SCHEMA_VERSION = 63;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -502,6 +502,7 @@ const linkSchema = z.strictObject({
   fiber: fiberSchema.nullable(),
   copper: copperSchema.nullable(),
   serial: z.strictObject({ dce: z.literal([0, 1]), clockBps: z.literal([0, 64000, 128000, 256000, 512000, 1000000, 2000000]) }).optional(),
+  docsis: z.strictObject({ allowed: z.boolean(), initialCut: z.boolean() }).optional(),
   /** Étiquette du câble (v36), ou null : repérage de l'installation, sans effet sur le réseau. */
   label: labelSchema.nullable(),
   /**

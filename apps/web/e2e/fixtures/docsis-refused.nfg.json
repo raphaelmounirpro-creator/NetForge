@@ -1,0 +1,268 @@
+{
+  "format": "netforge-project",
+  "schemaVersion": 63,
+  "models": {
+    "catalog": 29
+  },
+  "metadata": {
+    "id": "acces-docsis",
+    "name": "Accès DOCSIS sur réseau HFC",
+    "description": "",
+    "createdAt": "2026-11-11T08:00:00.000Z",
+    "updatedAt": "2026-11-11T08:00:00.000Z"
+  },
+  "topology": {
+    "devices": [
+      {
+        "id": "pc1",
+        "model": "PC",
+        "name": "PC1",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      },
+      {
+        "id": "cm1",
+        "model": "MODEM-CABLE",
+        "name": "CM1",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      },
+      {
+        "id": "cmts1",
+        "model": "CMTS-1",
+        "name": "CMTS1",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      },
+      {
+        "id": "pc2",
+        "model": "PC",
+        "name": "PC2",
+        "location": null,
+        "portLabels": {},
+        "modules": {}
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "endpoints": [
+          {
+            "deviceId": "pc1",
+            "portId": "eth0"
+          },
+          {
+            "deviceId": "cm1",
+            "portId": "lan1"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null,
+        "line": null
+      },
+      {
+        "id": "l2",
+        "endpoints": [
+          {
+            "deviceId": "cm1",
+            "portId": "rf0"
+          },
+          {
+            "deviceId": "cmts1",
+            "portId": "rf0"
+          }
+        ],
+        "fiber": null,
+        "copper": null,
+        "docsis": {
+          "allowed": false,
+          "initialCut": false
+        },
+        "label": null,
+        "line": null
+      },
+      {
+        "id": "l3",
+        "endpoints": [
+          {
+            "deviceId": "cmts1",
+            "portId": "ge0"
+          },
+          {
+            "deviceId": "pc2",
+            "portId": "eth0"
+          }
+        ],
+        "fiber": null,
+        "copper": {
+          "category": "6",
+          "shielding": "U/UTP",
+          "ends": [
+            "T568B",
+            "T568B"
+          ],
+          "length": 2
+        },
+        "label": null,
+        "line": null
+      }
+    ]
+  },
+  "configurations": {
+    "pc1": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.0.2.10",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": [],
+      "voicePriority": false
+    },
+    "cm1": {
+      "interfaces": {},
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": [],
+      "voicePriority": false
+    },
+    "cmts1": {
+      "interfaces": {},
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": [],
+      "voicePriority": false
+    },
+    "pc2": {
+      "interfaces": {
+        "eth0": {
+          "ipv4": {
+            "address": "192.0.2.20",
+            "prefixLength": 24
+          },
+          "dhcp": false
+        }
+      },
+      "defaultGateway": null,
+      "staticRoutes": [],
+      "switchports": {},
+      "stp": null,
+      "dhcpPools": {},
+      "dnsServer": null,
+      "dnsRecords": null,
+      "ripInterfaces": {},
+      "ospfInterfaces": {},
+      "vrrpGroups": {},
+      "bgp": null,
+      "ponAuthorizations": {},
+      "ponServices": {},
+      "serialNumber": null,
+      "listeningPorts": [],
+      "firewall": null,
+      "lineNumbers": {},
+      "sip": null,
+      "pbxExtensions": [],
+      "voicePriority": false
+    }
+  },
+  "faults": [],
+  "physical": {
+    "places": [],
+    "racks": [],
+    "placements": {}
+  },
+  "cloud": null,
+  "layout": {
+    "devices": {
+      "pc1": {
+        "x": 80,
+        "y": 160
+      },
+      "cm1": {
+        "x": 300,
+        "y": 160
+      },
+      "cmts1": {
+        "x": 540,
+        "y": 160
+      },
+      "pc2": {
+        "x": 760,
+        "y": 160
+      }
+    },
+    "annotations": [
+      {
+        "id": "chemin-hfc",
+        "text": "CMTS → fibre opérateur → nœud optique → coaxial → modem câble.\nLe tronçon HFC complet est représenté par une seule liaison d’accès.",
+        "x": 255,
+        "y": 62
+      }
+    ]
+  }
+}

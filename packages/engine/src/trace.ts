@@ -57,6 +57,10 @@ export const TRACE_CODES = [
   "phy.out-of-spec",
   "module.inserted",
   "dsl.sync",
+  "docsis.no-signal",
+  "docsis.registering",
+  "docsis.refused",
+  "docsis.registered",
   "module.removed",
   // Téléphonie analogique (v40)
   "phone.dial-tone",

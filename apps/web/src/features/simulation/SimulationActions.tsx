@@ -151,7 +151,7 @@ function LinkFaults({ session, disabled }: { session: SimulationSession; disable
             // Câble intact mais sans lien physique, ou lien limité : l'état établi par le moteur est écrit.
             const phy = session.linkPhy[linkId];
             // Ligne xDSL synchronisée : ses débits estimés sont écrits aussi ; câble vocal (v40) : « ligne téléphonique ».
-            const phyNote = up && phy && (phy.status !== "ok" || phy.dsl || phy.voice) ? ` · ${ledText(phy, up)}` : "";
+            const phyNote = phy && (phy.docsis || (up && (phy.status !== "ok" || phy.dsl || phy.voice))) ? ` · ${ledText(phy, up)}` : "";
             return (
               <li key={linkId} className="flex items-center justify-between gap-2 rounded-sm border border-border px-2 py-1.5">
                 <span className="min-w-0 text-xs">
@@ -161,7 +161,7 @@ function LinkFaults({ session, disabled }: { session: SimulationSession; disable
                       {end}
                     </span>
                   ))}
-                  <span className={up ? "text-text-muted" : "font-semibold text-danger"}>{up ? `● ${t.linkUp}${phyNote}` : `✕ ${t.linkDown}`}</span>
+                  <span className={up ? "text-text-muted" : "font-semibold text-danger"}>{up ? `● ${t.linkUp}${phyNote}` : `✕ ${t.linkDown}${phyNote}`}</span>
                 </span>
                 <Button
                   size="sm"

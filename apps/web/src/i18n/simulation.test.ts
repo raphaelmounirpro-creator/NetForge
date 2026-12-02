@@ -1,6 +1,7 @@
 import {
   COMMAND_ERROR_CODES,
   appsScenario,
+  docsisScenario,
   DEFAULT_PARAMETERS,
   firewallScenario,
   natScenario,
@@ -167,6 +168,22 @@ describe("textes de la trace", () => {
       const entry: TraceEntry = { event: 1, parent: null, time: 0, deviceId: null, portId: null, exchange: null, code, params: {}, pdu: null };
       expect(() => formatTrace(entry, names), code).not.toThrow();
       expect(formatTrace(entry, names), code).not.toBe("");
+    }
+  });
+
+  it("explique les états DOCSIS issus du moteur", () => {
+    const cases = [
+      [docsisScenario(), "docsis.registered"],
+      [docsisScenario({ initialCut: true }), "docsis.no-signal"],
+      [docsisScenario({ allowed: false }), "docsis.refused"],
+    ] as const;
+    for (const [doc, code] of cases) {
+      const { trace, snapshot } = run(doc, []);
+      const entry = trace.find((item) => item.code === code);
+      if (!entry) throw new Error(code);
+      const text = formatTrace(entry, buildNameIndex(snapshot.devices));
+      expect(text).toContain("CM1");
+      expect(text).not.toMatch(/\{\w+\}|undefined|null|NaN/);
     }
   });
 

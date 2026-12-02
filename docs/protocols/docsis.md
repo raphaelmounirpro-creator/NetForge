@@ -1,8 +1,10 @@
 # DOCSIS sur réseau HFC
 
-## Parcours pédagogique à implémenter
+## Parcours pédagogique
 
 L’élève rétablit l’accès d’un abonné. Un poste est relié en Ethernet au modem câble, qui rejoint le CMTS par la branche coaxiale d’un réseau HFC. Le CMTS donne accès au réseau opérateur et à une cible IP. L’exercice affiche le chemin fibre/coaxial. Le premier modèle utilise un tronçon d’accès coaxial abstrait entre le CMTS et le modem, avec un nœud optique dans le schéma pédagogique. [Architecture HFC de CableLabs](https://www.cablelabs.com/technologies/hfc-networks) · [Architecture DOCSIS, section 1.2.2](https://account.cablelabs.com/server/alfresco/89d76969-5a0a-487f-878e-d29d52b5535f#page=10)
+
+Ouvrir **Parcours → Le modem sans signal** pour jouer l’exercice local. Dans un projet libre, la palette **Accès xDSL et DOCSIS** propose le **CMTS-1** et le **MODEM-CABLE**. Relier leurs ports `rf0`, puis connecter chaque port Ethernet à son réseau. Les propriétés du câble coaxial permettent de régler l’autorisation d’enregistrement et la coupure au démarrage. Dans la vue Simulation, l’état DOCSIS apparaît dans la liste des câbles et dans le journal.
 
 Le moteur doit distinguer trois états observables.
 
@@ -21,4 +23,4 @@ Un premier scénario commence avec une coupure coaxiale. L’élève vérifie qu
 - Une coupure en cours de simulation retire l’état enregistré du modem. Une fois la liaison rétablie, le modem passe à nouveau par l’enregistrement.
 - Le parcours et les tests vérifient un ping réussi, chacun des deux échecs et le rétablissement après réparation.
 
-Les étapes radio, les canaux, la modulation, l’atténuation RF et les échanges cryptographiques restent hors du premier modèle. Les débits éventuels devront être des paramètres de scénario, avec une indication claire de leur origine.
+Le CMTS et le modem se comportent comme deux ponts. Ils bloquent les trames de l’abonné pendant l’enregistrement, modélisé par une seconde simulée. La liaison abstraite sérialise les trames à 100 Mbit/s dans les deux sens, un paramètre pédagogique fixé par NetForge. Les étapes radio, les canaux, la modulation, l’atténuation RF et les échanges cryptographiques restent hors de ce modèle.

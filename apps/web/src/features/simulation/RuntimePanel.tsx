@@ -550,7 +550,7 @@ export function RuntimePanel({
           {linkPhy && (
             <p className="text-sm">
               <span className="text-text-muted">{t.linkPhy} : </span>
-              <State ok={linkUp && linkPhy.status === "ok"} label={ledText(linkPhy, linkUp)} />
+              <State ok={linkUp && linkPhy.status === "ok" && (!linkPhy.docsis || linkPhy.docsis === "registered")} label={ledText(linkPhy, linkUp)} />
             </p>
           )}
           <Button size="sm" disabled={disabled} className="self-start" onClick={() => void simulation.setLink(selection.id, !linkUp)}>

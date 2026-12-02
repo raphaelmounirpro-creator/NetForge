@@ -239,6 +239,7 @@ type EventValue =
   | { readonly type: "cloud-tick"; readonly deviceId: string }
   | { readonly type: "poe-start" }
   | { readonly type: "phy-start" }
+  | { readonly type: "docsis-register"; readonly linkId: string }
   | { readonly type: "cloud-update"; readonly deviceId: string; readonly generation: number }
   | {
       readonly type: "wifi-assoc";
@@ -1365,7 +1366,7 @@ export class Simulation {
     // Téléphones IP (v41) : enregistrement auprès de l'IPBX dès le démarrage.
     for (const device of this.network.devices.values()) if (device.sip !== null) this.schedule(0, { type: "sip-start", deviceId: device.id });
     // Couche physique : seuls les câbles sans lien, limités ou hors spécification sont expliqués à 0 s.
-    if ([...this.network.links.values()].some((link) => link.phy.status !== "ok" || link.phy.dsl !== undefined) || this.network.incomplete.length > 0) this.schedule(0, { type: "phy-start" });
+    if ([...this.network.links.values()].some((link) => link.phy.status !== "ok" || link.phy.dsl !== undefined || link.phy.docsis !== undefined) || this.network.incomplete.length > 0) this.schedule(0, { type: "phy-start" });
     this.tree = computeSpanningTree(this.network, this.switchPortUp);
     this.initStp();
     for (const device of this.network.devices.values()) {
@@ -2093,6 +2094,19 @@ export class Simulation {
       case "phy-start":
         this.onPhyStart();
         return;
+      case "docsis-register": {
+        const link = this.network.links.get(value.linkId);
+        if (link?.up && link.docsisRegistrationAt === this.clock && link.phy.docsis === "registering") {
+          delete link.docsisRegistrationAt;
+          if (link.docsisAllowed) {
+            this.setDocsisState(link, "registered");
+            this.linkStateChanged(link, true);
+          } else {
+            this.setDocsisState(link, "refused");
+          }
+        }
+        return;
+      }
       case "cloud-update":
         this.onCloudUpdate(value.deviceId, value.generation);
         return;
@@ -2668,6 +2682,10 @@ export class Simulation {
   /** État initial de la couche physique, expliqué à 0 s : câbles sans lien, à débit limité ou hors spécification. */
   private onPhyStart(): void {
     for (const link of this.network.links.values()) {
+      if (link.phy.docsis !== undefined) {
+        if (link.up) this.startDocsisRegistration(link);
+        else this.setDocsisState(link, "no-signal");
+      }
       if (link.phy.status !== "ok") this.emitPhy(link);
       else if (link.phy.dsl) {
         // Ligne xDSL synchronisée : technologie, affaiblissement et débits estimés, du côté du DSLAM.
@@ -2700,6 +2718,21 @@ export class Simulation {
       };
       this.emit("phy.no-link", params, { device, port: device.portById.get(chain.start.portId) });
     }
+  }
+
+  private setDocsisState(link: RuntimeLink, state: NonNullable<RuntimeLink["phy"]["docsis"]>): void {
+    link.phy = { ...link.phy, docsis: state };
+    for (const segment of link.segments) this.dirtyLinks.add(segment);
+    const modem = link.ends.find((end) => this.device(end.deviceId).model === "MODEM-CABLE");
+    const device = modem ? this.device(modem.deviceId) : undefined;
+    this.emit(`docsis.${state}`, { linkId: link.id }, { device });
+  }
+
+  private startDocsisRegistration(link: RuntimeLink): void {
+    if (!link.up) return;
+    this.setDocsisState(link, "registering");
+    link.docsisRegistrationAt = this.clock + fromSeconds(1);
+    this.schedule(link.docsisRegistrationAt, { type: "docsis-register", linkId: link.id });
   }
 
   /** Explication d'une couche physique limitée, hors spécification ou absente (câble cuivre ou fibre entre modules). */
@@ -5232,6 +5265,13 @@ export class Simulation {
     const intact = link.down.size === 0;
     if (link.up === intact) return;
     link.up = intact;
+    if (link.phy.docsis !== undefined) {
+      if (intact) this.startDocsisRegistration(link);
+      else {
+        delete link.docsisRegistrationAt;
+        this.setDocsisState(link, "no-signal");
+      }
+    }
     // Sans lien physique, couper ou rebrancher le câble ne change rien au réseau.
     if (carries(link) !== carried) this.linkStateChanged(link, up);
     // PoE : un câble coupé prive de courant l'équipement qu'il alimentait (et libère son budget).

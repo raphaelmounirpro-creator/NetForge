@@ -324,6 +324,7 @@ export function connectPorts(
           fiber: fiberLink ? automaticFiber(deviceA, params.a.portId, deviceB, params.b.portId) : null,
           copper: copperLink ? automaticCopperFor(effectiveCopperProfile(deviceA, params.a.portId), effectiveCopperProfile(deviceB, params.b.portId)) : null,
           ...(mediumA === "serial" && mediumB === "serial" ? { serial: { dce: 0 as const, clockBps: 0 as const } } : {}),
+          ...(mediumA === "coax" && mediumB === "coax" ? { docsis: { allowed: true, initialCut: false } } : {}),
           label: null,
           // Ligne de 1 km, ou cordon de 2 m vers la prise téléphone ou modem d'un filtre (v40).
           line: mediumA === "rj11" && mediumB === "rj11" ? defaultLineFor(deviceA.model, params.a.portId, deviceB.model, params.b.portId) : null,
@@ -343,6 +344,15 @@ export function setSerialClock(doc: NfgDocument, params: { deviceId: string; por
   if (clockBps === undefined) return fail(error("serial.invalid-clock", { value: params.clockBps }));
   return commit(doc, { ...doc, topology: { ...doc.topology,
     links: doc.topology.links.map((item) => item.id === link.id ? { ...item, serial: { ...serial, clockBps } } : item),
+  } });
+}
+
+export function setDocsisLink(doc: NfgDocument, params: { linkId: string; allowed?: boolean; initialCut?: boolean }): CommandResult {
+  const link = doc.topology.links.find((item) => item.id === params.linkId);
+  if (!link?.docsis) return fail(error("docsis.link-invalid", { linkId: params.linkId }));
+  const docsis = { allowed: params.allowed ?? link.docsis.allowed, initialCut: params.initialCut ?? link.docsis.initialCut };
+  return commit(doc, { ...doc, topology: { ...doc.topology,
+    links: doc.topology.links.map((item) => item.id === link.id ? { ...item, docsis } : item),
   } });
 }
 

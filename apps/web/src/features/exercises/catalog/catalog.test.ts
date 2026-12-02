@@ -1,5 +1,5 @@
 import { evaluateCriteria, firewallScenario, lanScenario, measurePower, natScenario, ospfScenario, sameDecibel, tracerouteScenario, type Exercise } from "@netforge/engine";
-import { addStaticRoute, configureIpv6Interface, repair, replaceCopperCable, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
+import { addStaticRoute, configureIpv6Interface, repair, replaceCopperCable, setDocsisLink, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { exercises, findExercise, invalidExercises } from "./index";
 
@@ -22,7 +22,7 @@ describe("catalogue des exercices embarqués", () => {
   it("charge tous les exercices sans erreur de format", () => {
     expect(invalidExercises).toEqual([]);
     expect(exercises.map((item) => item.id)).toEqual([
-      "lan-sans-adresse", "retour-manquant", "trajet-interrompu", "paire-ouverte", "voisin-ipv6", "abonne-sans-service", "vlan-absent", "ospf-sans-voisins",
+      "lan-sans-adresse", "retour-manquant", "trajet-interrompu", "paire-ouverte", "voisin-ipv6", "abonne-sans-service", "modem-sans-signal", "vlan-absent", "ospf-sans-voisins",
       "nat-retour", "dmz-sans-zone", "wifi-ssid-et-vlan", "sdwan-sondes",
     ]);
   });
@@ -49,6 +49,13 @@ describe("catalogue des exercices embarqués", () => {
   it("« La paire ouverte » retrouve la connectivité après remplacement du câble", () => {
     const item = exercise("paire-ouverte");
     const fixed = ok(replaceCopperCable(item.project, { linkId: "l2" }));
+    const result = evaluateCriteria(fixed, fixCriteria(item));
+    expect(result.ok && result.results.every((criterion) => criterion.passed)).toBe(true);
+  });
+
+  it("« Le modem sans signal » retrouve la connectivité après rebranchement du coaxial", () => {
+    const item = exercise("modem-sans-signal");
+    const fixed = ok(setDocsisLink(item.project, { linkId: "l2", initialCut: false }));
     const result = evaluateCriteria(fixed, fixCriteria(item));
     expect(result.ok && result.results.every((criterion) => criterion.passed)).toBe(true);
   });

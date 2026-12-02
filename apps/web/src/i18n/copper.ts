@@ -111,6 +111,7 @@ export function phyValues(params: TraceParams): Record<string, string> {
 
 /** Texte du voyant d'un câble : état du lien et débit établis par le moteur. */
 export function ledText(phy: PhyLink, up: boolean): string {
+  if (phy.docsis) return c.docsis[phy.docsis];
   if (!up) return c.led.cut;
   // Câble de ligne qui ne porte que la voix (v40) : pas de débit, la paire continue ou coupée.
   if (phy.voice) return phy.status === "ok" ? c.led.voice : c.led["voice-cut"];
@@ -124,6 +125,7 @@ export function ledText(phy: PhyLink, up: boolean): string {
 
 /** Libellé court du voyant sur le canevas : « 1G », « 100M », « ✕ ». */
 export function ledShort(phy: PhyLink, up: boolean): string {
+  if (phy.docsis) return phy.docsis === "registered" ? c.docsisMark : c.noLinkMark;
   if (phy.voice) return up && phy.status === "ok" ? c.voiceMark : c.noLinkMark;
   const dsl = up ? dslLedShort(phy) : null;
   if (dsl !== null) return dsl;

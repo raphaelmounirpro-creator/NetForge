@@ -113,6 +113,8 @@ const DSL_ENTRIES: readonly Entry[] = [
   { model: "DSLAM-A24", label: t.dslamAdsl, hint: t.dslamAdslHint, icon: Server },
   { model: "DSLAM-V24", label: t.dslamVdsl, hint: t.dslamVdslHint, icon: Server },
   { model: "BOX-DSL", label: t.boxDsl, hint: t.boxDslHint, icon: Router },
+  { model: "CMTS-1", label: t.cmts, hint: t.cmtsHint, icon: Server },
+  { model: "MODEM-CABLE", label: t.cableModem, hint: t.cableModemHint, icon: Router },
   { model: "FILTRE-ADSL", label: t.dslFilter, hint: t.dslFilterHint, icon: Funnel },
 ];
 

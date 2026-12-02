@@ -1,6 +1,7 @@
 import {
   isForwarding,
   isConsoleCable,
+  setDocsisLink,
   disconnect,
   editAnnotation,
   getModel,
@@ -43,6 +44,7 @@ import {
   setLineNumber,
   VOICE_PRIORITY_KINDS,
 } from "@netforge/project";
+import { useIsExercise } from "../../optics/hooks";
 import { formatPhoneNumber } from "../../../i18n/telephony";
 import { PbxExtensionsSection, SipAccountForm, VoicePriorityToggle } from "./SipForms";
 import { ModuleForm } from "./ModuleForm";
@@ -144,7 +146,7 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
         <dt className="text-text-muted">{t.model}</dt>
         <dd className="text-text">{device.model}</dd>
         <dt className="text-text-muted">{t.type}</dt>
-        <dd className="text-text">{t.kind[model.kind]}</dd>
+        <dd className="text-text">{device.model === "CMTS-1" ? t.cmts : device.model === "MODEM-CABLE" ? t.cableModem : t.kind[model.kind]}</dd>
         <dt className="text-text-muted">{t.portsLabel}</dt>
         <dd className="text-text">
           {isOptical(model.kind)
@@ -524,6 +526,7 @@ function DeviceProperties({ projectId, project, device, issues }: { projectId: s
 }
 
 function LinkProperties({ projectId, project, linkId }: { projectId: string; project: OpenProject; linkId: string }) {
+  const exercise = useIsExercise(projectId);
   const link = project.document.topology.links.find((item) => item.id === linkId);
   if (!link) return null;
   const serial = link.serial;
@@ -539,7 +542,7 @@ function LinkProperties({ projectId, project, linkId }: { projectId: string; pro
           </dd>
         ))}
         <dt className="mt-2 text-text-muted">{t.medium}</dt>
-        <dd className="text-text">{serial ? t.linkMediumSerial : isConsoleCable(link) ? t.linkMediumConsole : link.fiber ? t.linkMediumFiber : t.linkMedium}</dd>
+        <dd className="text-text">{link.docsis ? t.linkMediumDocsis : serial ? t.linkMediumSerial : isConsoleCable(link) ? t.linkMediumConsole : link.fiber ? t.linkMediumFiber : t.linkMedium}</dd>
         {serial && dce && (
           <>
             <dt className="mt-2 text-text-muted">{t.serialDce}</dt>
@@ -549,6 +552,46 @@ function LinkProperties({ projectId, project, linkId }: { projectId: string; pro
           </>
         )}
       </dl>
+      {link.docsis && !exercise && (
+        <label className="flex items-center gap-2 text-sm text-text">
+          <input
+            type="checkbox"
+            checked={link.docsis.allowed}
+            disabled={project.access !== "editor"}
+            onChange={(event) => {
+              const allowed = event.target.checked;
+              useLabStore.getState().apply(projectId, (doc) => setDocsisLink(doc, { linkId, allowed }));
+            }}
+          />
+          {t.docsisAllow}
+        </label>
+      )}
+      {link.docsis && !exercise && (
+        <label className="flex items-center gap-2 text-sm text-text">
+          <input
+            type="checkbox"
+            checked={link.docsis.initialCut}
+            disabled={project.access !== "editor"}
+            onChange={(event) => {
+              const initialCut = event.target.checked;
+              useLabStore.getState().apply(projectId, (doc) => setDocsisLink(doc, { linkId, initialCut }));
+            }}
+          />
+          {t.docsisInitialCut}
+        </label>
+      )}
+      {link.docsis && exercise && (
+        <Button
+          size="sm"
+          disabled={project.access !== "editor"}
+          className="self-start"
+          onClick={() => {
+            useLabStore.getState().apply(projectId, (doc) => setDocsisLink(doc, { linkId, initialCut: false }));
+          }}
+        >
+          {t.docsisReconnect}
+        </Button>
+      )}
       {link.copper && (
         <SingleFieldForm
           key={`${link.id}:label:${link.label ?? ""}`}

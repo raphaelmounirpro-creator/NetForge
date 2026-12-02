@@ -120,6 +120,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
   switch (family) {
     case "eth":
     case "nic":
+    case "docsis":
       return "link";
     case "switch":
     case "vlan":

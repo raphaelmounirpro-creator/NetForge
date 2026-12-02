@@ -571,6 +571,9 @@ function checkMedia(link: Link, devices: ReadonlyMap<string, Device>): Issue[] {
   if (a.port.medium === "rj11" && link.line === null) return [error("link.line-missing", { linkId: link.id })];
   if (a.port.medium !== "rj11" && link.line !== null) return [error("link.line-unexpected", { linkId: link.id })];
   if ((a.port.medium === "serial") !== (link.serial !== undefined)) return [error("serial.link-invalid", { linkId: link.id })];
+  if ((a.port.medium === "coax") !== (link.docsis !== undefined) || (link.docsis && a.device.model === b.device.model)) {
+    return [error("docsis.link-invalid", { linkId: link.id })];
+  }
   if (a.port.medium === "console" && ((a.device.model === "CONSOLE-1") === (b.device.model === "CONSOLE-1"))) {
     return [error("serial.console-endpoints", { linkId: link.id })];
   }
