@@ -20,13 +20,26 @@ Pour chaque modèle, conserver dans le référentiel de développement la réfé
 
 ### Profils matériels supplémentaires
 
-Fiches consultées le 2 décembre 2026. Ces trois profils réutilisent les fonctions du moteur NetForge. Les versions logicielles des fabricants et leurs interfaces de gestion ne sont pas reproduites.
+Fiches consultées le 2 décembre 2026. Ces profils réutilisent les fonctions du moteur NetForge. Les versions logicielles des fabricants et leurs interfaces de gestion restent hors du modèle.
 
 | Référence | Profil NetForge | Comportement couvert |
 |---|---|---|
 | Cisco C1000-16T-2G-L | Accès 16T-2G | Seize ports cuivre gigabit, deux emplacements SFP gigabit, commutation locale et découverte LLDP. [Fiche Cisco](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-1000-series-switches/nb-06-cat1k-ser-switch-ds-cte-en.html) |
 | Meraki MS120-8LP-HW | Cloud 8P-2G | Huit ports gigabit PoE+, deux emplacements SFP gigabit, budget de 67 W et configuration via le Cloud Manager simulé. Le relais DHCP du profil réel reste à implémenter. [Fiche Meraki](https://meraki.cisco.com/lib/pdf/meraki_datasheet_ms_family.pdf#page=3) |
 | Fortinet FG-40F | Edge FW 5G | Cinq ports cuivre gigabit assignables aux zones, filtrage à états et NAT. Les ports peuvent recevoir les rôles LAN et WAN dans NetForge. FortiLink et l’accélération matérielle restent hors du modèle. [Fiche Fortinet](https://www.fortinet.com/content/dam/fortinet/assets/data-sheets/pdf/fortigate-fortiwifi-40f-series.pdf#page=11) |
+
+### Gammes étendues dans le catalogue 28
+
+| Références | Couverture NetForge |
+|---|---|
+| Cisco Catalyst 1000 compacts | Les six profils Accès 8T, 8P, 8FP, 16T, 16P et 16FP à deux liaisons montantes couvrent onze références. Les variantes à alimentation externe partagent le profil réseau correspondant. [Fiche Cisco, tableau 1](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-1000-series-switches/nb-06-cat1k-ser-switch-ds-cte-en.html) |
+| Cisco Catalyst 1000 de 24 et 48 ports | Les douze combinaisons gigabit croisent les densités 24/48, les budgets T/P/FP et les liaisons 4G/4X. Les quatre profils FE offrent des ports à 100 Mbit/s et des liaisons montantes gigabit. Un port combo est représenté par un seul emplacement où choisir un module cuivre ou optique. [Fiche Cisco, tableau 1](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-1000-series-switches/nb-06-cat1k-ser-switch-ds-cte-en.html) |
+| Meraki MS120 | Huit profils Cloud couvrent MS120-8, 8LP, 8FP, 24, 24P, 48, 48LP et 48FP. Le Cloud Manager local simule l’adoption et la gestion. Les ports de gestion physiques dédiés des modèles 24 et 48 et leurs modes de gestion constructeur restent hors du modèle. [Fiche MS120](https://documentation.meraki.com/Switching/MS_-_Switches/Product_Information/Overviews_and_Datasheets/MS120_Datasheet) |
+| Meraki MR46 | Point d’accès Cloud 2,5 Gbit/s avec un port RJ45 100/1 000/2 500 Mbit/s et une alimentation PoE+. Les SSID et le trajet Ethernet sont simulés par le moteur Wi-Fi générique. [Fiche MR46](https://documentation.meraki.com/Wireless/Product_Information/Overviews_and_Datasheets/MR46_Datasheet) |
+| FortiSwitch 124F et 148F | Six profils Edge couvrent les variantes sans PoE, PoE partiel et PoE sur tous les ports. Dans NetForge, les ports PoE partiels sont les douze premiers sur la variante 24 et les vingt-quatre premiers sur la variante 48. VLAN, STP et agrégation utilisent les commandes NetForge. [Catalogue FortiSwitch](https://www.fortinet.com/products/ethernet-switches?tab=models-specs) |
+| FortiGate 60F, 61F, 70F et 71F | Un profil Edge 10 ports représente les dix interfaces gigabit configurables. Les quatre références partagent ce profil de réseau. Le stockage, le moteur d’accélération et FortiLink restent hors du modèle. [Ports 60F/61F](https://docs.fortinet.com/document/fortigate/7.2.5/hardware-acceleration/758378/fortigate-60f-and-61f-fast-path-architecture) · [Ports 70F/71F](https://docs.fortinet.com/document/fortigate/7.4.0/hardware-acceleration/749156/fortigate-70f-and-71f-fast-path-architecture) |
+
+Les autres familles des trois constructeurs restent à recenser et à intégrer. Le catalogue 28 ajoute 36 profils avec des caractéristiques réseau distinctes et réutilise des profils quand plusieurs variantes partagent les mêmes interfaces dans le modèle.
 
 ## Intégration dans le laboratoire
 

@@ -233,7 +233,7 @@ export function firewallScenario(options: { dmzZone?: boolean; rejectFirst?: boo
  * journalisée ; 20 WAN → DMZ vers SRV, HTTP ; 30 WAN → DMZ vers SRV, HTTPS,
  * aux heures de bureau ; 40 DMZ → WAN depuis SRV, NAT par la plage PUBLIC.
  */
-export function natScenario(options: { sourceNat?: boolean; clock?: readonly [WeekDay, number]; firewallModel?: "NG-100" | "EDGE-FW-5G" } = {}): NfgDocument {
+export function natScenario(options: { sourceNat?: boolean; clock?: readonly [WeekDay, number]; firewallModel?: "NG-100" | "EDGE-FW-5G" | "EDGE-FW-10P" } = {}): NfgDocument {
   const builder = new ScenarioBuilder("nat", "Pare-feu : NAT et publication")
     .device("pc1", "PC", 80, 120).device("sw1", "S-24", 260, 120)
     .device("fw1", options.firewallModel ?? "NG-100", 460, 220).device("srv", "PC", 300, 400)
@@ -343,7 +343,7 @@ export function vpnScenario(options: { keyMismatch?: boolean; selectorMismatch?:
  * à la place de FW1, R2 avec une route de retour) ; politique de FW1 limitée
  * à HTTPS (canal de gestion bloqué).
  */
-export function cloudScenario(options: { claimed?: boolean; dhcp?: boolean; httpsOnly?: boolean; switchModel?: "SC-24P" | "CLOUD-8P-2G" } = {}): NfgDocument {
+export function cloudScenario(options: { claimed?: boolean; dhcp?: boolean; httpsOnly?: boolean; switchModel?: "SC-24P" | "CLOUD-8P-2G" | "CLOUD-24P-4G" } = {}): NfgDocument {
   const dhcp = options.dhcp === true;
   const gateway = dhcp ? "r1" : "fw1";
   const builder = new ScenarioBuilder("cloud", "Cloud Manager : adoption d'un switch géré")

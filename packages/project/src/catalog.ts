@@ -32,7 +32,7 @@ import type { DslTechnology } from "./dsl.js";
  * Version 21 : deux variantes Campus fixes avec emplacements SFP28.
  * Version 22 : quatre switches Campus compacts avec liaisons montantes cuivre et SFP+.
  */
-export const CATALOG_VERSION = 27;
+export const CATALOG_VERSION = 28;
 
 export const CAMPUS_BAYS = ["4G", "4X", "2Y", "2Q"] as const;
 export type CampusBay = (typeof CAMPUS_BAYS)[number];
@@ -320,6 +320,22 @@ function campusSwitch(portCount: number, poeBudgetW?: number, maxSpeedMbps?: num
   };
 }
 
+function managedAccessSwitch(portCount: number, poeBudgetW?: number): DeviceModelSpec {
+  const { rackUnits: _rackUnits, ...hardware } = campusSwitch(portCount, poeBudgetW, 1000, 0, portCount === 8 ? 2 : 4);
+  return { ...hardware, ...(portCount === 8 ? {} : { rackUnits: 1 }), managed: true, firmware: NETFORGE_FIRMWARE };
+}
+
+function fastAccessSwitch(portCount: number, poeBudgetW?: number): DeviceModelSpec {
+  const base = campusSwitch(portCount, poeBudgetW, 1000);
+  return { ...base, ports: [...rj45Ports("ge", 1, portCount, COPPER_PROFILES.fastSwitch), ...cagePorts("sfp", 1, 4)] };
+}
+
+function edgeAccessSwitch(portCount: number, poePorts = 0, poeBudgetW?: number): DeviceModelSpec {
+  const base = campusSwitch(portCount, poeBudgetW, 10000);
+  if (poeBudgetW === undefined || poePorts === portCount) return base;
+  return { ...base, ports: base.ports.map((port, index) => port.medium === "rj45" && index >= poePorts ? { ...port, poeOut: false } : port) };
+}
+
 function campusCompact(portCount: number, copperUplinks: number, poeBudgetW?: number, multigigPorts = 0, fiberUplinks = 2): DeviceModelSpec {
   const gigabitPorts = portCount - multigigPorts;
   const uplinks = rj45Ports("up", 1, copperUplinks, COPPER_PROFILES.gigabitSwitch).map((port) => ({ ...port, poeOut: false as const }));
@@ -416,6 +432,33 @@ export const DEVICE_MODELS = {
   "CAMPUS-M-48PB": campusModular(48, campusPower48),
   "CAMPUS-M-48PXG": campusModular(48, campusPower48, 8),
   "ACCESS-16T-2G": campusSwitch(16, undefined, 1000, 0, 2),
+  "ACCESS-8T-2G": campusSwitch(8, undefined, 1000, 0, 2),
+  "ACCESS-8P-2G": campusSwitch(8, 67, 1000, 0, 2),
+  "ACCESS-8FP-2G": campusSwitch(8, 120, 1000, 0, 2),
+  "ACCESS-16P-2G": campusSwitch(16, 120, 1000, 0, 2),
+  "ACCESS-16FP-2G": campusSwitch(16, 240, 1000, 0, 2),
+  "ACCESS-24T-4G": campusSwitch(24, undefined, 1000),
+  "ACCESS-24P-4G": campusSwitch(24, 195, 1000),
+  "ACCESS-24FP-4G": campusSwitch(24, 370, 1000),
+  "ACCESS-48T-4G": campusSwitch(48, undefined, 1000),
+  "ACCESS-48P-4G": campusSwitch(48, 370, 1000),
+  "ACCESS-48FP-4G": campusSwitch(48, 740, 1000),
+  "ACCESS-24T-4X": campusSwitch(24, undefined, 10000),
+  "ACCESS-24P-4X": campusSwitch(24, 195, 10000),
+  "ACCESS-24FP-4X": campusSwitch(24, 370, 10000),
+  "ACCESS-48T-4X": campusSwitch(48, undefined, 10000),
+  "ACCESS-48P-4X": campusSwitch(48, 370, 10000),
+  "ACCESS-48FP-4X": campusSwitch(48, 740, 10000),
+  "ACCESS-FE-24T-4G": fastAccessSwitch(24),
+  "ACCESS-FE-24P-4G": fastAccessSwitch(24, 195),
+  "ACCESS-FE-48T-4G": fastAccessSwitch(48),
+  "ACCESS-FE-48P-4G": fastAccessSwitch(48, 370),
+  "EDGE-SW-24T-4X": edgeAccessSwitch(24),
+  "EDGE-SW-24P-4X": edgeAccessSwitch(24, 12, 185),
+  "EDGE-SW-24FP-4X": edgeAccessSwitch(24, 24, 370),
+  "EDGE-SW-48T-4X": edgeAccessSwitch(48),
+  "EDGE-SW-48P-4X": edgeAccessSwitch(48, 24, 370),
+  "EDGE-SW-48FP-4X": edgeAccessSwitch(48, 48, 740),
   "DSLAM-A24": dslam("adsl2+"),
   "DSLAM-V24": dslam("vdsl2"),
   "BOX-DSL": {
@@ -439,12 +482,18 @@ export const DEVICE_MODELS = {
   "TEL-IP": { kind: "ip-phone", namePrefix: "TELIP", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), poeClass: 2 },
   "IPBX-1": { kind: "ipbx", namePrefix: "IPBX", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
   "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE, rackUnits: 1 },
-  "CLOUD-8P-2G": {
-    kind: "switch", namePrefix: "SW", ipCapable: false,
-    ports: [...rj45Ports("ge", 1, 8, COPPER_PROFILES.gigabitSwitch), ...cagePorts("sfp", 1, 2)],
-    cages: { hotSwap: true, maxSpeedMbps: 1000 }, managed: true, poeBudgetW: 67, firmware: NETFORGE_FIRMWARE,
-  },
+  "CLOUD-8T-2G": managedAccessSwitch(8),
+  "CLOUD-8P-2G": managedAccessSwitch(8, 67),
+  "CLOUD-8FP-2G": managedAccessSwitch(8, 124),
+  "CLOUD-24T-4G": managedAccessSwitch(24),
+  "CLOUD-24P-4G": managedAccessSwitch(24, 370),
+  "CLOUD-48T-4G": managedAccessSwitch(48),
+  "CLOUD-48P-4G": managedAccessSwitch(48, 370),
+  "CLOUD-48FP-4G": managedAccessSwitch(48, 740),
   "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
+  "CLOUD-AP-2G5": { kind: "ap", namePrefix: "AP", ipCapable: false,
+    ports: rj45Ports("eth", 0, 0, { ...COPPER_PROFILES.gigabitHost, speeds: [100, 1000, 2500] }),
+    managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
   "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
   "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
   "R-SERIAL": { kind: "router", namePrefix: "R", ipCapable: true, rackUnits: 1, ports: [
@@ -466,6 +515,7 @@ export const DEVICE_MODELS = {
   },
   "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
   "EDGE-FW-5G": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 4, COPPER_PROFILES.gigabitHost) },
+  "EDGE-FW-10P": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 9, COPPER_PROFILES.gigabitHost) },
   "OLT-16": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 16, "SC/UPC"), optical: "gpon-b+-olt", rackUnits: 2 },
   "OLT-XGS-8": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 8, "SC/UPC"), optical: "xgs-pon-n1-olt", rackUnits: 1 },
   "ONT-1G": { kind: "ont", namePrefix: "ONT", ipCapable: false, ports: [{ id: "pon", medium: "fiber", speedMbps: 0, connector: "SC/APC" }], optical: "gpon-b+-ont" },

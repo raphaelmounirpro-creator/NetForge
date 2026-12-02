@@ -5,6 +5,13 @@ import { setPonAuthorization, connectDevices, setDhcpPool, setDnsRecord, setInte
 import { parseNfgText, parseNfgValue, serializeNfg } from "./io.js";
 import { expectOk, projectWith } from "./test-helpers.js";
 
+it("importe le format v61 et préserve le câblage et les modèles déjà placés", () => {
+  const doc = projectWith(["term", "CONSOLE-1"], ["r1", "R-SERIAL"], ["sw1", "CLOUD-8P-2G"]);
+  const wired = expectOk(connectDevices(doc, { aDeviceId: "term", bDeviceId: "r1", linkId: "l1" }));
+  const result = parseNfgValue({ ...wired, schemaVersion: 61, models: { catalog: 27 } });
+  expect(result.ok && result.document).toEqual(wired);
+});
+
 it("importe le format v60 et conserve les équipements et les câbles Ethernet", () => {
   const doc = projectWith(["pc1", "PC"], ["r1", "R-200"]);
   const wired = expectOk(connectDevices(doc, { aDeviceId: "pc1", bDeviceId: "r1", linkId: "l1" }));

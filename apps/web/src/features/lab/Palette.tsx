@@ -65,6 +65,49 @@ const IP_ENTRIES: readonly Entry[] = [
   { model: "LAPTOP-1", label: t.laptop, hint: t.laptopHint, icon: Laptop },
 ];
 
+const ACCESS_MODELS = [
+  "ACCESS-8T-2G", "ACCESS-8P-2G", "ACCESS-8FP-2G", "ACCESS-16P-2G", "ACCESS-16FP-2G",
+  "ACCESS-24T-4G", "ACCESS-24P-4G", "ACCESS-24FP-4G", "ACCESS-48T-4G", "ACCESS-48P-4G", "ACCESS-48FP-4G",
+  "ACCESS-24T-4X", "ACCESS-24P-4X", "ACCESS-24FP-4X", "ACCESS-48T-4X", "ACCESS-48P-4X", "ACCESS-48FP-4X",
+  "ACCESS-FE-24T-4G", "ACCESS-FE-24P-4G", "ACCESS-FE-48T-4G", "ACCESS-FE-48P-4G",
+] as const satisfies readonly DeviceModelId[];
+const MANAGED_MODELS = [
+  "CLOUD-8T-2G", "CLOUD-8FP-2G", "CLOUD-24T-4G", "CLOUD-24P-4G", "CLOUD-48T-4G", "CLOUD-48P-4G", "CLOUD-48FP-4G",
+] as const satisfies readonly DeviceModelId[];
+const EDGE_MODELS = [
+  "EDGE-SW-24T-4X", "EDGE-SW-24P-4X", "EDGE-SW-24FP-4X", "EDGE-SW-48T-4X", "EDGE-SW-48P-4X", "EDGE-SW-48FP-4X",
+] as const satisfies readonly DeviceModelId[];
+
+function vendorSwitchEntry(model: DeviceModelId, prefix: string, label: string): Entry {
+  const hardware = getModel(model);
+  const ports = hardware.ports.filter(({ medium }) => medium === "rj45");
+  const cages = hardware.ports.filter(({ medium }) => medium === "sfp");
+  return {
+    model,
+    label: fill(label, { reference: model.slice(prefix.length) }),
+    hint: fill(t.vendorSwitchHint, {
+      ports: ports.length, rate: ports[0]?.speedMbps === 100 ? t.vendorFast : t.vendorGigabit,
+      uplinks: cages.length, module: hardware.cages?.maxSpeedMbps === 10000 ? "SFP+" : "SFP",
+      poe: hardware.poeBudgetW === undefined ? "" : fill(t.vendorPoeHint, {
+        ports: ports.filter(({ poeOut }) => poeOut !== false).length, budget: hardware.poeBudgetW,
+      }),
+    }),
+    icon: Network,
+  };
+}
+
+const VENDOR_ENTRIES: readonly { title: string; entries: readonly Entry[] }[] = [
+  { title: t.vendorCisco, entries: ACCESS_MODELS.map((model) => vendorSwitchEntry(model, "ACCESS-", t.vendorAccess)) },
+  { title: t.vendorMeraki, entries: [
+    ...MANAGED_MODELS.map((model) => vendorSwitchEntry(model, "CLOUD-", t.vendorCloud)),
+    { model: "CLOUD-AP-2G5", label: t.vendorAp, hint: t.vendorApHint, icon: RadioTower },
+  ] },
+  { title: t.vendorFortinet, entries: [
+    ...EDGE_MODELS.map((model) => vendorSwitchEntry(model, "EDGE-SW-", t.vendorEdge)),
+    { model: "EDGE-FW-10P", label: t.vendorFirewall, hint: t.vendorFirewallHint, icon: BrickWall },
+  ] },
+];
+
 /** Accès xDSL : DSLAM côté central, modem côté abonné. */
 const DSL_ENTRIES: readonly Entry[] = [
   { model: "DSLAM-A24", label: t.dslamAdsl, hint: t.dslamAdslHint, icon: Server },
@@ -186,6 +229,18 @@ export function Palette({ projectId, project }: { projectId: string; project: Op
             </li>
           ))}
         </ul>
+        {VENDOR_ENTRIES.map(({ title, entries }) => (
+          <details key={title} className="mt-3 rounded-md border border-border px-3 py-2">
+            <summary className="cursor-pointer text-xs font-semibold text-text">{title}</summary>
+            <ul className="mt-2 flex flex-col gap-2">
+              {entries.map((entry) => (
+                <li key={entry.model}>
+                  <EntryButton projectId={projectId} entry={entry} editable={editable} />
+                </li>
+              ))}
+            </ul>
+          </details>
+        ))}
         <h3 className="mt-4 text-xs font-semibold text-text">{t.groupCabling}</h3>
         <ul className="mt-2 flex flex-col gap-2">
           {CABLING_ENTRIES.map((entry) => (

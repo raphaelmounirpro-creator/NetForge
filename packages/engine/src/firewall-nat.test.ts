@@ -21,7 +21,7 @@ const firewall = (sim: Simulation) => {
 };
 
 describe("NAT source", () => {
-  it.each(["NG-100", "EDGE-FW-5G"] as const)("%s traduit la source vers l'adresse WAN et détraduit la réponse", (firewallModel) => {
+  it.each(["NG-100", "EDGE-FW-5G", "EDGE-FW-10P"] as const)("%s traduit la source vers l'adresse WAN et détraduit la réponse", (firewallModel) => {
     const sim = start(natScenario({ firewallModel }));
     const view = connect(sim, "pc1", "198.51.100.10", 80);
     const trace = settle(sim);

@@ -1,6 +1,22 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
+test("la palette expose les nouvelles gammes Cisco, Meraki et Fortinet", async ({ page }) => {
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(fileURLToPath(new URL("./fixtures/stp-triangle.nfg.json", import.meta.url)));
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  for (const [family, item] of [
+    ["Cisco · commutateurs d’accès", /^Switch Accès 48FP-4X /],
+    ["Meraki · commutateurs et Wi-Fi", /^Switch Cloud 24P-4G /],
+    ["Fortinet · commutateurs et pare-feu", /^Pare-feu Edge 10 ports /],
+  ] as const) {
+    const section = page.getByText(family, { exact: true });
+    await section.click();
+    await expect(page.getByRole("button", { name: item })).toBeVisible();
+    await section.click();
+  }
+});
+
 test("LLDP découvre un voisin direct sur deux switches configurés à la console", async ({ page }) => {
   await page.goto("/projets");
   await page.getByTestId("import-input").setInputFiles(fileURLToPath(new URL("./fixtures/stp-triangle.nfg.json", import.meta.url)));

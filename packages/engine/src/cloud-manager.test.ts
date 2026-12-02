@@ -16,7 +16,7 @@ const controllerOf = (sim: Simulation) => sim.snapshot().devices.find((device) =
 const expectedVersion = cloudConfigVersion({ site: "Lyon", ports: { ge4: { mode: "access", vlan: 20 } } });
 
 describe("Cloud Manager : adoption par numéro de série", () => {
-  it.each(["SC-24P", "CLOUD-8P-2G"] as const)("%s joint le contrôleur par le réseau simulé et applique la configuration reçue", (switchModel) => {
+  it.each(["SC-24P", "CLOUD-8P-2G", "CLOUD-24P-4G"] as const)("%s joint le contrôleur par le réseau simulé et applique la configuration reçue", (switchModel) => {
     const sim = start(cloudScenario({ switchModel }));
     const trace = settle(sim);
     expect(find(trace, "cloud.checkin-sent", "sw1").map((entry) => [entry.params["serial"], entry.params["controller"]])).toEqual([["NFS-0000-0001", "198.51.100.10"]]);

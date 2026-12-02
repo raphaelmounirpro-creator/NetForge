@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 61,
+  "schemaVersion": 62,
   "models": {
-    "catalog": 27
+    "catalog": 28
   },
   "metadata": {
     "id": "scenario-routed",

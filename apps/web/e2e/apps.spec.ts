@@ -125,6 +125,7 @@ test("SNMP : lire la durée de fonctionnement d’un agent UDP configuré", asyn
   await line(page, "server add udp 161");
   await expect(log(page)).toContainText("Configuration appliquée au projet.");
   await page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration", exact: true }).click();
+  await expect(actions(page).getByRole("button", { name: "Tester la connexion", exact: true })).toBeEnabled();
   await consoleOf(page, "PC1");
   await line(page, "connect 10.0.0.10 161 udp");
   await finish(page);

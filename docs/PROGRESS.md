@@ -1,5 +1,11 @@
 # Suivi d'avancement
 
+### Catalogue Cisco, Meraki et Fortinet · 2026-12-02
+
+Le format v62 et le catalogue 28 ajoutent 36 profils. Les variantes documentées de Catalyst 1000 et MS120, le point d’accès MR46, six FortiSwitch et un profil de pare-feu dix ports rejoignent la palette. Les tests vérifient un trajet à 10 Gbit/s, la répartition des ports PoE, l’adoption du switch géré et le NAT. [Correspondances et sources](constructeurs.md#gammes-étendues-dans-le-catalogue-28)
+
+Le lint, le typage et les builds ont réussi. Les 1 122 tests automatisés sont passés en deux passes, dont 58 tests API après relance isolée de PostgreSQL. Les 113 parcours généraux Edge et les cinq parcours hors ligne ont ensuite réussi. La relance Edge a validé l’attente de chargement dans le parcours SNMP et la sélection du bon message d’état dans le parcours série.
+
 ### Câbles série et console · 2026-12-02
 
 Le format v61 et le catalogue 27 ajoutent un routeur WAN série et un terminal de console. Le moteur transporte IPv4 sur une liaison point à point cadencée par l’extrémité DCE. Les tests comparent les délais à deux débits et vérifient le comportement sans horloge. Le terminal ouvre la console du routeur par câble dédié. [Configuration et limites](protocols/serie-console.md)
