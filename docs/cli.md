@@ -55,6 +55,7 @@ Lorsque le lien local du prochain saut est utilisable sur plusieurs ports, indiq
 | | `show vlans` (switch) | Ports d'accès par VLAN, puis trunks (VLAN natif, VLAN autorisés) |
 | | `show spanning-tree` (switch) | Racine élue, port racine, puis rôle, état et coût de chaque port |
 | | `show lldp neighbors` (switch, routeur) | Voisins directs découverts, ports, MAC et échéance dans le temps simulé |
+| | `show etherchannel summary` (switch) | Capacité active des agrégats et état de leurs membres |
 | | `show dhcp` (routeur) | Plages et baux calculés par le moteur |
 | | `show dns` (routeur) | Noms enregistrés et réponses données par le service DNS (calculés par le moteur) |
 | | `show rip` (routeur) | Interfaces RIP, prochaine annonce et table RIP (métrique, prochain saut, expiration) calculées par le moteur |
@@ -85,6 +86,7 @@ Lorsque le lien local du prochain saut est utilisable sur plusieurs ports, indiq
 | | `dhcp pool <début> <fin> [gateway <passerelle>] [lease <durée>]` (routeur) | Plage de l'interface ; défauts : adresse de l'interface, bail de 1 jour |
 | | `dhcp clear` (routeur) | Retire la plage de l'interface |
 | | `ip helper-address <serveur>` / `no ip helper-address` (routeur) | Configure ou retire le serveur destinataire des diffusions DHCP de ce réseau. |
+| | `channel-group <1…64> mode on` / `no channel-group` (switch) | Ajoute ou retire le port d’un agrégat statique. |
 | | `rip enable` / `rip passive` / `rip disable` (routeur) | Interface active dans RIP / réseau annoncé sans message RIP / retirée de RIP (interface adressée) |
 | | `ospf enable` / `ospf passive` / `ospf disable` (routeur) | Interface active dans OSPF, zone 0 / réseau décrit sans paquet OSPF / retirée d'OSPF (interface adressée ; coût et priorité conservés) |
 | | `vrrp <vrid> <adresse> [priority <priorité>] [preempt on\|off]` / `vrrp clear` (routeur) | Groupe VRRP de l'interface : VRID 1 à 255, adresse virtuelle du réseau de l'interface, priorité 1 à 254 (100 par défaut), préemption (activée par défaut) / retrait |

@@ -151,6 +151,14 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
     case "show-lldp":
       runtime((names) => (view ? showLldp(view, names) : []));
       return;
+    case "show-etherchannel":
+      runtime(() => view?.linkAggregation?.length
+        ? view.linkAggregation.flatMap(({ group, capacityMbps, members }) => [
+          fill(t.lagGroup, { group, capacityMbps }),
+          ...members.map(({ portId, status }) => fill(t.lagMember, { portId, status: t.lagStates[status] })),
+        ])
+        : [t.lagNone]);
+      return;
     case "show-dhcp":
       runtime((names) => (view ? showDhcp(view, names) : []));
       return;

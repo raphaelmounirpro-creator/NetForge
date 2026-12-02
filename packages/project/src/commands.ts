@@ -709,6 +709,24 @@ export function setDhcpRelayPool(doc: NfgDocument, params: { deviceId: string; r
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, dhcpRelayPools } } });
 }
 
+/** Membre d’un groupe Ethernet statique, ou null pour le retirer. */
+export function setLinkAggregation(doc: NfgDocument, params: { deviceId: string; portId: string; group: number | null }): CommandResult {
+  const { deviceId, portId, group } = params;
+  const device = findDevice(doc, deviceId);
+  if (!device) return deviceNotFound(deviceId);
+  const details = { deviceId, deviceName: device.name, portId };
+  if (getModel(device.model).kind !== "switch") return fail(error("config.switchports-not-supported", details));
+  if (isManagedModel(device.model)) return fail(error("cloud.managed-device", details));
+  if (!getModel(device.model).ports.some((port) => port.id === portId) && !isCage(device, portId)) {
+    return fail(error("config.unknown-port", details));
+  }
+  if (group !== null && (!Number.isInteger(group) || group < 1 || group > 64)) return fail(error("lag.invalid-group", { group }));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  const { [portId]: _previous, ...other } = config.linkAggregation ?? {};
+  const linkAggregation = group === null ? other : { ...other, [portId]: group };
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [deviceId]: { ...config, linkAggregation } } });
+}
+
 /** Filtrage DHCP actif avec la liste des ports de confiance, ou null pour le désactiver. */
 export function setDhcpGuard(doc: NfgDocument, params: { deviceId: string; trustedPorts: readonly string[] | null }): CommandResult {
   const { deviceId, trustedPorts } = params;

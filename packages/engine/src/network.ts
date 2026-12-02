@@ -59,6 +59,7 @@ import { ipv6Addresses } from "./ipv6-lan.js";
 import { assignMacs, haVirtualMac, type MacAddress } from "./mac.js";
 import { resolveLinePhy, resolveOpticalPhy, resolvePhy, unprofiledPhy, VOICE_CUT_PHY, VOICE_PHY, type PhyLink } from "./phy.js";
 import { buildTelephony, type RuntimeTelephony } from "./telephony.js";
+import { buildAggregation, type Aggregation } from "./aggregation.js";
 import { chainCableModel, type CableModel } from "./wiring.js";
 import type { SimTime } from "./time.js";
 
@@ -310,6 +311,7 @@ export interface RuntimeNetwork {
   /** Équipements dans l'ordre de leur identifiant (ordre stable, indépendant du document). */
   readonly devices: ReadonlyMap<string, RuntimeDevice>;
   readonly links: ReadonlyMap<string, RuntimeLink>;
+  readonly aggregation: Aggregation;
   /** Modules insérés, par « équipement/port » (v38) ; modifiés par un remplacement à chaud. */
   readonly modules: Map<string, ModuleId>;
   /** Lien d'exécution de chaque câble cuivre du document qui en fait partie (v36). */
@@ -664,7 +666,7 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
       }
     : null;
   const positions = new Map(Object.entries(doc.layout.devices).map(([id, position]) => [id, { x: position.x, y: position.y }] as const));
-  return { devices, links, modules, linkOfSegment, looseSegments: looseSegments.sort(), incomplete, voiceSegments, telephony: buildTelephony(doc), cloud, positions };
+  return { devices, links, aggregation: buildAggregation(doc, devices, links), modules, linkOfSegment, looseSegments: looseSegments.sort(), incomplete, voiceSegments, telephony: buildTelephony(doc), cloud, positions };
 }
 
 /** Identifiant de politique des règles du VPN intersites automatique (hors de la plage des politiques saisies). */

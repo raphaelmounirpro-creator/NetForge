@@ -1,4 +1,4 @@
-import { appsScenario, iotScenario, bgpScenario, dhcpScenario, dhcpRelayScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, remoteAccessScenario, haScenario, domainsScenario, cloudScenario, wifiScenario, multiSiteScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario, copperScenario, cableFaultScenario, patchingScenario, moduleScenario, dslScenario, phoneScenario, sipScenario, voiceQosScenario } from "@netforge/engine";
+import { aggregationScenario, appsScenario, iotScenario, bgpScenario, dhcpScenario, dhcpRelayScenario, firewallScenario, natScenario, securityScenario, sdwanScenario, vpnScenario, remoteAccessScenario, haScenario, domainsScenario, cloudScenario, wifiScenario, multiSiteScenario, dnsScenario, ftthScenario, xgsPonScenario, ospfAreasScenario, ospfLanScenario, ospfScenario, performanceScenario, ripScenario, vrrpScenario, routedScenario, stpTriangleScenario, switchLoopScenario, twoRoutersScenario, vlanScenario, copperScenario, cableFaultScenario, patchingScenario, moduleScenario, dslScenario, phoneScenario, sipScenario, voiceQosScenario } from "@netforge/engine";
 import { parseNfgText, serializeNfg, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 
@@ -23,6 +23,7 @@ const expected: Record<string, NfgDocument> = {
   "xgs-pon.nfg.json": xgsPonScenario(),
   "vlan.nfg.json": vlanScenario(),
   "stp-triangle.nfg.json": stpTriangleScenario(),
+  "aggregation.nfg.json": aggregationScenario({ configured: false }),
   "apps.nfg.json": appsScenario(),
   "iot.nfg.json": iotScenario(),
   "firewall.nfg.json": firewallScenario(),

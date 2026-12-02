@@ -138,6 +138,7 @@ import { Prng } from "./prng.js";
 import { EventQueue } from "./queue.js";
 import { lookup, routeCidr, routingTable, type Route } from "./routing.js";
 import { bridgeIdOf, computeSpanningTree, formatBridgeId, stableState, stpPortKey, type SpanningTree, type StpRole, type StpState } from "./stp.js";
+import { aggregatePortKey, selectAggregateMember } from "./aggregation.js";
 import { MAX_SIM_TIME, fromMilliseconds, fromSeconds, type SimTime } from "./time.js";
 import type { Diagnostic, TraceCode, TraceEntry, TraceParams } from "./trace.js";
 import type {
@@ -1363,7 +1364,7 @@ export class Simulation {
     for (const device of this.network.devices.values()) if (device.sip !== null) this.schedule(0, { type: "sip-start", deviceId: device.id });
     // Couche physique : seuls les câbles sans lien, limités ou hors spécification sont expliqués à 0 s.
     if ([...this.network.links.values()].some((link) => link.phy.status !== "ok" || link.phy.dsl !== undefined) || this.network.incomplete.length > 0) this.schedule(0, { type: "phy-start" });
-    this.tree = computeSpanningTree(this.network, this.isUp);
+    this.tree = computeSpanningTree(this.network, this.switchPortUp);
     this.initStp();
     for (const device of this.network.devices.values()) {
       if (this.configurations[device.id]?.lldp) this.lldpNeighbors.set(device.id, new Map());
@@ -5286,9 +5287,16 @@ export class Simulation {
   // ---------------------------------------------------------------- Spanning Tree
 
   private stpForwards(device: RuntimeDevice, port: RuntimePort): boolean {
-    const stp = this.stpPorts.get(stpPortKey(device.id, port.portId));
+    const leader = this.network.aggregation.ports.get(aggregatePortKey(port))?.leader ?? port;
+    const stp = this.stpPorts.get(stpPortKey(device.id, leader.portId));
     return !stp || stp.state === "forwarding";
   }
+
+  private switchPortUp = (port: RuntimePort): boolean => {
+    const aggregate = this.network.aggregation.ports.get(aggregatePortKey(port));
+    if (aggregate) return aggregate.leader === port && aggregate.members.some(this.isUp);
+    return !this.network.aggregation.suspended.has(port.linkId ?? "") && this.isUp(port);
+  };
 
   /** État initial : le réseau démarre convergé (simplification documentée). */
   private initStp(): void {
@@ -5306,7 +5314,7 @@ export class Simulation {
    * topologie, simplification du vieillissement accéléré de 802.1D).
    */
   private recomputeStp(): void {
-    const next = computeSpanningTree(this.network, this.isUp);
+    const next = computeSpanningTree(this.network, this.switchPortUp);
     const delay = this.parameters.stpForwardDelay;
     let rolesChanged = false;
     for (const [key, port] of next.ports) {
@@ -5457,11 +5465,18 @@ export class Simulation {
       this.schedule(this.clock + this.parameters.hostLatency, { type: "mgmt-out", deviceId: device.id, frame: bare, exchange });
       return true;
     }
-    const port = logical.parent === null ? logical : (device.portById.get(logical.parent) ?? logical);
+    const physical = logical.parent === null ? logical : (device.portById.get(logical.parent) ?? logical);
+    const aggregate = this.network.aggregation.ports.get(aggregatePortKey(physical));
+    const port = aggregate ? selectAggregateMember(aggregate.members.filter(this.isUp), untagged.source, untagged.destination) : physical;
+    if (!port || (port.linkId && this.network.aggregation.suspended.has(port.linkId))) {
+      this.emit("lag.unavailable", { linkId: physical.linkId }, { device, port: physical, exchange, pdu: untagged });
+      return false;
+    }
     const tag = this.tagFor(device, logical, vlan);
     const { vlan: _previous, ...bare } = untagged;
     const frame: EthernetFrame = tag === null ? bare : { ...bare, vlan: tag };
     const where = { device, port, exchange, pdu: frame };
+    if (aggregate) this.emit("lag.member", { aggregatePort: aggregate.leader.portId, portId: port.portId }, where);
     if (port.linkId === null) {
       this.emit("eth.no-link", {}, where);
       return false;
@@ -5565,11 +5580,17 @@ export class Simulation {
       this.emit("eth.lost-in-transit", { linkId }, { device, port, exchange, pdu: frame });
       return;
     }
+    if (this.network.aggregation.suspended.has(linkId)) {
+      this.emit("lag.unavailable", { linkId }, { device, port, exchange, pdu: frame });
+      return;
+    }
     if (isBridge(device.kind)) {
       const vlan = this.classify(device, port, frame, exchange);
       if (vlan === null) return;
       // STP : un port qui ne transmet pas écarte la trame (en apprentissage, il retient la source).
-      const stp = this.stpPorts.get(stpPortKey(device.id, port.portId));
+      const aggregate = this.network.aggregation.ports.get(aggregatePortKey(port));
+      const bridgePort = aggregate?.leader ?? port;
+      const stp = this.stpPorts.get(stpPortKey(device.id, bridgePort.portId));
       const config = this.configurations[device.id];
       const trusted = config?.dhcpTrustedPorts;
       const packet = frame.payload;
@@ -5588,11 +5609,15 @@ export class Simulation {
           return;
         }
       }
-      const limit = config?.macLimits?.[portId];
+      const memberLimits = aggregate?.members.flatMap((member) => {
+        const memberLimit = config?.macLimits?.[member.portId];
+        return memberLimit === undefined ? [] : [memberLimit];
+      }) ?? [];
+      const limit = memberLimits.length > 0 ? Math.min(...memberLimits) : config?.macLimits?.[portId];
       if (limit !== undefined && (!stp || stp.state === "learning" || stp.state === "forwarding")) {
         const learned = new Set<MacAddress>();
         for (const entry of this.state(device.id).macTable.values()) {
-          if (entry.portId === portId) learned.add(entry.mac);
+          if (entry.portId === bridgePort.portId) learned.add(entry.mac);
         }
         if (!learned.has(frame.source) && learned.size >= limit) {
           this.emit("switch.mac-limit", { mac: frame.source, limit, linkId }, { device, port, exchange, pdu: frame });
@@ -5600,11 +5625,11 @@ export class Simulation {
         }
       }
       if (stp && stp.state !== "forwarding") {
-        if (stp.state === "learning") this.learnMac(device, this.state(device.id), port, frame.source, vlan, { device, port, exchange, pdu: frame });
+        if (stp.state === "learning") this.learnMac(device, this.state(device.id), bridgePort, frame.source, vlan, { device, port, exchange, pdu: frame });
         this.emit("stp.discarded", { state: stp.state, role: stp.role }, { device, port, exchange, pdu: frame });
         return;
       }
-      this.switchFrame(device, port, frame, exchange, vlan);
+      this.switchFrame(device, bridgePort, frame, exchange, vlan);
       return;
     }
     this.receiveOnHost(device, port, frame, exchange);
@@ -5734,7 +5759,7 @@ export class Simulation {
     const outPorts = device.ports.filter(
       (port) => {
         const switchport = this.switchportOf(device, port);
-        return port !== ingress && this.isUp(port) && (switchport === null || carriesVlan(switchport, vlan)) && this.stpForwards(device, port);
+        return port !== ingress && this.switchPortUp(port) && (switchport === null || carriesVlan(switchport, vlan)) && this.stpForwards(device, port);
       },
     );
     this.emit(code, { mac: frame.destination, outPorts: outPorts.map((port) => port.portId).join(", "), count: outPorts.length, vlan }, {
@@ -10426,13 +10451,34 @@ export class Simulation {
     };
   }
 
+  private linkAggregationView(device: RuntimeDevice): DeviceView["linkAggregation"] {
+    const config = this.configurations[device.id]?.linkAggregation;
+    if (!config) return undefined;
+    const groups = new Map<number, { portId: string; status: "active" | "down" | "suspended"; speed: number }[]>();
+    for (const [portId, group] of Object.entries(config)) {
+      const port = device.portById.get(portId);
+      const link = port?.linkId ? this.network.links.get(port.linkId) : undefined;
+      const status = link && this.network.aggregation.suspended.has(link.id) ? "suspended" : port && this.isUp(port) ? "active" : "down";
+      const members = groups.get(group) ?? [];
+      members.push({ portId, status, speed: status === "active" ? (link?.phy.speedMbps ?? port?.speedMbps ?? 0) : 0 });
+      groups.set(group, members);
+    }
+    return [...groups].sort(([a], [b]) => a - b).map(([group, members]) => ({
+      group,
+      capacityMbps: members.reduce((total, port) => total + port.speed, 0),
+      members: members.map(({ portId, status }) => ({ portId, status })),
+    }));
+  }
+
   private deviceView(device: RuntimeDevice): DeviceView {
     const state = this.state(device.id);
     const aging = this.parameters.macAgingTime;
     const lifetime = this.arpLifetime(device);
     const ipv6 = device.kind === "pc" || canRouteIpv6(device.model as DeviceModelId) ? this.ipv6Table(device) : null;
     const ospfv3 = ipv6 ? this.ospfv3View(device, ipv6.database) : undefined;
+    const linkAggregation = this.linkAggregationView(device);
     return {
+      ...(linkAggregation ? { linkAggregation } : {}),
       ...(ipv6 ? { ipv6: {
         interfaces: device.ports.filter((port) => port.role === "svi" || !port.internal).map((port) => ({
           portId: port.portId, up: this.isUp(port), addresses: port.ipv6 ?? [],

@@ -14,6 +14,36 @@ const runtime = (page: Page) => page.getByRole("complementary", { name: "État d
 const dockTab = (page: Page, name: string) => page.getByRole("tablist", { name: "Résultats de la simulation" }).getByRole("tab", { name });
 const dock = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });
 
+test("EtherChannel répartit les liens et conserve le ping après une coupure", async ({ page }) => {
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(fixture("aggregation.nfg.json"));
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await dockTab(page, "Console").click();
+  const devices = dock(page).getByLabel("Équipement", { exact: true });
+  const prompt = dock(page).getByRole("textbox");
+  const line = async (command: string) => {
+    await prompt.fill(command);
+    await prompt.press("Enter");
+  };
+  for (const device of ["SW1", "SW2"]) {
+    await devices.selectOption({ label: device });
+    for (const command of ["configure", "interface ge23", "channel-group 1 mode on", "exit", "interface ge24", "channel-group 1 mode on", "end"]) await line(command);
+  }
+  await page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration", exact: true }).click();
+  await line("show etherchannel summary");
+  const output = dock(page).getByRole("log");
+  await expect(output).toContainText("Groupe 1 · 2000 Mbit/s actifs");
+  await actions(page).getByRole("button", { name: /^Couper le câble (SW1 ge23 ↔ SW2 ge23|SW2 ge23 ↔ SW1 ge23)$/ }).click();
+  await line("show etherchannel summary");
+  await expect(output).toContainText("Groupe 1 · 1000 Mbit/s actifs");
+  await expect(output).toContainText("ge23 · coupé ou débranché");
+  await devices.selectOption({ label: "PC1" });
+  await line("ping 192.0.2.13 -n 1");
+  await bar(page).getByRole("button", { name: "Terminer les échanges", exact: true }).click();
+  await expect(dock(page).getByRole("log")).toContainText("1 envoyé(s), 1 reçu(s), 0 perdu(s)");
+});
+
 test("RSTP : le port alternatif bascule sans attendre et le ping réussit", async ({ page }) => {
   await page.goto("/projets");
   await page.getByTestId("import-input").setInputFiles(fixture("stp-triangle.nfg.json"));

@@ -643,6 +643,11 @@ export interface ExchangeView {
 }
 
 export interface DeviceView {
+  readonly linkAggregation?: readonly {
+    group: number;
+    capacityMbps: number;
+    members: readonly { portId: string; status: "active" | "down" | "suspended" }[];
+  }[];
   readonly ipv6?: {
     readonly interfaces: readonly { portId: string; up: boolean; addresses: readonly { address: string; prefixLength: number }[] }[];
     readonly neighbors: readonly { portId: string; address: string; mac: string }[];

@@ -1,5 +1,11 @@
 # Suivi d'avancement
 
+### Agrégation statique Ethernet · 2026-12-02
+
+Le format v60 ajoute les groupes Ethernet statiques sur les switches. Les tests moteur vérifient la répartition des flux sur deux câbles, la suspension si les extrémités sont incompatibles et le maintien du trafic après une coupure. Spanning Tree traite le groupe comme un seul segment. [Configuration et limites](protocols/agregation.md)
+
+`pnpm check` a réussi avec 1 112 tests, dont 58 sur PostgreSQL. Six parcours Edge ont aussi réussi. Le parcours d’agrégation constate le passage de 2 Gbit/s à 1 Gbit/s et vérifie que le ping traverse le membre restant.
+
 ### DHCPv6 avec attribution d’adresse · 2026-12-02
 
 Le format v59 ajoute un client et un serveur DHCPv6 sur le même LAN. Le poste obtient une adresse après Solicit, Advertise, Request, Reply et DAD. Le moteur vérifie l’épuisement de la plage, le renouvellement et le retrait de l’adresse expirée. Le journal affiche le bail et la console permet de vérifier l’adresse. [Configuration et limites](protocols/ipv6.md#dhcpv6-avec-attribution-dadresse)

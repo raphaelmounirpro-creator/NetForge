@@ -121,6 +121,8 @@ export const TRACE_CODES = [
   "stp.topology-change",
   "lldp.learned",
   "lldp.expired",
+  "lag.member",
+  "lag.unavailable",
   "ntp.sample",
   "snmp.read",
   // UDP et DHCP

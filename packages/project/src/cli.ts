@@ -80,6 +80,7 @@ import {
   setVrrpGroup,
   setStp,
   setLldp,
+  setLinkAggregation,
   setSwitchport,
   setMacLimit,
   setDhcpGuard,
@@ -138,6 +139,7 @@ export type CliRequest =
   | { readonly kind: "show-vlans" }
   | { readonly kind: "show-stp" }
   | { readonly kind: "show-lldp" }
+  | { readonly kind: "show-etherchannel" }
   | { readonly kind: "show-dhcp" }
   | { readonly kind: "show-dns" }
   | { readonly kind: "show-rip" }
@@ -1027,6 +1029,47 @@ const COMMANDS: readonly CommandSpec[] = [
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-vlans" } }),
+  },
+  {
+    id: "show-etherchannel",
+    words: ["show", "etherchannel", "summary"],
+    syntax: "",
+    modes: ["operation", "config", "interface"],
+    devices: ["switch"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-etherchannel" } }),
+  },
+  {
+    id: "channel-group",
+    words: ["channel-group"],
+    syntax: "<groupe> [mode on]",
+    modes: ["interface"],
+    devices: ["switch"],
+    required: ["groupe"],
+    maxArgs: 3,
+    run: ({ mode, device, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.unknown-command");
+      if (args.length > 1 && (args[1]?.toLowerCase() !== "mode" || args[2]?.toLowerCase() !== "on")) {
+        return fail(mode, "cli.unexpected-argument", { word: args.slice(1).join(" ") });
+      }
+      const value = args[0] ?? "";
+      const group = /^(?:[1-9]|[1-5]\d|6[0-4])$/.test(value) ? Number(value) : null;
+      if (group === null) return invalid(mode, [error("lag.invalid-group", { group: value })]);
+      return ok(mode, { edit: (doc) => setLinkAggregation(doc, { deviceId: device.id, portId: mode.portId, group }) });
+    },
+  },
+  {
+    id: "channel-group-clear",
+    words: ["no", "channel-group"],
+    syntax: "",
+    modes: ["interface"],
+    devices: ["switch"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode, device }) => mode.kind === "interface"
+      ? ok(mode, { edit: (doc) => setLinkAggregation(doc, { deviceId: device.id, portId: mode.portId, group: null }) })
+      : fail(mode, "cli.unknown-command"),
   },
   {
     id: "show-lldp",
@@ -3284,6 +3327,8 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     if (switchport?.mode === "trunk") {
       lines.push(`interface ${port.id}`, ["trunk", `native ${String(switchport.nativeVlan)}`, `allowed ${formatVlanList(switchport.allowedVlans)}`].join(" "), "exit");
     }
+    const channel = config?.linkAggregation?.[port.id];
+    if (channel !== undefined) lines.push(`interface ${port.id}`, `channel-group ${String(channel)} mode on`, "exit");
     const macLimit = config?.macLimits?.[port.id];
     if (macLimit !== undefined) lines.push(`interface ${port.id}`, `mac-limit ${String(macLimit)}`, "exit");
   }

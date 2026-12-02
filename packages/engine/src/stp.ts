@@ -1,5 +1,6 @@
 import type { MacAddress } from "./mac.js";
 import { carries, type RuntimeDevice, type RuntimeNetwork, type RuntimePort } from "./network.js";
+import { aggregatePortKey } from "./aggregation.js";
 
 /**
  * Spanning Tree IEEE 802.1D, sous-ensemble pédagogique (docs/protocols/stp.md).
@@ -89,14 +90,22 @@ export function computeSpanningTree(network: RuntimeNetwork, isUp: (port: Runtim
   }
   // Liens actifs entre deux switches participants.
   const edges: Edge[] = [];
+  const seenAggregates = new Set<string>();
   for (const link of network.links.values()) {
-    if (!carries(link)) continue;
+    if (!carries(link) || network.aggregation.suspended.has(link.id)) continue;
     const [first, second] = link.ends;
     const deviceA = network.devices.get(first.deviceId);
     const deviceB = network.devices.get(second.deviceId);
     if (!deviceA || !deviceB || !bridges.has(deviceA.id) || !bridges.has(deviceB.id)) continue;
-    const indexA = deviceA.ports.findIndex((port) => port.portId === first.portId);
-    const indexB = deviceB.ports.findIndex((port) => port.portId === second.portId);
+    const aggregateA = network.aggregation.ports.get(aggregatePortKey(first));
+    const aggregateB = network.aggregation.ports.get(aggregatePortKey(second));
+    if (aggregateA && aggregateB) {
+      const key = [aggregatePortKey(aggregateA.leader), aggregatePortKey(aggregateB.leader)].sort().join("|");
+      if (seenAggregates.has(key)) continue;
+      seenAggregates.add(key);
+    }
+    const indexA = deviceA.ports.findIndex((port) => port.portId === (aggregateA?.leader.portId ?? first.portId));
+    const indexB = deviceB.ports.findIndex((port) => port.portId === (aggregateB?.leader.portId ?? second.portId));
     const portA = deviceA.ports[indexA];
     const portB = deviceB.ports[indexB];
     if (!portA || !portB) continue;
@@ -169,6 +178,8 @@ export function computeSpanningTree(network: RuntimeNetwork, isUp: (port: Runtim
     if (!device) continue;
     for (const port of device.ports) {
       if (port.parent !== null) continue;
+      const aggregate = network.aggregation.ports.get(aggregatePortKey(port));
+      if (aggregate && aggregate.leader !== port) continue;
       const cost = stpPortCost(port.speedMbps);
       ports.set(stpPortKey(id, port.portId), { role: port.linkId !== null && isUp(port) ? "designated" : "disabled", cost });
     }

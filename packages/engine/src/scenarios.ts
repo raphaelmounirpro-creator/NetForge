@@ -78,6 +78,7 @@ import {
   setPonAuthorization,
   setPonService,
   setSwitchport,
+  setLinkAggregation,
   type CommandResult,
   type DeviceModelId,
   type FaultKind,
@@ -1707,6 +1708,24 @@ export function stpParallelScenario(): NfgDocument {
     .ip("pc1", "eth0", "192.168.1.10/24")
     .ip("pc2", "eth0", "192.168.1.11/24")
     .build();
+}
+
+export function aggregationScenario(options: { configured?: boolean; peerConfigured?: boolean } = {}): NfgDocument {
+  let doc = new ScenarioBuilder("scenario-etherchannel", "Deux switches avec agrégation Ethernet")
+    .device("pc1", "PC", 80, 90).device("pc2", "PC", 80, 290)
+    .device("sw1", "S-24", 300, 180).device("sw2", "S-24", 530, 180)
+    .device("pc3", "PC", 750, 90).device("pc4", "PC", 750, 290)
+    .link("pc1", "eth0", "sw1", "ge1").link("pc2", "eth0", "sw1", "ge2")
+    .link("pc3", "eth0", "sw2", "ge1").link("pc4", "eth0", "sw2", "ge2")
+    .link("sw1", "ge23", "sw2", "ge23").link("sw1", "ge24", "sw2", "ge24")
+    .stp("sw1", true, 4096).stp("sw2", true)
+    .ip("pc1", "eth0", "192.0.2.11/24").ip("pc2", "eth0", "192.0.2.12/24")
+    .ip("pc3", "eth0", "192.0.2.13/24").ip("pc4", "eth0", "192.0.2.14/24").build();
+  if (options.configured === false) return doc;
+  for (const deviceId of options.peerConfigured === false ? ["sw1"] : ["sw1", "sw2"]) {
+    for (const portId of ["ge23", "ge24"]) doc = ok(setLinkAggregation(doc, { deviceId, portId, group: deviceId === "sw1" ? 1 : 7 }));
+  }
+  return doc;
 }
 
 export const PERFORMANCE_SCENARIO = {

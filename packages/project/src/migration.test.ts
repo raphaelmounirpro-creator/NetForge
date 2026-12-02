@@ -5,6 +5,12 @@ import { setPonAuthorization, connectDevices, setDhcpPool, setDnsRecord, setInte
 import { parseNfgText, parseNfgValue, serializeNfg } from "./io.js";
 import { expectOk, projectWith } from "./test-helpers.js";
 
+it("importe le format v59 sans créer de groupe d’agrégation sur les anciens switches", () => {
+  const doc = projectWith(["sw1", "S-24"], ["sw2", "ACCESS-16T-2G"]);
+  const result = parseNfgValue({ ...doc, schemaVersion: 59 });
+  expect(result.ok && result.document).toEqual(doc);
+});
+
 it("importe le format v58 sans activer les clients et les serveurs DHCPv6", () => {
   const doc = projectWith(["pc1", "PC"], ["r1", "R-200"]);
   const result = parseNfgValue({ ...doc, schemaVersion: 58 });

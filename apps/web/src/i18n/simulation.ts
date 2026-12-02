@@ -125,6 +125,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "vlan":
     case "stp":
     case "lldp":
+    case "lag":
       return "switch";
     case "arp":
       return "arp";
@@ -237,6 +238,7 @@ const LOSS_OR_ERROR_CODES: ReadonlySet<TraceCode> = new Set<TraceCode>([
   "app.timeout",
   "app.failed",
   "app.unresolved",
+  "lag.unavailable",
   "fw.local-denied",
   "fw.no-session",
   "fw.deny",

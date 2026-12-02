@@ -43,7 +43,7 @@ import { createSimulation } from "./simulation.js";
  * Version 15 : profils de sécurité simulés du pare-feu (format v20), protégés
  * par « firewall » ; requêtes web simulées et numéros de séquence TCP suivis.
  */
-export const EVALUATOR_VERSION = 20;
+export const EVALUATOR_VERSION = 21;
 
 export const EVALUATION_LIMITS = {
   /** Équipements et liens du projet soumis. */
@@ -233,8 +233,8 @@ function addressingOf(doc: NfgDocument): string {
 function switchingOf(doc: NfgDocument): string {
   return stable(
     sortedEntries(doc.configurations)
-      .filter(([, config]) => Object.keys(config.switchports).length > 0 || config.stp !== null || config.lldp || Object.keys(config.macLimits ?? {}).length > 0 || config.dhcpTrustedPorts !== undefined || (config.arpBindings?.length ?? 0) > 0)
-      .map(([id, config]) => [id, sortedEntries(config.switchports), config.stp, config.lldp ?? false, sortedEntries(config.macLimits ?? {}), config.dhcpTrustedPorts === undefined ? null : [...new Set(config.dhcpTrustedPorts)].sort(), [...new Set(config.arpBindings ?? [])].sort()]),
+      .filter(([, config]) => Object.keys(config.switchports).length > 0 || config.stp !== null || config.lldp || Object.keys(config.linkAggregation ?? {}).length > 0 || Object.keys(config.macLimits ?? {}).length > 0 || config.dhcpTrustedPorts !== undefined || (config.arpBindings?.length ?? 0) > 0)
+      .map(([id, config]) => [id, sortedEntries(config.switchports), config.stp, config.lldp ?? false, sortedEntries(config.linkAggregation ?? {}), sortedEntries(config.macLimits ?? {}), config.dhcpTrustedPorts === undefined ? null : [...new Set(config.dhcpTrustedPorts)].sort(), [...new Set(config.arpBindings ?? [])].sort()]),
   );
 }
 

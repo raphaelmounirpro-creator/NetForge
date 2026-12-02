@@ -860,16 +860,22 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
       }
       if (config.stp !== null && model.kind !== "switch") issues.push(error("config.stp-not-supported", { deviceId: device.id, deviceName: device.name }));
       if (config.lldp && model.kind !== "switch" && model.kind !== "router") issues.push(error("config.lldp-not-supported", { deviceName: device.name }));
+      const aggregationIds = Object.keys(config.linkAggregation ?? {});
       const switchportIds = new Set([...Object.keys(config.switchports), ...Object.keys(config.macLimits ?? {}), ...(config.dhcpTrustedPorts ?? [])]);
       const hasInspection = config.dhcpTrustedPorts !== undefined || config.arpBindings !== undefined;
-      if ((Object.keys(config.macLimits ?? {}).length > 0 || hasInspection) && isManagedModel(device.model)) {
+      if ((Object.keys(config.macLimits ?? {}).length > 0 || aggregationIds.length > 0 || hasInspection) && isManagedModel(device.model)) {
         issues.push(error("cloud.managed-device", { deviceId: device.id, deviceName: device.name }));
       }
-      if ((switchportIds.size > 0 || hasInspection) && model.kind !== "switch") {
+      if ((switchportIds.size > 0 || aggregationIds.length > 0 || hasInspection) && model.kind !== "switch") {
         issues.push(error("config.switchports-not-supported", { deviceId: device.id, deviceName: device.name }));
       }
       for (const portId of switchportIds) {
         if (!findPort(device.model, portId)) issues.push(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId }));
+      }
+      for (const portId of aggregationIds) {
+        if (!findPort(device.model, portId) && !isCage(device, portId)) {
+          issues.push(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId }));
+        }
       }
       if (config.defaultGateway !== null && !hasHostStack(device.model)) {
         issues.push(error("config.gateway-not-supported", { deviceId: device.id, deviceName: device.name }));
@@ -1105,6 +1111,7 @@ function checkSwitchLoops(doc: NfgDocument): Issue[] {
   const loops: { link: Link; deviceA: Device; deviceB: Device }[] = [];
   // Un lien qui traverse un panneau ou une prise (v36) relie les ports actifs aux extrémités de sa chaîne.
   const chained = new Set<string>();
+  const grouped = new Set<string>();
   for (const link of doc.topology.links) {
     if (chained.has(link.id)) continue;
     const chain = link.copper ? copperChain(doc, link.id) : null;
@@ -1113,6 +1120,14 @@ function checkSwitchLoops(doc: NfgDocument): Issue[] {
     const deviceA = switches.get(a.deviceId);
     const deviceB = switches.get(b.deviceId);
     if (!deviceA || !deviceB || deviceA.id === deviceB.id) continue;
+    const groupA = doc.configurations[a.deviceId]?.linkAggregation?.[a.portId];
+    const groupB = doc.configurations[b.deviceId]?.linkAggregation?.[b.portId];
+    if (groupA !== undefined || groupB !== undefined) {
+      if (groupA === undefined || groupB === undefined) continue;
+      const bundle = [a.deviceId + "/" + String(groupA), b.deviceId + "/" + String(groupB)].sort().join("|");
+      if (grouped.has(bundle)) continue;
+      grouped.add(bundle);
+    }
     const rootA = root(deviceA.id);
     const rootB = root(deviceB.id);
     if (rootA === rootB) loops.push({ link, deviceA, deviceB });
