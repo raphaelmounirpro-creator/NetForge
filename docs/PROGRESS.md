@@ -1,5 +1,11 @@
 # Suivi d'avancement
 
+### SLAAC et détection de doublons IPv6 · 2026-12-02
+
+Le format v58 permet à un routeur d’annoncer un préfixe /64 et à un poste Ethernet d’en déduire une adresse. Le moteur vérifie l’adresse par DAD avant de l’activer et d’installer la route par défaut. Les tests vérifient le ping vers un autre réseau, le rejet d’une adresse déjà utilisée et l’expiration sans annonce. DAD concerne les adresses générées par SLAAC. [Configuration et limites](protocols/ipv6.md#slaac-et-détection-des-doublons)
+
+`pnpm check` a réussi avec 1 103 tests, dont 58 sur PostgreSQL. Sept parcours Edge ont aussi réussi, dont celui qui configure SLAAC à la console et utilise la route apprise pour joindre un autre sous-réseau.
+
 ### Relais DHCP IPv4 · 2026-12-02
 
 Le format v57 permet de relayer les diffusions DHCP vers un serveur sur un autre réseau. Le serveur choisit une plage d’après `giaddr` et doit disposer d’une route vers le relais. Les tests moteur couvrent deux réseaux clients, le renouvellement et la libération, ainsi que l’absence de route de retour. Les cinq parcours DHCP sont passés dans Edge. [Configuration et limites](protocols/dhcp.md#relais-vers-un-serveur-distant)

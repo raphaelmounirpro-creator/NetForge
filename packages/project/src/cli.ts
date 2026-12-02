@@ -13,6 +13,7 @@ import {
   addStaticRoute,
   addIpv6Route,
   configureIpv6Interface,
+  setIpv6Autoconfiguration,
   configureOspfv3,
   enableIpv6Forwarding,
   parseIpv4Input,
@@ -541,6 +542,36 @@ const COMMANDS: readonly CommandSpec[] = [
     required: [],
     maxArgs: 0,
     run: ({ mode, device }) => mode.kind === "interface" ? ok(mode, { edit: (doc) => configureIpv6Interface(doc, { deviceId: device.id, portId: mode.portId, input: null }) }) : fail(mode, "cli.unknown-command"),
+  },
+  {
+    id: "ipv6-slaac",
+    words: ["ipv6", "slaac"],
+    syntax: "<enable|disable>",
+    modes: ["interface"],
+    devices: ["pc"],
+    required: ["enable ou disable"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.unknown-command");
+      const option = args[0]?.toLowerCase();
+      if (option !== "enable" && option !== "disable") return fail(mode, "cli.unexpected-argument", { word: args[0] ?? "" });
+      return ok(mode, { edit: (doc) => setIpv6Autoconfiguration(doc, { deviceId: device.id, portId: mode.portId, kind: "slaac", enabled: option === "enable" }) });
+    },
+  },
+  {
+    id: "ipv6-advertise",
+    words: ["ipv6", "advertise"],
+    syntax: "<enable|disable>",
+    modes: ["interface"],
+    devices: IPV6_ROUTERS,
+    required: ["enable ou disable"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.unknown-command");
+      const option = args[0]?.toLowerCase();
+      if (option !== "enable" && option !== "disable") return fail(mode, "cli.unexpected-argument", { word: args[0] ?? "" });
+      return ok(mode, { edit: (doc) => setIpv6Autoconfiguration(doc, { deviceId: device.id, portId: mode.portId, kind: "advertise", enabled: option === "enable" }) });
+    },
   },
   {
     id: "ipv6-address",
@@ -3023,7 +3054,9 @@ function ipv6ConfigurationCommands(config: NfgDocument["configurations"][string]
     lines.push(`interface ${portId}`);
     if (address?.global) lines.push(`ipv6 address ${address.global.address}/${String(address.global.prefixLength)}`);
     if (address?.linkLocal) lines.push(`ipv6 address ${address.linkLocal} link-local`);
-    if (address && !address.global && !address.linkLocal) lines.push("ipv6 enable");
+    if (address?.slaac) lines.push("ipv6 slaac enable");
+    if (address?.advertise) lines.push("ipv6 advertise enable");
+    if (address && !address.global && !address.linkLocal && !address.slaac) lines.push("ipv6 enable");
     if (process && area !== undefined) lines.push(`ospfv3 ${String(process.processId)} ipv6 area ${String(area)}`);
     lines.push("exit");
   }

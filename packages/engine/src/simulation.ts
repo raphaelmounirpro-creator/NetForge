@@ -54,7 +54,7 @@ import {
 } from "@netforge/project";
 import type { CommandErrorCode, CommandOutcome, SimCommand } from "./commands.js";
 import { OSPFV3_ALL_ROUTERS_MAC, ospfv3Port, ospfv3Topology, type Ospfv3Neighbor } from "./ospfv3.js";
-import { ipv6RoutingTable, ipv6SolicitedNode } from "./ipv6-lan.js";
+import { ipv6InterfaceIdentifier, ipv6RoutingTable, ipv6SolicitedNode, type Ipv6RuntimeRoute } from "./ipv6-lan.js";
 import { canRouteIpv6, formatIpv6, ipv6Network, isIpv6LinkLocal, isIpv6Unicast, parseIpv6 } from "@netforge/project";
 import { BROADCAST_MAC, isGroupMac, multicastMac, vrrpMac, type MacAddress } from "./mac.js";
 import { buildNetwork, carries, isPortUp, peerOf, runtimeAddress, ssidPortId, type RuntimeDevice, type RuntimeDhcpPool, type RuntimeLink, type RuntimeNetwork, type RuntimePort, type RuntimeSsid, type RuntimeTunnel } from "./network.js";
@@ -186,6 +186,9 @@ import type {
 
 type EventValue =
   | { readonly type: "ospfv3-hello" }
+  | { readonly type: "ipv6-router-advertise" }
+  | { readonly type: "ipv6-dad-complete"; readonly key: string; readonly address: string }
+  | { readonly type: "ipv6-slaac-expire"; readonly key: string; readonly expiresAt: SimTime }
   | { readonly type: "lldp-advertise" }
   | { readonly type: "command"; readonly command: SimCommand; readonly sessionId: string | null }
   | {
@@ -356,6 +359,15 @@ interface DhcpScope {
   readonly address: string;
   readonly prefixLength: number;
   readonly pool: RuntimeDhcpPool;
+}
+
+interface SlaacAddress {
+  readonly port: RuntimePort;
+  readonly address: string;
+  readonly router: string;
+  phase: "tentative" | "ready" | "duplicate";
+  expiresAt: SimTime;
+  expiry: number;
 }
 
 interface DeviceState {
@@ -733,6 +745,9 @@ function freePort(preferred: number, taken: (port: number) => boolean): number |
 /** Octets de données d'une demande UDP de test (contenu non modélisé, comme l'écho d'un ping). */
 const APP_DATA_LENGTH = 32;
 const SNMP_UPTIME_OID = "1.3.6.1.2.1.1.3.0";
+const IPV6_ALL_NODES = "ff02::1";
+const IPV6_ALL_NODES_MAC = "33:33:00:00:00:01";
+const SLAAC_LIFETIME_SECONDS = 90;
 /** Code ICMP « port inaccessible » d'une destination inaccessible (RFC 792). */
 const ICMP_PORT_UNREACHABLE = 3;
 
@@ -1191,6 +1206,7 @@ export class Simulation {
   private readonly sessions = new Map<string, PingSession>();
   private readonly ospfv3Neighbors = new Map<string, Ospfv3Neighbor>();
   private readonly ipv6Neighbors = new Map<string, { mac: MacAddress; expiresAt: SimTime }>();
+  private readonly slaacAddresses = new Map<string, SlaacAddress>();
   private readonly ipv6Pending = new Map<string, { port: RuntimePort; nextHop: string; packet: Ipv6Packet; exchange: string }>();
   private readonly log: Array<{ readonly time: SimTime; readonly command: SimCommand }> = [];
   private readonly dirtyDevices = new Set<string>();
@@ -1328,6 +1344,9 @@ export class Simulation {
     }
     if (this.lldpNeighbors.size > 0) this.schedule(0, { type: "lldp-advertise" });
     if (Object.values(this.configurations).some((config) => config.ospfv3)) this.schedule(0, { type: "ospfv3-hello" });
+    if (Object.values(this.configurations).some((config) => Object.values(config.ipv6Interfaces ?? {}).some((item) => item.advertise))) {
+      this.schedule(0, { type: "ipv6-router-advertise" });
+    }
     // Les postes en DHCP demandent une adresse dès le démarrage (sans l'attente aléatoire de 1 à 10 s).
     for (const device of this.network.devices.values()) {
       for (const port of device.ports) {
@@ -2000,6 +2019,15 @@ export class Simulation {
         return;
       case "ospfv3-hello":
         this.sendOspfv3Hellos();
+        return;
+      case "ipv6-router-advertise":
+        this.advertiseIpv6Routers();
+        return;
+      case "ipv6-dad-complete":
+        this.finishIpv6Dad(value.key, value.address);
+        return;
+      case "ipv6-slaac-expire":
+        this.expireSlaac(value.key, value.expiresAt);
         return;
       case "lldp-advertise":
         this.advertiseLldp();
@@ -5564,7 +5592,11 @@ export class Simulation {
     const vrrpMaster =
       (this.vrrpOn(device, logical)?.state === "master" && this.vrrpOn(device, logical)?.mac === frame.destination) ||
       (this.haRole(device) === "active" && device.firewall?.ha?.virtual.some((item) => item.portId === logical.portId && item.mac === frame.destination) === true);
-    const joinsIpv6 = frame.payload.kind === "ipv6" && (logical.ipv6?.some((address) => ipv6SolicitedNode(address.address).mac === frame.destination) ||
+    const candidate = frame.payload.kind === "ipv6" ? this.slaacAddresses.get(device.id + "/" + logical.portId) : undefined;
+    const joinsIpv6 = frame.payload.kind === "ipv6" && (
+      (frame.destination === IPV6_ALL_NODES_MAC && logical.ipv6 !== undefined) ||
+      logical.ipv6?.some((address) => ipv6SolicitedNode(address.address).mac === frame.destination) ||
+      (candidate?.phase === "tentative" && ipv6SolicitedNode(candidate.address).mac === frame.destination) ||
       (frame.destination === OSPFV3_ALL_ROUTERS_MAC && ospfv3Port(this.configurations[device.id]?.ospfv3, logical, this.isUp) !== null));
     if (frame.destination !== logical.mac && frame.destination !== BROADCAST_MAC && !vrrpMaster && !joinsIpv6 && !this.joinsGroup(device, logical, frame.destination)) {
       this.emit("nic.filtered", { destination: frame.destination, own: logical.mac }, { device, port: logical, exchange, pdu: frame });
@@ -5573,7 +5605,7 @@ export class Simulation {
     if (frame.payload.kind === "arp") this.onArp(device, logical, frame.payload, exchange);
     else if (frame.payload.kind === "ipv4") this.onIpv4(device, logical, frame.payload, exchange);
     else if (frame.payload.message.type === "ospfv3-hello") this.onOspfv3Hello(device, logical, frame.payload, frame.source);
-    else this.onIpv6(device, logical, frame.payload, exchange);
+    else this.onIpv6(device, logical, frame.payload, frame.source, exchange);
   }
 
   /**
@@ -9698,6 +9730,103 @@ export class Simulation {
     for (const id of this.network.devices.keys()) this.dirtyDevices.add(id);
   }
 
+  private advertiseIpv6Routers(): void {
+    for (const device of this.network.devices.values()) {
+      for (const [id, config] of Object.entries(this.configurations[device.id]?.ipv6Interfaces ?? {})) {
+        if (!config.advertise || !config.global) continue;
+        const port = device.portById.get(id);
+        const source = port?.ipv6?.find((item) => isIpv6LinkLocal(item.address))?.address;
+        if (!port || !source || !this.isUp(port)) continue;
+        const prefix = formatIpv6(ipv6Network(parseIpv6(config.global.address) ?? 0n, 64));
+        const packet: Ipv6Packet = {
+          kind: "ipv6", source, destination: IPV6_ALL_NODES, hopLimit: 255,
+          message: { type: "router-advertisement", prefix, lifetime: SLAAC_LIFETIME_SECONDS },
+        };
+        this.emit("ipv6.ra", { prefix, router: source, lifetime: SLAAC_LIFETIME_SECONDS }, { device, port, pdu: packet });
+        this.transmitIpv6(device, port, IPV6_ALL_NODES_MAC, packet, null);
+      }
+    }
+    const next = this.clock + fromSeconds(30);
+    if (next <= MAX_SIM_TIME) this.schedule(next, { type: "ipv6-router-advertise" }, true);
+  }
+
+  private receiveIpv6Ra(device: RuntimeDevice, port: RuntimePort, packet: Ipv6Packet): void {
+    const { message } = packet;
+    if (message.type !== "router-advertisement" || packet.hopLimit !== 255 || packet.destination !== IPV6_ALL_NODES ||
+      !isIpv6LinkLocal(packet.source) || !this.configurations[device.id]?.ipv6Interfaces?.[port.portId]?.slaac) return;
+    const prefix = parseIpv6(message.prefix);
+    if (prefix === null || ipv6Network(prefix, 64) !== prefix || !isIpv6Unicast(message.prefix) || isIpv6LinkLocal(message.prefix)) return;
+    const key = device.id + "/" + port.portId;
+    const current = this.slaacAddresses.get(key);
+    const address = formatIpv6(prefix | ipv6InterfaceIdentifier(port.mac));
+    if (current && (current.router !== packet.source || current.address !== address)) return;
+    const expiresAt = Math.min(this.clock + fromSeconds(message.lifetime), MAX_SIM_TIME);
+    if (current) {
+      this.cancel(current.expiry);
+      current.expiry = this.schedule(expiresAt, { type: "ipv6-slaac-expire", key, expiresAt }, true);
+      current.expiresAt = expiresAt;
+      return;
+    }
+    const group = ipv6SolicitedNode(address);
+    const solicitation: Ipv6Packet = {
+      kind: "ipv6", source: "::", destination: group.address, hopLimit: 255, message: { type: "dad-solicit", address },
+    };
+    if (!this.transmitIpv6(device, port, group.mac, solicitation, null)) return;
+    this.slaacAddresses.set(key, {
+      port, address, router: packet.source, phase: "tentative", expiresAt,
+      expiry: this.schedule(expiresAt, { type: "ipv6-slaac-expire", key, expiresAt }, true),
+    });
+    this.emit("ipv6.dad-probe", { address }, { device, port, pdu: solicitation });
+    this.schedule(Math.min(this.clock + fromSeconds(1), MAX_SIM_TIME), { type: "ipv6-dad-complete", key, address });
+  }
+
+  private finishIpv6Dad(key: string, address: string): void {
+    const entry = this.slaacAddresses.get(key);
+    if (entry?.phase !== "tentative" || entry.address !== address) return;
+    if (!this.isUp(entry.port)) {
+      this.cancel(entry.expiry);
+      this.slaacAddresses.delete(key);
+      return;
+    }
+    entry.phase = "ready";
+    entry.port.ipv6 = [...(entry.port.ipv6 ?? []), { address, prefixLength: 64 }];
+    const device = this.device(entry.port.deviceId);
+    this.dirtyDevices.add(device.id);
+    this.emit("ipv6.slaac-ready", { address, router: entry.router }, { device, port: entry.port });
+  }
+
+  private expireSlaac(key: string, expiresAt: SimTime): void {
+    const entry = this.slaacAddresses.get(key);
+    if (!entry || entry.expiresAt !== expiresAt) return;
+    this.slaacAddresses.delete(key);
+    entry.port.ipv6 = (entry.port.ipv6 ?? []).filter((item) => item.address !== entry.address);
+    const device = this.device(entry.port.deviceId);
+    this.dirtyDevices.add(device.id);
+    this.emit("ipv6.slaac-expired", { address: entry.address }, { device, port: entry.port });
+  }
+
+  private ipv6DadConflict(device: RuntimeDevice, port: RuntimePort, address: string, packet: Ipv6Packet): boolean {
+    const entry = this.slaacAddresses.get(device.id + "/" + port.portId);
+    if (entry?.phase !== "tentative" || entry.address !== address) return false;
+    entry.phase = "duplicate";
+    this.dirtyDevices.add(device.id);
+    this.emit("ipv6.dad-duplicate", { address }, { device, port, pdu: packet });
+    return true;
+  }
+
+  private receiveIpv6Dad(device: RuntimeDevice, port: RuntimePort, packet: Ipv6Packet, sourceMac: MacAddress): void {
+    const { message } = packet;
+    if (message.type !== "dad-solicit" || packet.source !== "::" || packet.hopLimit !== 255 ||
+      packet.destination !== ipv6SolicitedNode(message.address).address || sourceMac === port.mac) return;
+    if (this.ipv6DadConflict(device, port, message.address, packet) || !port.ipv6?.some((item) => item.address === message.address)) return;
+    const reply: Ipv6Packet = {
+      kind: "ipv6", source: message.address, destination: IPV6_ALL_NODES, hopLimit: 255,
+      message: { type: "advertisement", target: message.address, mac: port.mac },
+    };
+    this.emit("ipv6.advertise", { target: message.address, mac: port.mac }, { device, port, pdu: reply });
+    this.transmitIpv6(device, port, IPV6_ALL_NODES_MAC, reply, null);
+  }
+
   private sendOspfv3Hellos(): void {
     for (const [key, neighbor] of this.ospfv3Neighbors) {
       if (neighbor.expiresAt > this.clock) continue;
@@ -9760,8 +9889,14 @@ export class Simulation {
     const ospf = this.configurations[device.id]?.ospfv3 ? ospfv3Topology(
       device, connectedAndStatic, this.activeOspfv3Neighbors(), this.network.devices, this.configurations, this.isUp,
     ) : null;
+    const learnedDefaults: Ipv6RuntimeRoute[] = device.ports.flatMap((port) => {
+      const state = this.slaacAddresses.get(device.id + "/" + port.portId);
+      return state?.phase === "ready" && this.isUp(port)
+        ? [{ kind: "slaac", destination: "::", prefixLength: 0, portId: port.portId, nextHop: state.router }]
+        : [];
+    });
     return {
-      routes: ospf ? [...connectedAndStatic, ...ospf.routes].sort((a, b) => b.prefixLength - a.prefixLength) : connectedAndStatic,
+      routes: [...connectedAndStatic, ...(ospf?.routes ?? []), ...learnedDefaults].sort((a, b) => b.prefixLength - a.prefixLength),
       database: ospf?.database ?? [],
     };
   }
@@ -9815,9 +9950,21 @@ export class Simulation {
     return true;
   }
 
-  private onIpv6(device: RuntimeDevice, port: RuntimePort, packet: Ipv6Packet, exchange: string | null): void {
-    if (exchange === null || !port.ipv6 || packet.message.type === "ospfv3-hello") return;
+  private onIpv6(device: RuntimeDevice, port: RuntimePort, packet: Ipv6Packet, sourceMac: MacAddress, exchange: string | null): void {
     const message = packet.message;
+    if (message.type === "router-advertisement") {
+      this.receiveIpv6Ra(device, port, packet);
+      return;
+    }
+    if (message.type === "dad-solicit") {
+      this.receiveIpv6Dad(device, port, packet, sourceMac);
+      return;
+    }
+    if (message.type === "advertisement" && packet.destination === IPV6_ALL_NODES) {
+      if (packet.hopLimit === 255 && sourceMac !== port.mac) this.ipv6DadConflict(device, port, message.target, packet);
+      return;
+    }
+    if (exchange === null || !port.ipv6 || message.type === "ospfv3-hello") return;
     const where = { device, port, exchange, pdu: packet };
     const onIngress = port.ipv6.some((address) => address.address === packet.destination);
     if ("target" in message) {

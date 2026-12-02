@@ -78,7 +78,7 @@ export interface RuntimeAddress {
 }
 
 export interface RuntimePort {
-  readonly ipv6?: readonly import("@netforge/project").Ipv6Interface[];
+  ipv6?: readonly import("@netforge/project").Ipv6Interface[];
   readonly deviceId: string;
   readonly portId: string;
   readonly mac: MacAddress;

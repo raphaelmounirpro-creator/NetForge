@@ -2,11 +2,15 @@ import { formatIpv6, isIpv6LinkLocal, ipv6Network, parseIpv6, type DeviceConfig,
 import type { MacAddress } from "./mac.js";
 import type { RuntimePort } from "./network.js";
 
-export function ipv6Addresses(config: NonNullable<DeviceConfig["ipv6Interfaces"]>[string], mac: MacAddress): Ipv6Interface[] {
+export function ipv6InterfaceIdentifier(mac: MacAddress): bigint {
   const parts = mac.split(":");
   const iid = (Number.parseInt(parts[0] ?? "00", 16) ^ 2).toString(16).padStart(2, "0") +
     parts.slice(1, 3).join("") + "fffe" + parts.slice(3).join("");
-  const linkLocal = config.linkLocal ?? formatIpv6(0xfe80n << 112n | BigInt("0x" + iid));
+  return BigInt("0x" + iid);
+}
+
+export function ipv6Addresses(config: NonNullable<DeviceConfig["ipv6Interfaces"]>[string], mac: MacAddress): Ipv6Interface[] {
+  const linkLocal = config.linkLocal ?? formatIpv6(0xfe80n << 112n | ipv6InterfaceIdentifier(mac));
   const global = config.global;
   return [
     ...(global ? [{ ...global, address: formatIpv6(parseIpv6(global.address) ?? 0n) }] : []),
@@ -24,7 +28,7 @@ export function ipv6SolicitedNode(address: string) {
 }
 
 export interface Ipv6RuntimeRoute {
-  readonly kind: "connected" | "static" | "ospfv3";
+  readonly kind: "connected" | "static" | "ospfv3" | "slaac";
   readonly destination: string;
   readonly prefixLength: number;
   readonly nextHop: string | null;

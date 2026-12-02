@@ -34,7 +34,7 @@ import { compareExtensions, PHONE_NUMBER_PATTERN, SIP_EXTENSION_PATTERN, SIP_MAX
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 57;
+export const CURRENT_SCHEMA_VERSION = 58;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -296,6 +296,8 @@ const deviceConfigSchema = z.strictObject({
   ipv6Interfaces: z.record(ipv6PortIdSchema, z.strictObject({
     global: z.strictObject({ address: z.string().max(45).refine((text) => isIpv6Unicast(text) && !isIpv6LinkLocal(text)), prefixLength: z.int().min(1).max(128) }).nullable(),
     linkLocal: z.string().max(45).refine(isIpv6LinkLocal).nullable(),
+    slaac: z.literal(true).optional(),
+    advertise: z.literal(true).optional(),
   })).optional(),
   ipv6Forwarding: z.literal(true).optional(),
   ospfv3: z.strictObject({

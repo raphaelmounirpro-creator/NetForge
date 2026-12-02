@@ -12,8 +12,16 @@ La table IPv6 utilise le préfixe le plus spécifique. Les routes statiques acti
 
 OSPFv3 émet des Hellos sur `ff02::5`. Deux Hellos compatibles, reçus dans chaque sens, rendent le lien utilisable dans la zone. Le calcul du plus court chemin par nombre de liens installe les préfixes distants avec un prochain saut de lien local. La base affichée par `show ospfv3 database` est calculée à partir de ces liens et inclut les préfixes du routeur local et des routeurs atteints dans la zone. [RFC 5340](https://www.rfc-editor.org/info/rfc5340/) · [Cisco IOS XE, familles d’adresses OSPFv3](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/ip-routing/b-ip-routing/m_ip6-route-ospfv3-add-fam-xe.html)
 
+## SLAAC et détection des doublons
+
+Sur le routeur, activez `ipv6 unicast-routing`, configurez une adresse /64 sur l’interface côté clients et lancez `ipv6 advertise enable`. Sur le PC, lancez `ipv6 slaac enable` en mode interface. Réinitialisez la simulation et calculez les échanges. `show ipv6 interface brief` affiche l’adresse après validation et `show ipv6 route` indique la route par défaut apprise avec le code `RA`.
+
+Le routeur émet une annonce multicast au démarrage puis toutes les 30 secondes simulées. Le poste combine le premier préfixe /64 reçu avec un identifiant dérivé de la MAC. Il émet une sollicitation de voisin depuis `::`. Une annonce de voisin ou une sollicitation concurrente portant la même adresse bloque son activation. Sans conflit pendant une seconde, le poste active l’adresse et la route via le lien local du routeur. Après 90 secondes sans annonce, il les retire.
+
+Le modèle utilise un seul préfixe et les annonces périodiques. DAD concerne les nouvelles adresses SLAAC. Les adresses de confidentialité, les durées préférées distinctes, les Router Solicitations et la détection sur les adresses manuelles restent hors du modèle. [Annonces de routeur](https://www.rfc-editor.org/rfc/rfc4861.html#section-4.2) · [Autoconfiguration et DAD](https://www.rfc-editor.org/rfc/rfc4862.html#section-5)
+
 ## Périmètre pédagogique
 
-OSPFv3 prend en charge un processus par équipement. Le calcul reste intra-zone, avec un coût unitaire et sans élection DR/BDR, redistribution ni échange de paquets DBD et LSU. Le modèle IPv6 couvre l’adressage statique, la résolution de voisin et l’écho. SLAAC, DAD, DHCPv6, traceroute IPv6 et export PCAP IPv6 sont hors périmètre.
+OSPFv3 prend en charge un processus par équipement. Le calcul reste intra-zone, avec un coût unitaire et sans élection DR/BDR, redistribution ni échange de paquets DBD et LSU. DHCPv6, traceroute IPv6 et export PCAP IPv6 restent hors périmètre.
 
 L’exercice **Le voisin IPv6 introuvable** permet de corriger un préfixe sur un LAN puis d’observer le retour du ping et la table des voisins. Les tests du moteur couvrent aussi l’acheminement statique, les SVI, l’apprentissage OSPFv3 et la perte de routes après coupure.

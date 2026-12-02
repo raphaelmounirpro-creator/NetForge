@@ -507,6 +507,19 @@ export function configureIpv6Interface(doc: NfgDocument, params: { deviceId: str
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, ipv6Interfaces } } });
 }
 
+export function setIpv6Autoconfiguration(doc: NfgDocument, params: { deviceId: string; portId: string; kind: "slaac" | "advertise"; enabled: boolean }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (!supportsIpv6Port(device.model, params.portId)) return fail(error("ipv6.interface-not-supported", { portId: params.portId }));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  const previous = config.ipv6Interfaces?.[params.portId] ?? { global: null, linkLocal: null };
+  const { [params.kind]: _previous, ...values } = previous;
+  const current = params.enabled ? { ...values, [params.kind]: true as const } : values;
+  return commit(doc, { ...doc, configurations: {
+    ...doc.configurations, [device.id]: { ...config, ipv6Interfaces: { ...config.ipv6Interfaces, [params.portId]: current } },
+  } });
+}
+
 export function enableIpv6Forwarding(doc: NfgDocument, deviceId: string): CommandResult {
   const device = findDevice(doc, deviceId);
   if (!device) return deviceNotFound(deviceId);

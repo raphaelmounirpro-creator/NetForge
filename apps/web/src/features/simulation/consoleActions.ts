@@ -133,7 +133,7 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
           : [t.ipv6NoNeighbors];
         const routes = ipv6.routes.filter((route) => request.table === "route" || route.kind === "static");
         return routes.length ? routes.map(({ destination, prefixLength, portId, nextHop, kind }) =>
-          `${kind === "connected" ? "C" : kind === "static" ? "S" : "O"}  ${destination}/${String(prefixLength)} via ${nextHop ?? t.ipv6Connected}, ${portId}`) : [t.ipv6NoRoutes];
+          `${kind === "connected" ? "C" : kind === "static" ? "S" : kind === "slaac" ? "RA" : "O"}  ${destination}/${String(prefixLength)} via ${nextHop ?? t.ipv6Connected}, ${portId}`) : [t.ipv6NoRoutes];
       });
       return;
     case "show-routes":

@@ -800,9 +800,13 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
         }
       }
       if (config.ipv6Forwarding && !canRouteIpv6(device.model)) issues.push(error("ipv6.routing-not-supported", {}));
-      for (const portId of Object.keys(config.ipv6Interfaces ?? {})) {
+      for (const [portId, address] of Object.entries(config.ipv6Interfaces ?? {})) {
         if (!supportsIpv6Port(device.model, portId)) {
           issues.push(error("ipv6.interface-not-supported", { portId }));
+        }
+        if (address.slaac && (model.kind !== "pc" || address.global !== null)) issues.push(error("ipv6.slaac-invalid-interface", { portId }));
+        if (address.advertise && (!canRouteIpv6(device.model) || !config.ipv6Forwarding || address.global?.prefixLength !== 64)) {
+          issues.push(error("ipv6.advertise-invalid-interface", { portId }));
         }
       }
       for (const route of config.ipv6Routes ?? []) {

@@ -684,6 +684,10 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
         ["Hop Limit", String(pdu.hopLimit)],
         [f.operation, pdu.message.type],
         ...(pdu.message.type === "ospfv3-hello" ? [["Router ID", pdu.message.routerId] as const, ["Area", String(pdu.message.area)] as const] : []),
+        ...(pdu.message.type === "router-advertisement"
+          ? [[f.ipv6RaPrefix, pdu.message.prefix + "/64"] as const, [f.ipv6RaLifetime, fill(v.ipv6Lifetime, { seconds: pdu.message.lifetime })] as const]
+          : []),
+        ...(pdu.message.type === "dad-solicit" ? [[f.ipv6DadTarget, pdu.message.address] as const] : []),
         ...("target" in pdu.message ? [[f.targetIp, pdu.message.target] as const] : []),
       ])];
     case "ipv4":

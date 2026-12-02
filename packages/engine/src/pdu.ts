@@ -671,6 +671,8 @@ export interface Ipv4Packet {
 
 export type Icmpv6Message =
   | { readonly type: "solicitation" | "advertisement"; readonly target: string; readonly mac: MacAddress }
+  | { readonly type: "router-advertisement"; readonly prefix: string; readonly lifetime: number }
+  | { readonly type: "dad-solicit"; readonly address: string }
   | { readonly type: "echo-request" | "echo-reply"; readonly identifier: number; readonly sequence: number; readonly dataLength: number };
 
 export interface Ospfv3Hello {
@@ -784,7 +786,8 @@ export function ipProtocol(packet: Ipv4Packet): number {
 export function frameBytes(frame: EthernetFrame): number {
   const packet = frame.payload;
   const payload = packet.kind === "arp" ? ARP_BYTES : packet.kind === "ipv6"
-    ? 40 + ("dataLength" in packet.message ? 8 + packet.message.dataLength : 32)
+    ? 40 + ("dataLength" in packet.message ? 8 + packet.message.dataLength :
+      packet.message.type === "router-advertisement" ? 48 : packet.message.type === "dad-solicit" ? 24 : 32)
     : ipv4Bytes(packet);
   const tag = frame.vlan === undefined ? 0 : DOT1Q_TAG_BYTES;
   return Math.max(ETHERNET_MIN_FRAME_BYTES, ETHERNET_HEADER_BYTES + tag + payload + ETHERNET_FCS_BYTES);

@@ -189,6 +189,8 @@ export const ISSUE_CODES = [
   "ipv4.invalid-address",
   "ipv6.invalid-address",
   "ipv6.interface-not-supported",
+  "ipv6.slaac-invalid-interface",
+  "ipv6.advertise-invalid-interface",
   "ipv6.routing-not-supported",
   "ipv6.invalid-route",
   "ospfv3.invalid-process",

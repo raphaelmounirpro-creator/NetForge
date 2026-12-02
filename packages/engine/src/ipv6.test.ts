@@ -1,7 +1,9 @@
 import { configurationCommands, parseNfgText, parseNfgValue, serializeNfg, addIpv6Route, configureIpv6Interface, enableIpv6Forwarding, interpret, OPERATION_MODE, type CliMode, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { lanScenario, routedScenario, ScenarioBuilder, twoRoutersScenario } from "./scenarios.js";
-import { advanceTo, settle, start } from "./test-support/helpers.js";
+import { advanceTo, command, find, settle, start } from "./test-support/helpers.js";
+import { fromSeconds } from "./time.js";
+import { ipv6InterfaceIdentifier } from "./ipv6-lan.js";
 
 function edited(result: CommandResult): NfgDocument {
   if (!result.ok) throw new Error(JSON.stringify(result.errors));
@@ -49,6 +51,60 @@ function twoRoutersIpv6() {
   }
   return doc;
 }
+
+function autoconfiguration() {
+  const doc = new ScenarioBuilder("slaac", "Autoconfiguration IPv6")
+    .device("pc1", "PC", 100, 100).device("sw1", "S-24", 290, 100).device("r1", "R-200", 480, 100)
+    .device("pc2", "PC", 100, 240).device("remote", "PC", 660, 100)
+    .link("pc1", "eth0", "sw1", "ge1").link("pc2", "eth0", "sw1", "ge2")
+    .link("sw1", "ge3", "r1", "ge0").link("r1", "ge1", "remote", "eth0")
+    .build();
+  return commands(commands(doc, "r1", [
+    "configure", "ipv6 unicast-routing", "interface ge0", "ipv6 address 2001:db8:1::1/64", "ipv6 advertise enable",
+    "exit", "interface ge1", "ipv6 address 2001:db8:2::1/64", "end",
+  ]), "pc1", ["configure", "interface eth0", "ipv6 slaac enable", "end"]);
+}
+
+describe("SLAAC et DAD", () => {
+  it("apprend une adresse et une route après DAD, puis les retire sans nouvelle annonce", () => {
+    let doc = address(autoconfiguration(), "remote", "eth0", "2001:db8:2::10/64");
+    doc = route(doc, "remote", "::/0", "2001:db8:2::1");
+    expect(parseNfgText(serializeNfg(doc))).toMatchObject({ ok: true, document: doc });
+    const sim = start(doc);
+    const local = () => sim.snapshot().devices.find((item) => item.deviceId === "pc1")?.ipv6;
+    const first = advanceTo(sim, fromSeconds(0.5));
+    const tentative = find(first, "ipv6.dad-probe", "pc1")[0]?.pdu;
+    expect(tentative).toMatchObject({ kind: "ipv6", source: "::", hopLimit: 255, message: { type: "dad-solicit" } });
+    expect(local()?.routes).not.toContainEqual(expect.objectContaining({ kind: "slaac" }));
+    expect(local()?.interfaces[0]?.addresses.map((item) => item.address)).toEqual([expect.stringMatching(/^fe80:/)]);
+    expect(find(settle(sim), "ipv6.slaac-ready", "pc1")).toHaveLength(1);
+    const global = local()?.interfaces[0]?.addresses.find((item) => item.address.startsWith("2001:db8:1:"));
+    expect(global?.prefixLength).toBe(64);
+    const defaultRoute = local()?.routes.find((item) => item.kind === "slaac");
+    expect(defaultRoute).toMatchObject({ destination: "::", prefixLength: 0, portId: "eth0" });
+    expect(defaultRoute?.nextHop).toMatch(/^fe80:/);
+    const enqueue = sim.enqueue({ type: "ping", deviceId: "pc1", destination: "2001:db8:2::10", count: 1 });
+    expect(enqueue.ok).toBe(true);
+    settle(sim);
+    expect(sim.snapshot().pings[0]?.attempts[0]?.status).toBe("reply");
+    command(sim, { type: "set-link", linkId: "l3", up: false });
+    expect(find(advanceTo(sim, fromSeconds(91)), "ipv6.slaac-expired", "pc1")).toHaveLength(1);
+    expect(local()?.routes).not.toContainEqual(expect.objectContaining({ kind: "slaac" }));
+  });
+
+  it("refuse l’adresse IPv6 si un autre poste du LAN la possède", () => {
+    const initial = autoconfiguration();
+    const discovery = start(initial);
+    const target = find(settle(discovery), "ipv6.dad-probe", "pc1")[0]?.params["address"];
+    if (typeof target !== "string") throw new Error("Adresse candidate attendue");
+    const sim = start(address(initial, "pc2", "eth0", target + "/64"));
+    const trace = settle(sim);
+    expect(find(trace, "ipv6.dad-duplicate", "pc1").map((entry) => entry.params["address"])).toEqual([target]);
+    expect(find(trace, "ipv6.slaac-ready", "pc1")).toHaveLength(0);
+    expect(sim.snapshot().devices.find((item) => item.deviceId === "pc1")?.ipv6?.routes).not.toContainEqual(expect.objectContaining({ kind: "slaac" }));
+    expect(ipv6InterfaceIdentifier("00:11:22:33:44:55")).toBe(0x021122fffe334455n);
+  });
+});
 
 describe("IPv6 simulé", () => {
   it("migre un projet v52 et préserve les configurations v53 au réimport", () => {
