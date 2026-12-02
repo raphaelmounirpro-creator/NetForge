@@ -36,7 +36,7 @@ import {
   type NfgDocument,
   type Switchport,
 } from "@netforge/project";
-import type { DeviceView } from "@netforge/engine";
+import { NANOSECONDS_PER_SECOND, type DeviceView } from "@netforge/engine";
 import { useEffect, useId, useState, type SubmitEvent } from "react";
 import { Button } from "../../components/ui/Button";
 import { SelectField } from "../../components/ui/SelectField";
@@ -139,7 +139,12 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
             </div>
           )}
         </header>
-        {cloud && <AlertsSection doc={doc} controllerView={controllerView} running={session !== null} />}
+        {cloud && (
+          <>
+            <AlertsSection doc={doc} controllerView={controllerView} running={session !== null} />
+            <CloudMonitoringSection doc={doc} controllerView={controllerView} time={session?.time ?? 0} />
+          </>
+        )}
         <fieldset disabled={!editable} className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0">
         <OrganizationSection doc={doc} apply={apply} />
         {cloud && (
@@ -162,7 +167,6 @@ export function CloudManagerView({ projectId, project }: { projectId: string; pr
         </fieldset>
         {cloud && <SiteTopologySection doc={doc} controllerView={controllerView} />}
         {cloud && session && <DiagnosticSection doc={doc} controllerView={controllerView} session={session} />}
-        {cloud && <EventsSection doc={doc} controllerView={controllerView} running={session !== null} />}
       </div>
     </div>
   );
@@ -885,35 +889,160 @@ function AlertsSection({ doc, controllerView, running }: { doc: NfgDocument; con
   );
 }
 
-/** Journal des événements du contrôleur, du plus récent au plus ancien. */
-function EventsSection({ doc, controllerView, running }: { doc: NfgDocument; controllerView: DeviceView["controller"]; running: boolean }) {
-  const titleId = useId();
-  const events = [...(controllerView?.events ?? [])].reverse();
+function EventTimeline({ events, start, end }: {
+  events: ReadonlyArray<{ readonly time: number }>;
+  start: number;
+  end: number;
+}) {
+  const duration = end - start + 1;
+  const step = Math.max(NANOSECONDS_PER_SECOND, Math.ceil(duration / 8));
+  const buckets = Array.from({ length: Math.ceil(duration / step) }, () => 0);
+  for (const event of events) {
+    const bucket = Math.floor((event.time - start) / step);
+    buckets[bucket] = (buckets[bucket] ?? 0) + 1;
+  }
+  const peak = Math.max(1, ...buckets);
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-md border border-border p-4">
-      <h3 id={titleId} className="text-sm font-semibold text-text">
-        {t.eventsTitle}
-      </h3>
-      <p className="text-xs text-text-muted">{t.eventsHint}</p>
-      {!running ? (
-        <p className="text-sm text-text-muted">{t.statusUnknown}</p>
-      ) : events.length === 0 ? (
-        <p className="text-sm text-text-muted">{t.eventsNone}</p>
-      ) : (
-        <ol aria-label={t.eventsList} className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-          {events.map((event, index) => (
-            <li key={String(events.length - index)} className="rounded-sm border border-border px-2 py-1 font-mono text-xs text-text">
-              {fill(t.eventLine, {
-                time: formatSimTime(event.time),
-                serial: event.serial,
-                name: deviceNameOf(doc, event.serial),
-                kind: t.eventKinds[event.kind],
-                detail: event.detail === null ? "" : fill(t.eventDetail, { detail: event.detail }),
-              })}
+    <figure className="flex flex-col gap-2 border-y border-border py-3">
+      <figcaption className="text-sm font-medium text-text">{t.monitoringTimeline}</figcaption>
+      <ol className="flex h-16 items-end gap-1">
+        {buckets.map((count, index) => {
+          const from = start + step * index;
+          const label = fill(t.monitoringTimeBucket, { from: formatSimTime(from), to: formatSimTime(Math.min(end, from + step - 1)), count });
+          return (
+            <li key={from} title={label} className="flex h-full flex-1 flex-col justify-end">
+              <span className="sr-only">{label}</span>
+              <div aria-hidden="true" className="rounded-t-sm bg-accent" style={{ height: `${String(100 * count / peak)}%` }} />
             </li>
-          ))}
-        </ol>
+          );
+        })}
+      </ol>
+      <div aria-hidden="true" className="flex justify-between gap-2 font-mono text-xs text-text-muted">
+        <span>{formatSimTime(start)}</span>
+        <span>{formatSimTime(end)}</span>
+      </div>
+    </figure>
+  );
+}
+
+function CloudMonitoringSection({ doc, controllerView, time }: { doc: NfgDocument; controllerView: DeviceView["controller"]; time: number }) {
+  const titleId = useId();
+  const [site, setSite] = useState("");
+  const [serial, setSerial] = useState("");
+  const [kind, setKind] = useState("");
+  const [period, setPeriod] = useState("");
+  const sites = doc.cloud?.sites ?? [];
+  const selectedSite = sites.some((item) => item.name === site) ? site : "";
+  const inventory = (doc.cloud?.inventory ?? []).filter((entry) => !selectedSite || entry.site === selectedSite);
+  const names = new Map(managedDevices(doc).map((device) => [device.serial, device.name]));
+  const observed = new Map(controllerView?.devices.map((device) => [device.serial, device]));
+  const selectedSerial = inventory.some((entry) => entry.serial === serial) ? serial : "";
+  const devices = inventory.filter((entry) => !selectedSerial || entry.serial === selectedSerial);
+  const online = devices.filter((entry) => observed.get(entry.serial)?.status === "online").length;
+  const offline = devices.filter((entry) => observed.get(entry.serial)?.status === "offline").length;
+  const serials = new Set(devices.map((entry) => entry.serial));
+  const since = period ? Math.max(0, time - Number(period) * NANOSECONDS_PER_SECOND) : 0;
+  const events = (controllerView?.events ?? []).filter((event) =>
+    event.time >= since && ((!selectedSite && !selectedSerial) || serials.has(event.serial)) && (!kind || event.kind === kind),
+  ).reverse();
+  const counts = new Map<string, number>();
+  for (const event of events) counts.set(event.kind, (counts.get(event.kind) ?? 0) + 1);
+  const eventKinds = Object.entries(t.eventKinds);
+  const maxCount = Math.max(1, ...counts.values());
+  return (
+    <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4 rounded-md border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold text-text">
+        {t.monitoringTitle}
+      </h3>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <SelectField
+          label={t.monitoringSite}
+          value={selectedSite}
+          options={[{ value: "", label: t.monitoringAllSites }, ...sites.map(({ name }) => ({ value: name, label: name }))]}
+          onChange={(event) => {
+            setSite(event.target.value);
+            setSerial("");
+          }}
+        />
+        <SelectField
+          label={t.monitoringDevice}
+          value={selectedSerial}
+          options={[{ value: "", label: t.monitoringAllDevices }, ...inventory.map((entry) => ({ value: entry.serial, label: names.get(entry.serial) ?? entry.serial }))]}
+          onChange={(event) => { setSerial(event.target.value); }}
+        />
+        <SelectField
+          label={t.monitoringEvent}
+          value={kind}
+          options={[{ value: "", label: t.monitoringAllEvents }, ...eventKinds.map(([value, label]) => ({ value, label }))]}
+          onChange={(event) => { setKind(event.target.value); }}
+        />
+        <SelectField
+          label={t.monitoringPeriod}
+          value={period}
+          options={t.monitoringPeriods}
+          onChange={(event) => { setPeriod(event.target.value); }}
+        />
+      </div>
+      {!controllerView && <p className="text-sm text-text-muted">{t.monitoringWaiting}</p>}
+      {devices.length === 0 ? <p className="text-sm text-text-muted">{t.inventoryNone}</p> : (
+        <div className="flex flex-col gap-2">
+          <p role="status" className="text-sm font-medium text-text">{fill(t.monitoringStatus, { online, offline, unknown: devices.length - online - offline })}</p>
+          <ul aria-label={t.monitoringDeviceList} className="divide-y divide-border border-y border-border text-sm">
+            {devices.map((entry) => {
+              const device = observed.get(entry.serial);
+              return (
+                <li key={entry.serial} className="grid min-w-0 gap-1 py-2 sm:grid-cols-3 sm:gap-3">
+                  <span className="min-w-0 break-words font-medium text-text">{names.get(entry.serial) ?? entry.serial}</span>
+                  <span className="min-w-0 break-words text-text-muted">{entry.site}</span>
+                  <span className={device?.status === "offline" ? "text-danger" : "text-text"}>
+                    {device ? t.eventKinds[device.status] : t.monitoringUnknown}
+                    {device?.managementAddress && <span className="block font-mono text-xs text-text-muted">{device.managementAddress}</span>}
+                    {device?.portsUp && <span className="block text-xs text-text-muted">{fill(t.monitoringPorts, { count: device.portsUp.length })}</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
+      <div className="flex flex-col gap-2 border-t border-border pt-3">
+        <h4 className="text-sm font-semibold text-text">{t.eventsTitle}</h4>
+        <p className="text-xs text-text-muted">{t.eventsHint}</p>
+        {controllerView && (events.length === 0 ? (
+          <p className="text-sm text-text-muted">{t.eventsNone}</p>
+        ) : (
+          <>
+            <EventTimeline events={events} start={period ? since : (events.at(-1)?.time ?? 0)} end={time} />
+            <ul aria-label={t.monitoringEventCounts} className="grid gap-2 text-sm sm:grid-cols-2 sm:gap-x-5">
+              {eventKinds.filter(([value]) => counts.has(value)).map(([value, label]) => {
+                const count = counts.get(value) ?? 0;
+                return (
+                  <li key={value} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1">
+                    <span className="text-text-muted">{label}</span>
+                    <span className="tabular-nums text-text">{count}</span>
+                    <div aria-hidden="true" className="col-span-2 h-1 w-full overflow-hidden rounded-full bg-border">
+                      <div className="h-full bg-accent" style={{ width: `${String(100 * count / maxCount)}%` }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <ol aria-label={t.eventsList} tabIndex={0} className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+              {events.map((event, index) => (
+                <li key={`${String(event.time)}-${event.serial}-${event.kind}-${String(index)}`} className="break-words rounded-sm border border-border px-2 py-1 font-mono text-xs text-text">
+                  {fill(t.eventLine, {
+                    time: formatSimTime(event.time),
+                    serial: event.serial,
+                    name: names.get(event.serial) ?? event.serial,
+                    kind: t.eventKinds[event.kind],
+                    detail: event.detail === null ? "" : fill(t.eventDetail, { detail: event.detail }),
+                  })}
+                </li>
+              ))}
+            </ol>
+          </>
+        ))}
+      </div>
     </section>
   );
 }

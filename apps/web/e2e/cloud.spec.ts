@@ -42,7 +42,9 @@ test("Cloud Manager : inventaire, adoption pendant la simulation, configuration 
   await load(page);
   await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
   const statuses = page.getByRole("list", { name: "États", exact: true });
+  const monitoring = page.getByRole("region", { name: "Supervision des équipements gérés", exact: true });
   await expect(statuses).toContainText("simulation arrêtée");
+  await expect(monitoring.getByRole("status")).toHaveText("En ligne 0 · Hors ligne 0 · État inconnu 1");
   await expect(page.getByRole("form", { name: "Organisation" }).getByLabel("Nom de l'organisation", { exact: true })).toHaveValue("Lycée Pasteur");
   const inventory = page.getByRole("list", { name: "Inventaire", exact: true });
   await expect(inventory).toContainText("NFS-0000-0001");
@@ -69,7 +71,29 @@ test("Cloud Manager : inventaire, adoption pendant la simulation, configuration 
   await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
   await expect(statuses).toContainText("contrôleur CLOUD · 1 équipement(s) en ligne sur 1");
   await expect(inventory).toContainText("en ligne · vu depuis 203.0.113.2");
+  await monitoring.getByLabel("Filtrer par site", { exact: true }).selectOption("Lyon");
+  await monitoring.getByLabel("Filtrer par équipement", { exact: true }).selectOption({ label: "SW1" });
+  await expect(monitoring.getByRole("status")).toHaveText("En ligne 1 · Hors ligne 0 · État inconnu 0");
+  await monitoring.getByLabel("Filtrer par type d’événement", { exact: true }).selectOption("online");
+  const events = monitoring.getByRole("list", { name: "Événements du contrôleur", exact: true });
+  await expect(events.getByRole("listitem")).toHaveCount(1);
+  await expect(events).toContainText("SW1) · en ligne");
+  await expect(monitoring.getByText("Événements dans le temps simulé", { exact: true })).toBeVisible();
+  await expect(monitoring.getByRole("list", { name: "Nombre d’événements par type", exact: true }).getByText("1", { exact: true })).toBeVisible();
+  await monitoring.screenshot({ path: "test-results/cloud-supervision-1440.png" });
+  await monitoring.getByLabel("Filtrer par type d’événement", { exact: true }).selectOption("offline");
+  await expect(monitoring.getByText("Aucun événement.", { exact: true })).toBeVisible();
   await page.screenshot({ path: "test-results/cloud-manager-1440.png" });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole("button", { name: "Masquer la palette", exact: true }).click();
+  await page.getByRole("button", { name: "Masquer les propriétés", exact: true }).click();
+  await monitoring.getByLabel("Période simulée", { exact: true }).selectOption("30");
+  await monitoring.getByLabel("Filtrer par type d’événement", { exact: true }).selectOption("");
+  await expect(monitoring.getByLabel("Filtrer par équipement", { exact: true })).toHaveValue("NFS-0000-0001");
+  expect(await monitoring.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
+    await monitoring.evaluate((element) => element.clientWidth),
+  );
+  await monitoring.screenshot({ path: "test-results/cloud-supervision-360.png" });
 });
 
 test("Cloud Manager : formulaires et console équivalents ; ports du switch géré non configurables localement", async ({ page }) => {

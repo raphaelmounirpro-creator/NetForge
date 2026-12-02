@@ -79,6 +79,8 @@ Références consultées le 2026-11-15 : article « Power over Ethernet » de Wi
 
 ## Exploitation : micrologiciels, alertes, journal (tranche 4a)
 
+La vue **Supervision des équipements gérés** présente les états connus du contrôleur pour l’inventaire courant, ainsi que l’adresse de gestion et le nombre de ports actifs au dernier contact lorsqu’ils sont disponibles. Le site et l’équipement filtrent cette vue et le journal. Le type et la période simulée filtrent uniquement le journal et ses compteurs. Le site d’un événement est déterminé par l’affectation actuelle de son équipement. Les entrées hors inventaire restent consultables lorsque les filtres de site et d’équipement sont désactivés.
+
 - **Micrologiciels fictifs** (aucun micrologiciel réel) :
   - versions 1.0.0 (usine), 1.1.0 et 1.2.0 pour le SC-24P et l'AP-1 ;
   - chaque simulation démarre avec le micrologiciel d'usine : comme toute configuration, la version installée n'est pas gardée d'une exécution à l'autre ;

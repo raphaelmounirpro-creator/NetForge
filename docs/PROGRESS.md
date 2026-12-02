@@ -1,5 +1,9 @@
 # Suivi d'avancement
 
+### Supervision des équipements Meraki · 2026-12-02
+
+La vue Cloud Manager affiche les équipements revendiqués, leur état connu du contrôleur, leur adresse de gestion et le nombre de ports actifs au dernier contact. Le journal de 200 entrées au plus est filtrable par site, équipement, type et période simulée. La chronologie et les compteurs par type sont calculés à partir des entrées filtrées. Dix parcours Edge Cloud Manager et Wi-Fi ont réussi, dont l’adoption, la perte d’un point d’accès, la consultation en lecture seule et les filtres à 360 px. [Fonctionnement](protocols/cloud-manager.md#exploitation--micrologiciels-alertes-journal-tranche-4a)
+
 ### Catalogue Cisco, Meraki et Fortinet · 2026-12-02
 
 Le format v62 et le catalogue 28 ajoutent 36 profils. Les variantes documentées de Catalyst 1000 et MS120, le point d’accès MR46, six FortiSwitch et un profil de pare-feu dix ports rejoignent la palette. Les tests vérifient un trajet à 10 Gbit/s, la répartition des ports PoE, l’adoption du switch géré et le NAT. [Correspondances et sources](constructeurs.md#gammes-étendues-dans-le-catalogue-28)

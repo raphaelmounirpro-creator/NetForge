@@ -184,6 +184,12 @@ test("Exploitation : micrologiciel d'AP1 mis à jour (journal du contrôleur), a
   await bar(page).getByRole("button", { name: "Lecture", exact: true }).click();
   await views(page).getByRole("tab", { name: "Cloud Manager", exact: true }).click();
   await expect(page.getByRole("list", { name: "Alertes actives", exact: true })).toContainText("NFS-0000-0002 (AP1) · hors ligne depuis", { timeout: 15_000 });
+  const monitoring = page.getByRole("region", { name: "Supervision des équipements gérés", exact: true });
+  await monitoring.getByLabel("Filtrer par équipement", { exact: true }).selectOption({ label: "AP1" });
+  await expect(monitoring.getByRole("status")).toHaveText("En ligne 0 · Hors ligne 1 · État inconnu 0");
+  await monitoring.getByLabel("Filtrer par type d’événement", { exact: true }).selectOption("offline");
+  await expect(events).toContainText("AP1) · hors ligne");
+  await expect(events).not.toContainText("micrologiciel installé");
   await page.screenshot({ path: "test-results/cloud-operations-1440.png" });
 });
 
@@ -207,6 +213,7 @@ test("Rôles : un opérateur en lecture seule ne peut rien modifier ; diagnostic
   await expect(page.getByRole("status").filter({ hasText: "Lecture seule" })).toBeVisible();
   await expect(page.getByRole("form", { name: "Réseaux Wi-Fi (SSID)", exact: true }).getByRole("button", { name: "Enregistrer le SSID", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Retirer le site Lyon", exact: true })).toBeDisabled();
+  await expect(page.getByLabel("Période simulée", { exact: true })).toBeEnabled();
   await page.getByLabel("Opérateur actif", { exact: true }).selectOption({ label: "mme.martin · administration" });
   await expect(page.getByRole("button", { name: "Retirer le site Lyon", exact: true })).toBeEnabled();
 
