@@ -35,8 +35,8 @@ describe("PoE : modèles", () => {
   it("le switch géré est une source de 60 W, le point d'accès un équipement de classe 4 (30 W réservés à la source)", () => {
     expect(getModel("SC-24P").poeBudgetW).toBe(60);
     expect([poeDemandW("AP-1"), poeDemandW("PC"), poeDemandW("S-24")]).toEqual([30, null, null]);
-    // Valeurs de la table 33-9 (classes 0 à 4) : puissance maximale réservée par la source.
-    expect(POE_CLASS_PSE_W).toEqual({ 0: 15.4, 1: 4, 2: 7, 3: 15.4, 4: 30 });
+    // Puissance maximale réservée par la source, par classe.
+    expect(POE_CLASS_PSE_W).toEqual({ 0: 15.4, 1: 4, 2: 7, 3: 15.4, 4: 30, 5: 45, 6: 60, 7: 75, 8: 90 });
   });
 });
 

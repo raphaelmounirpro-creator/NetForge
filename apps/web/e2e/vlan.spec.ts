@@ -129,8 +129,9 @@ test("les modèles Campus fixes et compacts sont disponibles dans la palette du 
     "8P-2XGH 8 ports gigabit PoE+, 2 liaisons montantes RJ45 gigabit, 2 emplacements SFP/SFP+ et budget PoE simulé de 240 W",
     "12P-2XGH 12 ports gigabit PoE+, 2 liaisons montantes RJ45 gigabit, 2 emplacements SFP/SFP+ et budget PoE simulé de 240 W",
     "12T-2X2G 12 ports et 3 liaisons montantes gigabit, 2 emplacements SFP/SFP+ et alimentation externe dans la simulation",
-    "8UXG-2X 4 ports gigabit, 4 ports jusqu’à 10 Gb/s, 2 emplacements SFP/SFP+ et budget PoE simulé de 240 W",
-    "8UXG-2XH 4 ports gigabit, 4 ports jusqu’à 10 Gb/s, 2 emplacements SFP/SFP+ et budget PoE simulé de 240 W",
+    "8UXG-2X 4 ports gigabit, 4 ports jusqu’à 10 Gb/s, 2 emplacements SFP/SFP+, 60 W PoE par port et 240 W partagés",
+    "8UXG-2XH 4 ports gigabit, 4 ports jusqu’à 10 Gb/s, 2 emplacements SFP/SFP+, 60 W PoE par port et 240 W partagés",
+    "8PT-2G 8 ports gigabit PoE+, 2 liaisons montantes à entrée PoE et adaptateur externe configurable",
   ]) {
     await expect(page.getByRole("button", { name: `Switch Campus compact ${name}`, exact: true })).toBeVisible();
   }

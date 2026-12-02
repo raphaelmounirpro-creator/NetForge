@@ -32,11 +32,11 @@ import type { DslTechnology } from "./dsl.js";
  * Version 21 : deux variantes Campus fixes avec emplacements SFP28.
  * Version 22 : quatre switches Campus compacts avec liaisons montantes cuivre et SFP+.
  */
-export const CATALOG_VERSION = 29;
+export const CATALOG_VERSION = 30;
 
 export const CAMPUS_BAYS = ["4G", "4X", "2Y", "2Q"] as const;
 export type CampusBay = (typeof CAMPUS_BAYS)[number];
-export const POE_SUPPLIES = ["ac-1", "ac-2", "dc-1", "dc-2", "aux-80", "aux-150"] as const;
+export const POE_SUPPLIES = ["ac-1", "ac-2", "dc-1", "dc-2", "ac-dc", "aux-80", "aux-150"] as const;
 export type PoeSupply = (typeof POE_SUPPLIES)[number];
 
 export type DeviceKind =
@@ -160,6 +160,7 @@ export interface DeviceModelSpec {
   managed?: boolean;
   /** Source PoE (v28) : puissance totale que l'équipement peut fournir sur ses ports, en watts (valeur du modèle NetForge). */
   poeBudgetW?: number;
+  poePortMaxW?: 60 | 90;
   poeSupplies?: Readonly<Partial<Record<PoeSupply, number>>>;
   bays?: readonly CampusBay[];
   /** Équipement alimenté par PoE (v28) : classe IEEE 802.3 annoncée. */
@@ -188,14 +189,14 @@ export function firmwareOf(modelId: DeviceModelId): { readonly factory: string; 
   return getModel(modelId).firmware ?? null;
 }
 
-export type PoeClass = 0 | 1 | 2 | 3 | 4;
+export type PoeClass = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 /**
  * Puissance réservée au port de la source pour chaque classe PoE, en watts
- * (IEEE 802.3-2018 table 33-9, citée par Wikipédia « Power over Ethernet »,
- * consulté le 2026-11-15). La source réserve la puissance maximale de la classe.
+ * La source réserve la puissance maximale de la classe. Le tableau 1 du
+ * livre blanc Catalyst 9200CX indique les puissances PSE des classes 4 à 8.
  */
-export const POE_CLASS_PSE_W: Readonly<Record<PoeClass, number>> = { 0: 15.4, 1: 4, 2: 7, 3: 15.4, 4: 30 };
+export const POE_CLASS_PSE_W: Readonly<Record<PoeClass, number>> = { 0: 15.4, 1: 4, 2: 7, 3: 15.4, 4: 30, 5: 45, 6: 60, 7: 75, 8: 90 };
 
 /** Puissance qu'un équipement alimenté demande à sa source (null : pas alimenté par PoE). */
 export function poeDemandW(modelId: DeviceModelId): number | null {
@@ -354,9 +355,11 @@ function campusCompact(portCount: number, copperUplinks: number, poeBudgetW?: nu
   };
 }
 
-const campusPower24 = { "ac-1": 370, "ac-2": 740, "dc-1": 485, "dc-2": 740 } as const;
-const campusPower48 = { "ac-1": 740, "ac-2": 1440, "dc-1": 485, "dc-2": 970 } as const;
-const campusPower48Partial = { "ac-1": 370, "ac-2": 740, "dc-1": 485, "dc-2": 970 } as const;
+// Pour un montage CA + CC, NetForge additionne les budgets unitaires avec
+// un plafond de 30 W par port PoE+ du châssis.
+const campusPower24 = { "ac-1": 370, "ac-2": 740, "dc-1": 485, "dc-2": 740, "ac-dc": 720 } as const;
+const campusPower48 = { "ac-1": 740, "ac-2": 1440, "dc-1": 485, "dc-2": 970, "ac-dc": 1225 } as const;
+const campusPower48Partial = { "ac-1": 370, "ac-2": 740, "dc-1": 485, "dc-2": 970, "ac-dc": 855 } as const;
 
 function campusModular(portCount: number, poeSupplies?: DeviceModelSpec["poeSupplies"], multigigPorts = 0): DeviceModelSpec {
   return {
@@ -376,6 +379,14 @@ export function canSourcePoe(modelId: DeviceModelId, portId: string): boolean {
   const model = getModel(modelId);
   const port = model.ports.find((item) => item.id === portId);
   return model.poeBudgetW !== undefined && port?.medium === "rj45" && port.poeOut !== false;
+}
+
+export function poePortLimitW(modelId: DeviceModelId, portId: string): number | null {
+  return canSourcePoe(modelId, portId) ? (getModel(modelId).poePortMaxW ?? POE_CLASS_PSE_W[4]) : null;
+}
+
+function poeTestDevice(poeClass: PoeClass): DeviceModelSpec {
+  return { kind: "pc", namePrefix: "PD", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), poeClass };
 }
 
 export const DEVICE_MODELS = {
@@ -419,8 +430,8 @@ export const DEVICE_MODELS = {
   "CAMPUS-CX-8P-2XGH": campusCompact(8, 2, 240),
   "CAMPUS-CX-12P-2XGH": campusCompact(12, 2, 240),
   "CAMPUS-CX-12T-2X2G": campusCompact(12, 3),
-  "CAMPUS-CX-8UXG-2X": campusCompact(8, 0, 240, 4),
-  "CAMPUS-CX-8UXG-2XH": campusCompact(8, 0, 240, 4),
+  "CAMPUS-CX-8UXG-2X": { ...campusCompact(8, 0, 240, 4), poePortMaxW: 60 },
+  "CAMPUS-CX-8UXG-2XH": { ...campusCompact(8, 0, 240, 4), poePortMaxW: 60 },
   "CAMPUS-CX-8PT-2G": { ...campusCompact(8, 2, 59.5, 0, 0), poeSupplies: { "aux-80": 59.5, "aux-150": 129.5 } },
   "CAMPUS-M-24T": campusModular(24),
   "CAMPUS-M-24P": campusModular(24, campusPower24),
@@ -489,6 +500,11 @@ export const DEVICE_MODELS = {
   // Téléphonie sur IP (v16) : téléphone alimenté en PoE (classe 2), IPBX (registrar et agent dos à dos SIP).
   "TEL-IP": { kind: "ip-phone", namePrefix: "TELIP", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), poeClass: 2 },
   "IPBX-1": { kind: "ipbx", namePrefix: "IPBX", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
+  "PSE-4T-90W": { kind: "switch", namePrefix: "PSE", ipCapable: false, ports: rj45Ports("ge", 1, 4, COPPER_PROFILES.gigabitSwitch), poeBudgetW: 180, poePortMaxW: 90 },
+  "PD-5": poeTestDevice(5),
+  "PD-6": poeTestDevice(6),
+  "PD-7": poeTestDevice(7),
+  "PD-8": poeTestDevice(8),
   "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE, rackUnits: 1 },
   "CLOUD-8T-2G": managedAccessSwitch(8),
   "CLOUD-8P-2G": managedAccessSwitch(8, 67),

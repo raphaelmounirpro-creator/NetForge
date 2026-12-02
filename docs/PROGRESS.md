@@ -1,5 +1,11 @@
 # Suivi d'avancement
 
+### PoE quatre paires et alimentations Campus · 2026-12-02
+
+Le format v64 et le catalogue 30 ajoutent les classes PoE 5 à 8 et des équipements de test. Le moteur distingue le refus par limite du port, le budget épuisé et une paire requise interrompue. Le compact 8UXG alimente une classe 6 sur un port à 60 W et refuse une classe 8. Les châssis modulaires compatibles acceptent un bloc secteur avec un bloc continu, avec un budget calculé dans NetForge. Le compact 8PT reçoit une contribution des liaisons montantes lorsqu’un adaptateur externe est en place. Le moteur réserve la puissance en amont et recalcule le budget à la coupure et au rétablissement. Les deux parcours PoE ciblés ont réussi dans Edge. [Profils et limites](constructeurs-cisco-9200.md#premiers-modèles-intégrés)
+
+`pnpm check` a réussi avec 1 136 tests, dont 58 sur PostgreSQL, et les builds. Edge a validé 117 parcours généraux, dont trois relancés après deux délais dépassés et l’actualisation d’un libellé de palette attendu. Les cinq parcours du build hors ligne ont réussi.
+
 ### Accès DOCSIS · 2026-12-02
 
 Le format v63 et le catalogue 29 ajoutent un CMTS, un modem câble et le tronçon coaxial abstrait. Le moteur distingue la perte de signal, l’attente, le refus et l’enregistrement du modem. Une coupure annule l’enregistrement et le rétablissement relance la procédure. Le parcours **Le modem sans signal** se termine à 100/100 dans Edge. Un second parcours confirme qu’un câble intact peut refuser l’enregistrement et que le ping revient après correction de l’autorisation. Cinq tests moteur couvrent aussi la coupure pendant l’enregistrement et la reprise. Les 115 parcours Edge généraux ont réussi. [Parcours et limites](protocols/docsis.md)

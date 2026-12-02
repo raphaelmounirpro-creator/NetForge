@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 63,
+  "schemaVersion": 64,
   "models": {
-    "catalog": 29
+    "catalog": 30
   },
   "metadata": {
     "id": "scenario-vlan",

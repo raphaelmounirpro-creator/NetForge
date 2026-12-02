@@ -1,4 +1,4 @@
-import { addDevice, connectPorts, disconnect, type CommandResult, type NfgDocument } from "@netforge/project";
+import { addDevice, addFault, connectPorts, disconnect, setCampusHardware, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { ScenarioBuilder, wifiScenario } from "./scenarios.js";
 import type { Simulation } from "./simulation.js";
@@ -20,6 +20,73 @@ function ok(result: CommandResult): NfgDocument {
 }
 
 describe("PoE : budget de la source", () => {
+  it("réserve les puissances des classes 5 à 8 et réattribue le budget après une coupure", () => {
+    const sim = start(new ScenarioBuilder("poe-classes", "Sources et classes PoE")
+      .device("sw1", "PSE-4T-90W", 0, 0)
+      .device("pd5", "PD-5", 0, 100).link("sw1", "ge1", "pd5", "eth0")
+      .device("pd6", "PD-6", 100, 100).link("sw1", "ge2", "pd6", "eth0")
+      .device("pd7", "PD-7", 200, 100).link("sw1", "ge3", "pd7", "eth0")
+      .device("pd8", "PD-8", 300, 100).link("sw1", "ge4", "pd8", "eth0")
+      .build());
+    settle(sim);
+    expect(poeOf(sim, "pd5")).toMatchObject({ powered: true, demandW: 45 });
+    expect(poeOf(sim, "pd6")).toMatchObject({ powered: true, demandW: 60 });
+    expect(poeOf(sim, "pd7")).toMatchObject({ powered: true, demandW: 75 });
+    expect(poeOf(sim, "pd8")).toMatchObject({ powered: false, demandW: 90, reason: "budget" });
+    expect(poeOf(sim, "sw1")).toMatchObject({ budgetW: 180, usedW: 180 });
+    command(sim, { type: "set-link", linkId: "l2", up: false });
+    command(sim, { type: "set-link", linkId: "l3", up: false });
+    settle(sim);
+    expect(poeOf(sim, "pd8")).toMatchObject({ powered: true, demandW: 90 });
+    expect(poeOf(sim, "sw1")).toMatchObject({ usedW: 135 });
+  });
+
+  it("distingue la limite par port et l’état des quatre paires", () => {
+    const doc = new ScenarioBuilder("poe-4-paires", "PoE quatre paires")
+      .device("sw1", "CAMPUS-CX-8UXG-2X", 0, 0)
+      .device("pd6", "PD-6", 0, 100).link("sw1", "ge1", "pd6", "eth0")
+      .device("pd8", "PD-8", 100, 100).link("sw1", "ge8", "pd8", "eth0")
+      .build();
+    const healthy = start(doc);
+    expect(poeOf(healthy, "pd6")).toMatchObject({ powered: true });
+    expect(find(settle(healthy), "poe.denied", "pd8").map(({ params }) => params["reason"])).toEqual(["port-power"]);
+    const damaged = start(ok(addFault(doc, {
+      id: "paire-bleue", kind: "pair-open", target: { kind: "link", linkId: "l1" }, extraLoss: null, positionM: 0.5, pair: "blue",
+    })));
+    expect(poeOf(damaged, "pd6")).toMatchObject({ powered: false, reason: "four-pairs" });
+  });
+
+  it("applique le budget calculé d’un châssis Campus avec un bloc CA et un bloc CC", () => {
+    const doc = new ScenarioBuilder("poe-mixte", "Alimentation Campus mixte")
+      .device("sw1", "CAMPUS-M-48P", 0, 0).build();
+    const mixed = ok(setCampusHardware(doc, { deviceId: "sw1", bay: undefined, poeSupply: "ac-dc" }));
+    expect(poeOf(start(mixed), "sw1")).toMatchObject({ role: "pse", budgetW: 1225 });
+  });
+
+  it("réserve la puissance des liaisons montantes du 8PT et recalcule le budget après une coupure", () => {
+    const builder = new ScenarioBuilder("poe-passthrough", "Budget du compact 8PT")
+      .device("pse1", "PSE-4T-90W", 0, 0).device("pse2", "PSE-4T-90W", 200, 0)
+      .device("sw1", "CAMPUS-CX-8PT-2G", 100, 100)
+      .link("pse1", "ge1", "sw1", "up1").link("pse2", "ge1", "sw1", "up2");
+    for (let index = 1; index <= 8; index += 1) {
+      const suffix = String(index);
+      builder.device(`ap${suffix}`, "AP-1", index * 100, 200).link("sw1", `ge${suffix}`, `ap${suffix}`, "eth0");
+    }
+    const doc = ok(setCampusHardware(builder.build(), { deviceId: "sw1", bay: undefined, poeSupply: "aux-150" }));
+    const sim = start(doc);
+    settle(sim);
+    expect(poeOf(sim, "pse1")).toMatchObject({ usedW: 90, ports: [{ portId: "ge1", deviceId: "sw1", powerW: 90 }] });
+    expect(poeOf(sim, "sw1")).toMatchObject({ budgetW: 240, usedW: 240, uplinks: [{ portId: "up1", demandW: 90 }, { portId: "up2", demandW: 90 }] });
+    command(sim, { type: "set-link", linkId: "l2", up: false });
+    settle(sim);
+    expect(poeOf(sim, "pse2")).toMatchObject({ usedW: 0 });
+    expect(poeOf(sim, "sw1")).toMatchObject({ budgetW: 189, usedW: 180, uplinks: [{ portId: "up1", demandW: 90 }] });
+    expect(poeOf(sim, "ap8")).toMatchObject({ powered: false, reason: "budget" });
+    command(sim, { type: "set-link", linkId: "l2", up: true });
+    settle(sim);
+    expect(poeOf(sim, "sw1")).toMatchObject({ budgetW: 240, usedW: 240 });
+  });
+
   it.each(["CAMPUS-CX-8UXG-2X", "CAMPUS-CX-8UXG-2XH"] as const)("%s alimente des points d’accès sur les deux types de ports", (model) => {
     const sim = start(new ScenarioBuilder("poe-8uxg", "PoE des compacts 8UXG")
       .device("sw1", model, 0, 0)

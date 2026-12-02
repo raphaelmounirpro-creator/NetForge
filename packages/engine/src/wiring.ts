@@ -300,16 +300,19 @@ export function wiremap(model: CableModel, fromEnd: 0 | 1): WiremapEntry[] {
 }
 
 /**
- * Alimentation PoE par les paires 1-2 et 3-6 de la source (alternative A,
- * modèle NetForge) : chacune garde au moins un conducteur continu et aucun
- * court-circuit ne les relie. Le point d'accès accepte l'alimentation quelle
- * que soit la paire d'arrivée et sa polarité.
+ * Le modèle utilise les paires 1-2 et 3-6 pour les classes 0 à 4,
+ * et ajoute 4-5 et 7-8 pour les classes 5 à 8. Chaque paire utilisée
+ * garde un conducteur continu. Un court-circuit entre polarités
+ * opposées sur le même circuit d’alimentation l’invalide.
  */
-export function powerPairsIntact(model: CableModel, sourceEnd: 0 | 1): boolean {
-  const plus = [conductorAt(model, sourceEnd, 1), conductorAt(model, sourceEnd, 2)];
-  const minus = [conductorAt(model, sourceEnd, 3), conductorAt(model, sourceEnd, 6)];
-  if (plus.every((k) => isCut(model, k)) || minus.every((k) => isCut(model, k))) return false;
-  return !plus.some((k) => shortedWith(model, k).some((other) => minus.includes(other)));
+export function powerPairsIntact(model: CableModel, sourceEnd: 0 | 1, fourPairs = false): boolean {
+  const intact = (plusPins: readonly [Pin, Pin], minusPins: readonly [Pin, Pin]) => {
+    const plus = plusPins.map((pin) => conductorAt(model, sourceEnd, pin));
+    const minus = minusPins.map((pin) => conductorAt(model, sourceEnd, pin));
+    if (plus.every((k) => isCut(model, k)) || minus.every((k) => isCut(model, k))) return false;
+    return !plus.some((k) => shortedWith(model, k).some((other) => minus.includes(other)));
+  };
+  return intact([1, 2], [3, 6]) && (!fourPairs || intact([4, 5], [7, 8]));
 }
 
 const worstCategory = (categories: readonly CopperCategory[]): CopperCategory =>

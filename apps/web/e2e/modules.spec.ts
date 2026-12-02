@@ -53,6 +53,9 @@ test("Campus modulaire : baie, alimentation et compatibilité du transceiver dan
   await panel.getByLabel("Alimentation PoE").selectOption("ac-2");
   await panel.getByRole("button", { name: "Appliquer le matériel" }).click();
   await expect(panel.getByText("740 W sur l'ensemble des ports", { exact: true })).toBeVisible();
+  await panel.getByLabel("Alimentation PoE").selectOption("ac-dc");
+  await panel.getByRole("button", { name: "Appliquer le matériel" }).click();
+  await expect(panel.getByText("720 W sur l'ensemble des ports", { exact: true })).toBeVisible();
   await panel.getByRole("tab", { name: "Interfaces", exact: true }).click();
   const cage = panel.getByRole("group", { name: "Port sfp1", exact: true });
   await cage.getByLabel("Module de sfp1").selectOption("QSFP+-LR4");

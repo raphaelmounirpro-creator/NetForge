@@ -22,10 +22,16 @@ export function poeLines(view: PoeView, names: NameIndex): { summary: string; ok
   return {
     summary: fill(p.pse, { budget: formatWatts(view.budgetW), used: formatWatts(view.usedW) }),
     ok: true,
-    lines: view.ports.map((port) => ({
-      label: fill(p.port, { port: port.portId, status: p.statuses[port.status] }),
-      detail: fill(p.portDetail, { device: port.deviceId === null ? "" : names.device(port.deviceId), power: port.powerW > 0 ? fill(p.portPower, { watts: formatWatts(port.powerW) }) : "" }),
-    })),
+    lines: [
+      ...(view.uplinks ?? []).map(({ portId, source, demandW }) => ({
+        label: fill(p.uplink, { port: portId }),
+        detail: fill(p.uplinkPower, { device: names.device(source.deviceId), port: source.portId, watts: formatWatts(demandW) }),
+      })),
+      ...view.ports.map((port) => ({
+        label: fill(p.port, { port: port.portId, status: p.statuses[port.status] }),
+        detail: fill(p.portDetail, { device: port.deviceId === null ? "" : names.device(port.deviceId), power: port.powerW > 0 ? fill(p.portPower, { watts: formatWatts(port.powerW) }) : "" }),
+      })),
+    ],
   };
 }
 

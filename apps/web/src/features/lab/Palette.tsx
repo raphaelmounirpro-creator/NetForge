@@ -118,6 +118,16 @@ const DSL_ENTRIES: readonly Entry[] = [
   { model: "FILTRE-ADSL", label: t.dslFilter, hint: t.dslFilterHint, icon: Funnel },
 ];
 
+const POE_ENTRIES: readonly Entry[] = [
+  { model: "PSE-4T-90W", label: t.poeSource, hint: t.poeSourceHint, icon: Plug },
+  ...([["PD-5", 5], ["PD-6", 6], ["PD-7", 7], ["PD-8", 8]] as const).map(([model, poeClass]) => ({
+    model,
+    label: fill(t.poeDevice, { class: poeClass }),
+    hint: t.poeDeviceHint,
+    icon: Monitor,
+  })),
+];
+
 /** Téléphonie : poste analogique et central simulé ; téléphone IP et IPBX (SIP). */
 const PHONE_ENTRIES: readonly Entry[] = [
   { model: "TEL-A", label: t.analogPhone, hint: t.analogPhoneHint, icon: Phone },
@@ -254,6 +264,14 @@ export function Palette({ projectId, project }: { projectId: string; project: Op
         <h3 className="mt-4 text-xs font-semibold text-text">{t.groupDsl}</h3>
         <ul className="mt-2 flex flex-col gap-2">
           {DSL_ENTRIES.map((entry) => (
+            <li key={entry.model}>
+              <EntryButton projectId={projectId} entry={entry} editable={editable} />
+            </li>
+          ))}
+        </ul>
+        <h3 className="mt-4 text-xs font-semibold text-text">{t.groupPoe}</h3>
+        <ul className="mt-2 flex flex-col gap-2">
+          {POE_ENTRIES.map((entry) => (
             <li key={entry.model}>
               <EntryButton projectId={projectId} entry={entry} editable={editable} />
             </li>

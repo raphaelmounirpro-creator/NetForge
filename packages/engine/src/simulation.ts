@@ -5,7 +5,7 @@ import { SIP_REGISTER_EXPIRES, SIP_RTP_PORT, SIP_T1, SIP_T2, SIP_TRANSACTION_TIM
 import { voiceScore } from "./quality.js";
 import { SIP_PORT } from "@netforge/project";
 import { phyOfLink } from "./network.js";
-import { MODULES, canSourcePoe, getModel, isCage, lineAttenuationDb, supportsPortModule, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
+import { MODULES, POE_CLASS_PSE_W, canSourcePoe, getModel, isCage, lineAttenuationDb, poePortLimitW, supportsPortModule, type DeviceModelId, type FiberType, type ModuleId } from "@netforge/project";
 
 /** Portée d'un module sur un type de fibre (m), ou undefined s'il ne l'admet pas. */
 const moduleReach = (module: ModuleId, type: FiberType): number | undefined => {
@@ -173,6 +173,7 @@ import type {
   TrafficClass,
   TrafficView,
   PoeReason,
+  PoeUplinkView,
   PoeView,
   ControllerEventKind,
   ExchangeLineState,
@@ -578,6 +579,10 @@ interface PowerState {
   source: { readonly deviceId: string; readonly portId: string } | null;
   reason: PoeReason | null;
 }
+
+const POE_PASSTHROUGH_MODEL = "CAMPUS-CX-8PT-2G";
+const POE_UPLINK_CLASSES = [8, 7, 6, 5, 4] as const;
+const POE_UPLINK_CONVERSION_W = { 8: 60.5, 7: 49, 6: 40, 5: 31, 4: 20 } as const;
 
 interface ManagedState {
   status: "off" | "rebooting" | "no-address" | "contacting" | "unclaimed" | "adopted" | "lost";
@@ -1329,6 +1334,9 @@ export class Simulation {
   private readonly portDisabled = new Map<string, ReadonlySet<string>>();
   private readonly poeOffPorts = new Map<string, ReadonlySet<string>>();
   private readonly power = new Map<string, PowerState>();
+  private readonly poeUplinkInputs = new Map<string, { readonly budget: number; readonly inputs: readonly PoeUplinkView[] }>();
+  private readonly poeUplinkOutputs = new Map<string, { readonly deviceId: string; readonly demandW: number }>();
+  private readonly poePassthroughs: RuntimeDevice[] = [];
   /** Équipements en redémarrage (mise à jour), hors service comme un équipement sans courant. */
   private readonly rebooting = new Set<string>();
   /** Journal des événements du contrôleur. */
@@ -1360,6 +1368,7 @@ export class Simulation {
     // PoE : alimentation au démarrage (PoE d'usine activé), avant l'arbre et les clients DHCP.
     for (const device of this.network.devices.values()) {
       if (device.poeDemandW !== null) this.power.set(device.id, { powered: false, source: null, reason: null });
+      if (device.model === POE_PASSTHROUGH_MODEL) this.poePassthroughs.push(device);
     }
     for (const [deviceId, state] of this.computePower()) this.power.set(deviceId, state);
     if (this.power.size > 0) this.schedule(0, { type: "poe-start" });
@@ -2632,9 +2641,10 @@ export class Simulation {
       return { device, link, peer, pse, order, wasPowered: this.power.get(deviceId)?.powered === true };
     });
     candidates.sort((a, b) => Number(b.wasPowered) - Number(a.wasPowered) || (a.pse?.id ?? "").localeCompare(b.pse?.id ?? "") || a.order - b.order || a.device.id.localeCompare(b.device.id));
-    for (const { device, link, peer, pse } of candidates) {
+    const allocate = ({ device, link, peer, pse }: (typeof candidates)[number]) => {
       const demand = device.poeDemandW ?? 0;
-      const budget = pse && peer && canSourcePoe(pse.model as DeviceModelId, peer.portId) ? pse.poeBudgetW : null;
+      const portLimit = pse && peer ? poePortLimitW(pse.model as DeviceModelId, peer.portId) : null;
+      const budget = portLimit === null || !pse ? null : this.poeBudget(pse);
       const reason: PoeReason | null =
         !link || !peer
           ? "no-link"
@@ -2648,22 +2658,75 @@ export class Simulation {
                 ? "port-disabled"
                 : this.poeOffPorts.get(pse.id)?.has(peer.portId) === true
                   ? "poe-off"
-                  : link.cable && !powerPairsIntact(link.cable, link.ends[0].deviceId === pse.id && link.ends[0].portId === peer.portId ? 0 : 1)
-                    ? "pairs"
+                  : portLimit !== null && demand > portLimit
+                    ? "port-power"
+                  : link.cable && !powerPairsIntact(link.cable, link.ends[0].deviceId === pse.id && link.ends[0].portId === peer.portId ? 0 : 1, demand > 30)
+                    ? (demand > 30 ? "four-pairs" : "pairs")
                     : (used.get(pse.id) ?? 0) + demand > budget + 1e-9
                     ? "budget"
                     : null;
       const source = pse && peer && budget !== null ? { deviceId: pse.id, portId: peer.portId } : null;
       if (reason === null && pse) used.set(pse.id, (used.get(pse.id) ?? 0) + demand);
       result.set(device.id, { powered: reason === null, source, reason });
-    }
+    };
+    for (const candidate of candidates) if (candidate.pse?.model !== POE_PASSTHROUGH_MODEL) allocate(candidate);
+    this.allocatePoeUplinks(used);
+    for (const candidate of candidates) if (candidate.pse?.model === POE_PASSTHROUGH_MODEL) allocate(candidate);
     return result;
+  }
+
+  private poeBudget(device: RuntimeDevice): number | null {
+    return this.poeUplinkInputs.get(device.id)?.budget ?? device.poeBudgetW;
+  }
+
+  /** Les sorties déjà réservées aux terminaux priment sur les apports au compact. */
+  private allocatePoeUplinks(used: Map<string, number>): void {
+    for (const key of this.poeUplinkOutputs.keys()) {
+      const deviceId = key.slice(0, key.lastIndexOf("/"));
+      this.dirtyDevices.add(deviceId);
+    }
+    this.poeUplinkOutputs.clear();
+    this.poeUplinkInputs.clear();
+    for (const device of this.poePassthroughs) {
+      const inputs: PoeUplinkView[] = [];
+      const classes: Array<(typeof POE_UPLINK_CLASSES)[number]> = [];
+      for (const portId of ["up1", "up2"]) {
+        const linkId = device.portById.get(portId)?.linkId;
+        const link = linkId ? this.network.links.get(linkId) : undefined;
+        const cable = link?.cable;
+        if (!link?.up || !cable || this.portOff(device.id, portId)) continue;
+        const source = peerOf(link, device.id, portId);
+        const pse = this.device(source.deviceId);
+        // Réservation sur une source indépendante. Un compact ne recharge pas un autre compact.
+        if (pse.model === POE_PASSTHROUGH_MODEL || !this.powered(pse.id) || this.portOff(pse.id, source.portId) || this.poeOffPorts.get(pse.id)?.has(source.portId)) continue;
+        const portLimit = poePortLimitW(pse.model as DeviceModelId, source.portId);
+        if (portLimit === null || pse.poeBudgetW === null) continue;
+        const available = Math.min(portLimit, pse.poeBudgetW - (used.get(pse.id) ?? 0));
+        const sourceEnd = link.ends[0].deviceId === source.deviceId ? 0 : 1;
+        const poeClass = POE_UPLINK_CLASSES.find((candidate) =>
+          POE_CLASS_PSE_W[candidate] <= available && powerPairsIntact(cable, sourceEnd, candidate > 4),
+        );
+        if (poeClass === undefined) continue;
+        const demandW = POE_CLASS_PSE_W[poeClass];
+        used.set(pse.id, (used.get(pse.id) ?? 0) + demandW);
+        this.poeUplinkOutputs.set(`${pse.id}/${source.portId}`, { deviceId: device.id, demandW });
+        this.dirtyDevices.add(pse.id);
+        inputs.push({ portId, source, demandW });
+        classes.push(poeClass);
+      }
+      const converted = classes.reduce((total, poeClass) => total + POE_UPLINK_CONVERSION_W[poeClass], 0);
+      const sharingLoss = converted > 0 && !(classes.includes(4) && classes.some((poeClass) => poeClass > 4)) ? 1 : 0;
+      const budget = Math.min(240, (device.poeBudgetW ?? 0) + converted - sharingLoss);
+      this.poeUplinkInputs.set(device.id, { budget, inputs });
+      this.dirtyDevices.add(device.id);
+    }
   }
 
   /** Puissance réservée sur une source PoE. */
   private poeUsed(pseId: string): number {
     let used = 0;
     for (const [deviceId, state] of this.power) if (state.powered && state.source?.deviceId === pseId) used += this.device(deviceId).poeDemandW ?? 0;
+    for (const port of this.device(pseId).ports) used += this.poeUplinkOutputs.get(`${pseId}/${port.portId}`)?.demandW ?? 0;
     return used;
   }
 
@@ -2675,7 +2738,7 @@ export class Simulation {
       toDeviceId: state.source?.deviceId ?? null,
       toPortId: state.source?.portId ?? null,
       usedW: pse ? this.poeUsed(pse.id) : null,
-      budgetW: pse?.poeBudgetW ?? null,
+      budgetW: pse ? this.poeBudget(pse) : null,
     };
   }
 
@@ -2805,7 +2868,7 @@ export class Simulation {
 
   /** Nouvelle répartition après un changement (câble, port, PoE) : équipements éteints ou rallumés. */
   private updatePower(exchange: string | null): void {
-    if (this.power.size === 0) return;
+    if (this.power.size === 0 && this.poePassthroughs.length === 0) return;
     for (const [deviceId, state] of this.computePower()) {
       const previous = this.power.get(deviceId);
       this.power.set(deviceId, state);
@@ -2974,10 +3037,16 @@ export class Simulation {
       const state = this.power.get(device.id);
       return { role: "pd", powered: state?.powered ?? false, demandW: device.poeDemandW, source: state?.source ?? null, reason: state?.reason ?? null };
     }
-    if (device.poeBudgetW === null) return null;
+    const budget = this.poeBudget(device);
+    if (budget === null) return null;
     const ports: Array<{ portId: string; poe: boolean; deviceId: string | null; powerW: number; status: "powered" | "denied" | "off" }> = [];
     for (const port of device.ports) {
       if (port.role !== "physical" || !canSourcePoe(device.model as DeviceModelId, port.portId)) continue;
+      const uplink = this.poeUplinkOutputs.get(`${device.id}/${port.portId}`);
+      if (uplink) {
+        ports.push({ portId: port.portId, poe: true, deviceId: uplink.deviceId, powerW: uplink.demandW, status: "powered" });
+        continue;
+      }
       const poe = this.poeOffPorts.get(device.id)?.has(port.portId) !== true;
       const link = port.linkId === null ? undefined : this.network.links.get(port.linkId);
       const peer = link ? peerOf(link, device.id, port.portId) : null;
@@ -2988,7 +3057,8 @@ export class Simulation {
       const fed = state?.powered === true && state.source?.deviceId === device.id && state.source.portId === port.portId;
       ports.push({ portId: port.portId, poe, deviceId: demand === null || !pd ? null : pd.id, powerW: fed ? (demand ?? 0) : 0, status: fed ? "powered" : !poe ? "off" : "denied" });
     }
-    return { role: "pse", budgetW: device.poeBudgetW, usedW: this.poeUsed(device.id), ports };
+    const uplinks = this.poeUplinkInputs.get(device.id)?.inputs;
+    return { role: "pse", budgetW: budget, usedW: this.poeUsed(device.id), ports, ...(uplinks ? { uplinks } : {}) };
   }
 
 

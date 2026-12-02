@@ -489,8 +489,13 @@ export type WifiPortalState = "none" | "pending" | "accepted";
 export type WifiReason = "not-found" | "passphrase" | "credentials" | "timeout" | "controller" | "client" | "ap-lost";
 
 /** Cause d'un équipement alimenté par PoE resté sans courant. */
-/** pairs (v35) : paires d'alimentation 1-2 ou 3-6 coupées ou reliées par un court-circuit. */
-export type PoeReason = "no-link" | "link-down" | "no-pse" | "pse-off" | "port-disabled" | "poe-off" | "pairs" | "budget";
+export type PoeReason = "no-link" | "link-down" | "no-pse" | "pse-off" | "port-disabled" | "poe-off" | "port-power" | "pairs" | "four-pairs" | "budget";
+
+export interface PoeUplinkView {
+  readonly portId: string;
+  readonly source: { readonly deviceId: string; readonly portId: string };
+  readonly demandW: number;
+}
 
 /** Événement du journal du contrôleur. */
 export type ControllerEventKind = "online" | "offline" | "unclaimed" | "config" | "update-ordered" | "updated";
@@ -501,6 +506,7 @@ export type PoeView =
       readonly role: "pse";
       readonly budgetW: number;
       readonly usedW: number;
+      readonly uplinks?: readonly PoeUplinkView[];
       readonly ports: ReadonlyArray<{
         readonly portId: string;
         readonly poe: boolean;

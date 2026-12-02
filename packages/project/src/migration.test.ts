@@ -1,9 +1,17 @@
 import { CATALOG_VERSION } from "./catalog.js";
 import { CURRENT_SCHEMA_VERSION } from "./schema.js";
 import { describe, expect, it } from "vitest";
-import { setPonAuthorization, connectDevices, setDhcpPool, setDnsRecord, setInterfaceDhcp, setInterfaceIpv4, setOspfInterface, setRipInterface } from "./commands.js";
+import { setPonAuthorization, connectDevices, setDhcpPool, setDnsRecord, setDocsisLink, setInterfaceDhcp, setInterfaceIpv4, setOspfInterface, setRipInterface } from "./commands.js";
 import { parseNfgText, parseNfgValue, serializeNfg } from "./io.js";
 import { expectOk, projectWith } from "./test-helpers.js";
+
+it("importe le format v63 en gardant la configuration du câble DOCSIS", () => {
+  const doc = projectWith(["cm", "MODEM-CABLE"], ["cmts", "CMTS-1"]);
+  const wired = expectOk(connectDevices(doc, { aDeviceId: "cm", bDeviceId: "cmts", linkId: "l1" }));
+  const configured = expectOk(setDocsisLink(wired, { linkId: "l1", allowed: false, initialCut: true }));
+  const result = parseNfgValue({ ...configured, schemaVersion: 63, models: { catalog: 29 } });
+  expect(result.ok && result.document).toEqual(configured);
+});
 
 it("importe le format v62 et conserve les modèles et les liaisons existants", () => {
   const doc = projectWith(["pc1", "PC"], ["sw1", "CLOUD-8P-2G"]);

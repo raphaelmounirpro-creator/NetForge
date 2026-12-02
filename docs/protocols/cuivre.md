@@ -273,11 +273,11 @@ Au-delà de la portée, il n'y a aucun lien (profil NetForge, sans panne aléato
 
 ## PoE (alternative A, modèle NetForge)
 
-La source (SC-24P) alimente par ses paires 1-2 et 3-6. L'alimentation est refusée (`poe.denied`, cause « pairs ») si :
-- l'une de ces paires n'a plus aucun fil continu ;
-- un court-circuit relie ces deux paires.
+Pour les classes 0 à 4, la source alimente par ses paires 1-2 et 3-6. Les classes 5 à 8 utilisent aussi 4-5 et 7-8. L’alimentation est refusée (`poe.denied`, cause « pairs » ou « four-pairs » selon la classe) lorsqu’une paire requise ne comporte plus aucun conducteur continu ou qu’un court-circuit relie les deux polarités d’un même circuit d’alimentation.
 
 Un court-circuit à l'intérieur d'une paire ne gêne pas l'alimentation : ses deux fils sont au même potentiel. Le point d'accès accepte l'alimentation quelle que soit la paire d'arrivée et sa polarité (hypothèse NetForge). L'alimentation reste indépendante du lien de données : un point d'accès peut être alimenté sans lien.
+
+Les classes 5, 6, 7 et 8 réservent respectivement 45, 60, 75 et 90 W côté source. NetForge vérifie la limite par port et le budget partagé. La palette **Équipements de test PoE** fournit une source à 90 W par port (180 W partagés) et les quatre postes de test. [Tableau 1 du livre blanc Cisco Catalyst 9200CX](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-9200-series-switches/catalyst-9200cx-architecture-wp.html)
 
 ## Testeur de câble (vue Câblage)
 

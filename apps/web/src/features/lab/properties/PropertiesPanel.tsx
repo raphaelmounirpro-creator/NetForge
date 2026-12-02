@@ -161,7 +161,7 @@ function GeneralTab({ projectId, project, device }: { projectId: string; project
         </dd>
         {budget !== undefined && (
           <>
-            <dt className="text-text-muted">{t.poeBudget}</dt>
+            <dt className="text-text-muted">{device.model === "CAMPUS-CX-8PT-2G" ? t.poeAuxBudget : t.poeBudget}</dt>
             <dd className="text-text">{fill(t.poeBudgetValue, { watts: formatWatts(budget) })}</dd>
           </>
         )}
