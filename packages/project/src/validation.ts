@@ -828,6 +828,7 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
         }
       }
       if (config.stp !== null && model.kind !== "switch") issues.push(error("config.stp-not-supported", { deviceId: device.id, deviceName: device.name }));
+      if (config.lldp && model.kind !== "switch" && model.kind !== "router") issues.push(error("config.lldp-not-supported", { deviceName: device.name }));
       const switchportIds = new Set([...Object.keys(config.switchports), ...Object.keys(config.macLimits ?? {}), ...(config.dhcpTrustedPorts ?? [])]);
       const hasInspection = config.dhcpTrustedPorts !== undefined || config.arpBindings !== undefined;
       if ((Object.keys(config.macLimits ?? {}).length > 0 || hasInspection) && isManagedModel(device.model)) {

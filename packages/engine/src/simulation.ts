@@ -186,6 +186,7 @@ import type {
 
 type EventValue =
   | { readonly type: "ospfv3-hello" }
+  | { readonly type: "lldp-advertise" }
   | { readonly type: "command"; readonly command: SimCommand; readonly sessionId: string | null }
   | {
       readonly type: "frame";
@@ -723,6 +724,7 @@ function freePort(preferred: number, taken: (port: number) => boolean): number |
 
 /** Octets de données d'une demande UDP de test (contenu non modélisé, comme l'écho d'un ping). */
 const APP_DATA_LENGTH = 32;
+const SNMP_UPTIME_OID = "1.3.6.1.2.1.1.3.0";
 /** Code ICMP « port inaccessible » d'une destination inaccessible (RFC 792). */
 const ICMP_PORT_UNREACHABLE = 3;
 
@@ -1227,6 +1229,7 @@ export class Simulation {
   /** Spanning Tree courant et état de chaque port participant. */
   private tree: SpanningTree;
   private readonly stpPorts = new Map<string, StpPortState>();
+  private readonly lldpNeighbors = new Map<string, Map<string, NonNullable<DeviceView["lldp"]>[number]>>();
   /** Clients DHCP (ports de PC en adressage automatique). */
   private readonly dhcpClients = new Map<string, DhcpClient>();
   private nextDhcpExchange = 1;
@@ -1312,6 +1315,10 @@ export class Simulation {
     if ([...this.network.links.values()].some((link) => link.phy.status !== "ok" || link.phy.dsl !== undefined) || this.network.incomplete.length > 0) this.schedule(0, { type: "phy-start" });
     this.tree = computeSpanningTree(this.network, this.isUp);
     this.initStp();
+    for (const device of this.network.devices.values()) {
+      if (this.configurations[device.id]?.lldp) this.lldpNeighbors.set(device.id, new Map());
+    }
+    if (this.lldpNeighbors.size > 0) this.schedule(0, { type: "lldp-advertise" });
     if (Object.values(this.configurations).some((config) => config.ospfv3)) this.schedule(0, { type: "ospfv3-hello" });
     // Les postes en DHCP demandent une adresse dès le démarrage (sans l'attente aléatoire de 1 à 10 s).
     for (const device of this.network.devices.values()) {
@@ -1985,6 +1992,9 @@ export class Simulation {
         return;
       case "ospfv3-hello":
         this.sendOspfv3Hellos();
+        return;
+      case "lldp-advertise":
+        this.advertiseLldp();
         return;
       case "mgmt-in":
         this.onManagementFrame(value.deviceId, value.frame, value.exchange);
@@ -5272,6 +5282,41 @@ export class Simulation {
     }
   }
 
+  /** Annonces de voisinage locales sur les liens Ethernet actifs, indépendantes du VLAN et de STP. */
+  private advertiseLldp(): void {
+    for (const [deviceId, neighbors] of this.lldpNeighbors) {
+      for (const [portId, entry] of neighbors) {
+        if (entry.expiresAt > this.clock) continue;
+        neighbors.delete(portId);
+        const device = this.device(deviceId);
+        this.emit("lldp.expired", { toDeviceId: entry.remoteDeviceId, toPortId: entry.remotePortId }, { device, port: device.portById.get(portId) });
+        this.dirtyDevices.add(deviceId);
+      }
+    }
+
+    for (const { ends: [a, b], line } of this.network.links.values()) {
+      if (line || !this.lldpNeighbors.has(a.deviceId) || !this.lldpNeighbors.has(b.deviceId)) continue;
+      const local = this.device(a.deviceId).portById.get(a.portId);
+      const remote = this.device(b.deviceId).portById.get(b.portId);
+      if (local?.role !== "physical" || remote?.role !== "physical" || !this.isUp(local) || !this.isUp(remote)) continue;
+      this.receiveLldp(local, remote);
+      this.receiveLldp(remote, local);
+    }
+    const next = this.clock + fromSeconds(30);
+    if (next <= MAX_SIM_TIME) this.schedule(next, { type: "lldp-advertise" }, true);
+  }
+
+  private receiveLldp(port: RuntimePort, remote: RuntimePort): void {
+    const neighbors = this.lldpNeighbors.get(port.deviceId);
+    if (!neighbors) return;
+    const previous = neighbors.get(port.portId);
+    const expiresAt = Math.min(this.clock + fromSeconds(120), MAX_SIM_TIME);
+    neighbors.set(port.portId, { portId: port.portId, remoteDeviceId: remote.deviceId, remotePortId: remote.portId, mac: remote.mac, expiresAt });
+    this.dirtyDevices.add(port.deviceId);
+    if (previous?.remoteDeviceId === remote.deviceId && previous.remotePortId === remote.portId && previous.mac === remote.mac) return;
+    this.emit("lldp.learned", { toDeviceId: remote.deviceId, toPortId: remote.portId, expiresAt }, { device: this.device(port.deviceId), port });
+  }
+
   private canRapidForward(device: RuntimeDevice, port: RuntimePort | undefined): boolean {
     if (!port?.linkId) return false;
     const other = this.network.links.get(port.linkId)?.ends.find((end) => end.deviceId !== device.id);
@@ -7857,6 +7902,10 @@ export class Simulation {
     this.dirtyConnections.add(connection.id);
     this.dirtyDevices.add(device.id);
     const exchange = `${connection.id}#${String(connection.attempts)}`;
+    const ntp = connection.protocol === "udp" && connection.port === 123;
+    const snmp = connection.protocol === "udp" && connection.port === 161
+      ? { requestId: connection.attempts, oid: SNMP_UPTIME_OID }
+      : undefined;
     const payload: Ipv4Payload =
       connection.protocol === "tcp"
         ? {
@@ -7868,7 +7917,13 @@ export class Simulation {
             flags: { syn: true, ack: false, rst: false, fin: false },
             payload: null,
           }
-        : { kind: "udp", sourcePort: connection.localPort, destinationPort: connection.port, payload: { kind: "app", type: "request", dataLength: APP_DATA_LENGTH } };
+        : {
+            kind: "udp", sourcePort: connection.localPort, destinationPort: connection.port,
+            payload: {
+              kind: "app", type: "request", dataLength: ntp ? 48 : APP_DATA_LENGTH,
+              ...(ntp ? { ntp: { origin: this.clock } } : {}), ...(snmp ? { snmp } : {}),
+            },
+          };
     if (connection.protocol === "tcp") {
       connection.tcp = "syn-sent";
       connection.sendNext = (connection.iss + 1) >>> 0;
@@ -8156,6 +8211,18 @@ export class Simulation {
     if (message.type === "response") {
       const connection = this.clientConnection(device.id, "udp", datagram.destinationPort, packet.source, datagram.sourcePort);
       if (connection?.status !== "pending") return false;
+      if (connection.port === 123) {
+        const { origin, receive, transmit } = message.ntp ?? {};
+        if (origin !== connection.sentAt || receive === undefined || transmit === undefined) return true;
+        const offsetNs = Math.round(((receive - origin) + (transmit - this.clock)) / 2);
+        const delayNs = this.clock - origin - (transmit - receive);
+        this.emit("ntp.sample", { address: packet.source, offsetNs, delayNs }, { device, exchange, pdu: datagram });
+      }
+      if (connection.port === 161) {
+        const { requestId, oid, uptimeTicks } = message.snmp ?? {};
+        if (requestId !== connection.attempts || oid !== SNMP_UPTIME_OID || uptimeTicks === undefined) return true;
+        this.emit("snmp.read", { address: packet.source, oid, uptimeTicks }, { device, exchange, pdu: datagram });
+      }
       connection.rtt = this.clock - connection.sentAt;
       connection.from = packet.source;
       this.finishConnection(connection, "connected");
@@ -8164,7 +8231,16 @@ export class Simulation {
     }
     if (device.kind !== "pc" || !device.listening.has(`udp/${String(datagram.destinationPort)}`)) return false;
     this.emit("app.request-received", { source: packet.source, port: datagram.destinationPort }, { device, exchange, pdu: datagram });
-    const reply: UdpDatagram = { kind: "udp", sourcePort: datagram.destinationPort, destinationPort: datagram.sourcePort, payload: { kind: "app", type: "response", dataLength: message.dataLength } };
+    const ntp = datagram.destinationPort === 123 && message.ntp
+      ? { origin: message.ntp.origin, receive: this.clock, transmit: this.clock }
+      : undefined;
+    const snmp = datagram.destinationPort === 161 && message.snmp?.oid === SNMP_UPTIME_OID
+      ? { ...message.snmp, uptimeTicks: Math.floor(this.clock / 10_000_000) >>> 0 }
+      : undefined;
+    const reply: UdpDatagram = {
+      kind: "udp", sourcePort: datagram.destinationPort, destinationPort: datagram.sourcePort,
+      payload: { kind: "app", type: "response", dataLength: message.dataLength, ...(ntp ? { ntp } : {}), ...(snmp ? { snmp } : {}) },
+    };
     this.sendLocal(device, { source: packet.destination, destination: packet.source, ttl: this.initialTtl(device), payload: reply }, { kind: "local" }, exchange);
     return true;
   }
@@ -10064,6 +10140,7 @@ export class Simulation {
         queued: pending.queue.length,
       })),
       stp: this.stpView(device),
+      ...(this.configurations[device.id]?.lldp ? { lldp: [...(this.lldpNeighbors.get(device.id)?.values() ?? [])] } : {}),
       dhcpClient: this.dhcpClientView(device),
       dhcpServer: this.dhcpServerView(device, state),
       dnsServer: device.dnsRecords

@@ -1,6 +1,16 @@
 # Applications de test : connexions TCP et UDP
 
-Niveau : pédagogique simplifié. Ouverture et fermeture de connexion TCP, demande et réponse UDP, sans contenu applicatif.
+Niveau : pédagogique simplifié. Ouverture et fermeture TCP, demandes et réponses UDP, et mesure NTP sur UDP 123.
+
+## Mesurer un échange NTP
+
+Sur le PC serveur, ajoutez `server add udp 123`. Depuis le client, lancez `connect <adresse> 123 udp`, ou choisissez UDP et le port 123 dans le formulaire Simulation. Le journal affiche le décalage d’horloge estimé et le délai aller-retour calculés à partir des quatre horodatages. Si le serveur n’écoute pas, le test présente le refus ou l’absence de réponse. [RFC 5905, section 8](https://www.rfc-editor.org/rfc/rfc5905.html#section-8)
+
+Les horloges utilisent le même temps virtuel et le serveur répond sans temps de traitement. Un trajet asymétrique peut produire un écart estimé. La mesure ne règle pas l’horloge. Les strates, la sélection de serveurs, la dérive et la sérialisation des messages NTP restent hors du modèle.
+
+## Lire la durée de fonctionnement avec SNMP
+
+Sur le PC agent, ajoutez `server add udp 161`. Depuis le client, lancez `connect <adresse> 161 udp`. Le moteur simule une lecture de `sysUpTime.0` (OID `1.3.6.1.2.1.1.3.0`) et affiche la valeur en centièmes de seconde depuis le démarrage de la simulation. Les tables, les écritures, les notifications, l’authentification et l’encodage réseau restent hors du modèle. [Opération de lecture](https://www.rfc-editor.org/rfc/rfc3416.html#section-4.2.1) · [Transport UDP](https://www.rfc-editor.org/rfc/rfc3417.html#section-3) · [MIB SNMP](https://www.rfc-editor.org/rfc/rfc3418.html)
 
 Ces applications sont le prérequis du pare-feu (phase 10). Jusque-là, le moteur ne produisait que de l'ICMP, du DHCP, du DNS et les protocoles de routage. Un PC peut désormais écouter des ports, et un autre PC peut tester une connexion vers une adresse (ou un nom) et un port.
 

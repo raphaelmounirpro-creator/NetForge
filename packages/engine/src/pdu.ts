@@ -160,12 +160,14 @@ export interface RipMessage {
 
 /**
  * Données d'une application de test (v17) : demande d'un client UDP et
- * réponse du serveur qui écoute le port. Le contenu n'est pas modélisé.
+ * réponse du serveur qui écoute le port. UDP 123 transporte les horodatages NTP simulés.
  */
 export interface AppMessage {
   readonly kind: "app";
   readonly type: "request" | "response";
   readonly dataLength: number;
+  readonly ntp?: { readonly origin: number; readonly receive?: number; readonly transmit?: number };
+  readonly snmp?: { readonly requestId: number; readonly oid: string; readonly uptimeTicks?: number };
 }
 
 /**

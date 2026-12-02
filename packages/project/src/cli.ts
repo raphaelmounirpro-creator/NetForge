@@ -75,6 +75,7 @@ import {
   setRipInterface,
   setVrrpGroup,
   setStp,
+  setLldp,
   setSwitchport,
   setMacLimit,
   setDhcpGuard,
@@ -132,6 +133,7 @@ export type CliRequest =
   | { readonly kind: "show-config" }
   | { readonly kind: "show-vlans" }
   | { readonly kind: "show-stp" }
+  | { readonly kind: "show-lldp" }
   | { readonly kind: "show-dhcp" }
   | { readonly kind: "show-dns" }
   | { readonly kind: "show-rip" }
@@ -944,6 +946,36 @@ const COMMANDS: readonly CommandSpec[] = [
     required: [],
     maxArgs: 0,
     run: ({ mode }) => ok(mode, { request: { kind: "show-vlans" } }),
+  },
+  {
+    id: "show-lldp",
+    words: ["show", "lldp", "neighbors"],
+    syntax: "",
+    modes: ALL_MODES,
+    devices: ["switch", "router"],
+    required: [],
+    maxArgs: 0,
+    run: ({ mode }) => ok(mode, { request: { kind: "show-lldp" } }),
+  },
+  {
+    id: "lldp-run",
+    words: ["lldp", "run"],
+    syntax: "",
+    modes: ["config"],
+    devices: ["switch", "router"],
+    required: [],
+    maxArgs: 0,
+    run: ({ device, mode }) => ok(mode, { edit: (current) => setLldp(current, { deviceId: device.id, enabled: true }) }),
+  },
+  {
+    id: "lldp-disable",
+    words: ["lldp", "disable"],
+    syntax: "",
+    modes: ["config"],
+    devices: ["switch", "router"],
+    required: [],
+    maxArgs: 0,
+    run: ({ device, mode }) => ok(mode, { edit: (current) => setLldp(current, { deviceId: device.id, enabled: false }) }),
   },
   {
     id: "show-stp",
@@ -3197,6 +3229,7 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
   // STP : seulement ce qui diffère d'un switch neuf (activé, priorité 32768).
   if (config?.stp && !config.stp.enabled) lines.push("spanning-tree disable");
   if (config?.stp?.rapid) lines.push("spanning-tree rapid");
+  if (config?.lldp) lines.push("lldp run");
   if (config?.stp && config.stp.priority !== STP_DEFAULT_PRIORITY) lines.push(`spanning-tree priority ${String(config.stp.priority)}`);
   lines.push("end");
   return lines;

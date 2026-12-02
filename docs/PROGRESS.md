@@ -1,5 +1,15 @@
 # Suivi d'avancement
 
+### Découverte LLDP, profils constructeurs et supervision UDP · 2026-12-02
+
+LLDP s’active à la console sur les switches et les routeurs. La table affiche les voisins Ethernet directs et leur port. Les entrées expirent après une coupure et réapparaissent au retour de la liaison. [Découverte LLDP](protocols/lldp.md)
+
+Le format v56 et le catalogue 26 ajoutent trois profils représentatifs de Cisco Catalyst 1000, Cisco Meraki MS120 et Fortinet FortiGate 40F. Les essais moteur couvrent l’adoption du switch géré et le NAT du pare-feu. Les inventaires des autres gammes restent à compléter. [Profils et sources constructeur](constructeurs.md)
+
+Sur des PC simulés, le test UDP 123 calcule un délai aller-retour et un écart NTP. Le test UDP 161 lit l’objet SNMP `sysUpTime.0`. L’agrégation de liens, le relais DHCP, SLAAC, DAD, DHCPv6 et les liaisons série et console restent à intégrer. [Commandes et limites des services](protocols/applications.md)
+
+`pnpm check` a réussi avec 1 094 tests, dont 58 sur PostgreSQL. Onze parcours Edge ont validé LLDP, NTP, SNMP, STP, la gestion cloud et le NAT.
+
 ### Baies et alimentations Campus, RSTP et spécification DOCSIS · 2026-12-02
 
 Les 31 références Catalyst 9200 recensées sont représentées dans la palette Campus. Le catalogue 25 et le format v55 ajoutent neuf châssis modulaires et le compact 8PT-2G. Les baies 4G, 4X, 2Y et 2Q contrôlent les emplacements et transceivers disponibles. Le moteur vérifie une liaison à 40 Gb/s entre deux baies 2Q et applique le budget de l’alimentation sélectionnée. L’alimentation reçue par les liaisons montantes du 8PT-2G, les classes PoE 5 à 8 et les blocs hétérogènes restent à modéliser. [Inventaire et limites](constructeurs-cisco-9200.md)

@@ -113,5 +113,23 @@ test("applications : tests de connexion établis, refusés, UDP, par nom ; netst
   // Journal : décision classée dans « TCP et applications », expliquée en clair.
   await tab(page, "Journal").click();
   const journal = page.getByRole("list", { name: "Journal des décisions du moteur", exact: true });
+  await journal.getByRole("button", { name: "Afficher 100 décisions de plus", exact: true }).click();
+  await expect(journal).toContainText("PC1 mesure l’horloge de 10.0.0.10");
   await expect(journal).toContainText("PC1 : 10.0.0.10 signale que le port UDP 9 est fermé (ICMP « port inaccessible »).");
+});
+
+test("SNMP : lire la durée de fonctionnement d’un agent UDP configuré", async ({ page }) => {
+  await load(page);
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await consoleOf(page, "SRV");
+  await line(page, "server add udp 161");
+  await expect(log(page)).toContainText("Configuration appliquée au projet.");
+  await page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration", exact: true }).click();
+  await consoleOf(page, "PC1");
+  await line(page, "connect 10.0.0.10 161 udp");
+  await finish(page);
+  await tab(page, "Journal").click();
+  const journal = page.getByRole("list", { name: "Journal des décisions du moteur", exact: true });
+  await expect(journal).toContainText("PC1 lit la durée de fonctionnement de 10.0.0.10");
+  await expect(journal).toContainText("sysUpTime.0, OID 1.3.6.1.2.1.1.3.0");
 });

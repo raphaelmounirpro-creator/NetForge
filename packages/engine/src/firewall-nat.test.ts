@@ -21,8 +21,8 @@ const firewall = (sim: Simulation) => {
 };
 
 describe("NAT source", () => {
-  it("traduit la source vers l'adresse de l'interface WAN, port conservé ; la réponse est détraduite vers PC1", () => {
-    const sim = start(natScenario());
+  it.each(["NG-100", "EDGE-FW-5G"] as const)("%s traduit la source vers l'adresse WAN et détraduit la réponse", (firewallModel) => {
+    const sim = start(natScenario({ firewallModel }));
     const view = connect(sim, "pc1", "198.51.100.10", 80);
     const trace = settle(sim);
     expect(view()).toMatchObject({ status: "connected", closed: true });

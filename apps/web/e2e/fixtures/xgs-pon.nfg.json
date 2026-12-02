@@ -1,8 +1,8 @@
 {
   "format": "netforge-project",
-  "schemaVersion": 55,
+  "schemaVersion": 56,
   "models": {
-    "catalog": 25
+    "catalog": 26
   },
   "metadata": {
     "id": "scenario-xgs-pon",

@@ -1,8 +1,9 @@
+import { setListeningPort } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import type { TcpSegment, UdpDatagram } from "./pdu.js";
 import { appsScenario, dnsScenario } from "./scenarios.js";
 import type { Simulation } from "./simulation.js";
-import { codes, command, find, settle, start } from "./test-support/helpers.js";
+import { advanceTo, codes, command, find, settle, start } from "./test-support/helpers.js";
 import { fromSeconds } from "./time.js";
 
 /*
@@ -142,13 +143,40 @@ describe("test de connexion TCP", () => {
 });
 
 describe("test de connexion UDP", () => {
-  it("vers un port en écoute : demande, réponse du service", () => {
+  it("lit sysUpTime.0 sur UDP 161 en centièmes de seconde, si l’agent écoute", () => {
+    const doc = appsScenario();
+    const closed = start(doc);
+    const refused = connect(closed, "10.0.0.10", 161, "udp");
+    expect(find(settle(closed), "snmp.read")).toHaveLength(0);
+    expect(refused()?.status).toBe("refused");
+
+    const configured = setListeningPort(doc, { deviceId: "srv", protocol: "udp", port: 161, listening: true });
+    if (!configured.ok) throw new Error("Agent SNMP indisponible");
+    const sim = start(configured.document);
+    advanceTo(sim, fromSeconds(2.345));
+    const view = connect(sim, "10.0.0.10", 161, "udp");
+    const trace = settle(sim);
+    expect(view()?.status).toBe("connected");
+    expect(find(trace, "snmp.read", "pc1").map((entry) => entry.params)).toEqual([
+      { address: "10.0.0.10", oid: "1.3.6.1.2.1.1.3.0", uptimeTicks: 234 },
+    ]);
+  });
+
+  it("sur UDP 123, mesure le délai et l'écart NTP à partir de la réponse", () => {
     const sim = start(appsScenario());
     const view = connect(sim, "10.0.0.10", 123, "udp");
     const trace = settle(sim);
     expect(view()).toMatchObject({ protocol: "udp", status: "connected", attempts: 1, from: "10.0.0.10" });
     const request = find(trace, "app.request-received", "srv")[0]?.pdu as UdpDatagram | undefined;
     expect([request?.destinationPort, request?.payload.kind]).toEqual([123, "app"]);
+    const sample = find(trace, "ntp.sample", "pc1")[0];
+    expect(sample?.params).toMatchObject({ address: "10.0.0.10", delayNs: view()?.rtt });
+    const response = sample?.pdu;
+    if (response?.kind !== "udp" || response.payload.kind !== "app" || !response.payload.ntp || !sample) throw new Error("Mesure NTP absente");
+    const { origin, receive, transmit } = response.payload.ntp;
+    expect(receive).toBe(transmit);
+    expect(sample.params["offsetNs"]).toBe(Math.round((Number(receive) + Number(transmit) - (origin + sample.time)) / 2));
+    expect(response.payload.dataLength).toBe(48);
   });
 
   it("vers un port fermé : ICMP « port inaccessible » du serveur, refus (RFC 1122 §4.1.3.1)", () => {
@@ -156,6 +184,7 @@ describe("test de connexion UDP", () => {
     const view = connect(sim, "10.0.0.10", 9, "udp");
     const trace = settle(sim);
     expect(view()).toMatchObject({ status: "refused", from: "10.0.0.10", errorType: "destination-unreachable", errorCode: 3, attempts: 1 });
+    expect(find(trace, "ntp.sample")).toHaveLength(0);
     expect(find(trace, "icmp.error-sent", "srv").map((entry) => entry.params["code"])).toEqual([3]);
   });
 

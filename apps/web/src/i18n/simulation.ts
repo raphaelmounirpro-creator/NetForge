@@ -124,6 +124,7 @@ export function traceCategory(code: TraceCode): TraceCategory {
     case "switch":
     case "vlan":
     case "stp":
+    case "lldp":
       return "switch";
     case "arp":
       return "arp";
@@ -141,6 +142,8 @@ export function traceCategory(code: TraceCode): TraceCategory {
       return "routing";
     case "tcp": // Sessions BGP et applications de test.
     case "app":
+    case "ntp":
+    case "snmp":
       return "app";
     case "fw":
     case "sdwan":
@@ -834,8 +837,20 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
         ]),
       ];
     }
-    case "app":
-      return [layer("app", [[f.type, pdu.type === "request" ? v.appRequest : v.appResponse], [f.data, fill(v.data, { bytes: pdu.dataLength })]])];
+    case "app": {
+      const fields: Array<readonly [string, string]> = [[f.type, pdu.type === "request" ? v.appRequest : v.appResponse]];
+      if (pdu.ntp) {
+        fields.push([f.data, fill(v.bytes, { bytes: pdu.dataLength })], [v.ntpClientTime, String(pdu.ntp.origin)]);
+        if (pdu.ntp.receive !== undefined) fields.push([v.ntpReceiveTime, String(pdu.ntp.receive)]);
+        if (pdu.ntp.transmit !== undefined) fields.push([v.ntpTransmitTime, String(pdu.ntp.transmit)]);
+      } else if (pdu.snmp) {
+        fields.push([v.snmpRequestId, String(pdu.snmp.requestId)], [v.snmpOid, pdu.snmp.oid]);
+        if (pdu.snmp.uptimeTicks !== undefined) fields.push([v.snmpUptime, String(pdu.snmp.uptimeTicks)]);
+      } else {
+        fields.push([f.data, fill(v.data, { bytes: pdu.dataLength })]);
+      }
+      return [layer("app", fields)];
+    }
     case "vrrp":
       return [
         layer("vrrp", [

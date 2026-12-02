@@ -1,0 +1,7 @@
+# Découverte de voisins LLDP
+
+Activez LLDP sur un switch ou un routeur avec `lldp run` en mode configuration. Activez aussi LLDP sur l’équipement voisin. Réinitialisez la simulation et calculez les échanges, puis tapez `show lldp neighbors`. La table indique le port local, l’équipement et le port distants, la MAC du port distant et l’instant d’expiration.
+
+Les annonces simulées sont traitées au démarrage puis toutes les 30 secondes. Chaque annonce actualise l’entrée pendant 120 secondes. Une coupure empêche les nouveaux échanges sur le lien. L’entrée expire quand le délai arrive à échéance dans le temps simulé. Pour l’observer, avancez la simulation au-delà de l’échéance. Le journal distingue la découverte et l’expiration. [Valeurs de référence Cisco pour Catalyst 9200](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9200/software/release/17-3/configuration_guide/int_hw/b_173_int_and_hw_cg/configuring_lldp__lldp_med__and_wired_location_service.html)
+
+Le moteur représente la remise des annonces sur un lien Ethernet actif, au niveau des équipements directement voisins. Un switch ne relaie pas ces annonces vers un autre lien. Le traitement ne dépend ni du VLAN ni de l’état de transmission des trames de données défini par STP. Le modèle utilise les paramètres globaux du switch ou du routeur. Il ne sérialise pas les trames 802.1AB, ne décompose pas les TLV, et n’inclut pas LLDP-MED ni les réglages par interface.

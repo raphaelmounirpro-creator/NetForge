@@ -108,6 +108,10 @@ export const TRACE_CODES = [
   "stp.discarded",
   "stp.port-state",
   "stp.topology-change",
+  "lldp.learned",
+  "lldp.expired",
+  "ntp.sample",
+  "snmp.read",
   // UDP et DHCP
   "udp.no-service",
   "dhcp.discover-sent",

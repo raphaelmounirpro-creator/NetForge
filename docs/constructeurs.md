@@ -18,6 +18,16 @@ Pour chaque modèle, conserver dans le référentiel de développement la réfé
 
 - Cisco. [31 références matérielles de la série Catalyst 9200](constructeurs-cisco-9200.md) représentées dans la palette avec quatorze Campus fixes, huit compacts et neuf modulaires. Les limites du PoE et du logiciel figurent dans l’inventaire.
 
+### Profils matériels supplémentaires
+
+Fiches consultées le 2 décembre 2026. Ces trois profils réutilisent les fonctions du moteur NetForge. Les versions logicielles des fabricants et leurs interfaces de gestion ne sont pas reproduites.
+
+| Référence | Profil NetForge | Comportement couvert |
+|---|---|---|
+| Cisco C1000-16T-2G-L | Accès 16T-2G | Seize ports cuivre gigabit, deux emplacements SFP gigabit, commutation locale et découverte LLDP. [Fiche Cisco](https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-1000-series-switches/nb-06-cat1k-ser-switch-ds-cte-en.html) |
+| Meraki MS120-8LP-HW | Cloud 8P-2G | Huit ports gigabit PoE+, deux emplacements SFP gigabit, budget de 67 W et configuration via le Cloud Manager simulé. Le relais DHCP du profil réel reste à implémenter. [Fiche Meraki](https://meraki.cisco.com/lib/pdf/meraki_datasheet_ms_family.pdf#page=3) |
+| Fortinet FG-40F | Edge FW 5G | Cinq ports cuivre gigabit assignables aux zones, filtrage à états et NAT. Les ports peuvent recevoir les rôles LAN et WAN dans NetForge. FortiLink et l’accélération matérielle restent hors du modèle. [Fiche Fortinet](https://www.fortinet.com/content/dam/fortinet/assets/data-sheets/pdf/fortigate-fortiwifi-40f-series.pdf#page=11) |
+
 ## Intégration dans le laboratoire
 
 - Créer une fiche par modèle et un identifiant NetForge stable, utilisable dans les projets importés et exportés.

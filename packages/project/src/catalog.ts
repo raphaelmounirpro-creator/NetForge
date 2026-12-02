@@ -32,7 +32,7 @@ import type { DslTechnology } from "./dsl.js";
  * Version 21 : deux variantes Campus fixes avec emplacements SFP28.
  * Version 22 : quatre switches Campus compacts avec liaisons montantes cuivre et SFP+.
  */
-export const CATALOG_VERSION = 25;
+export const CATALOG_VERSION = 26;
 
 export const CAMPUS_BAYS = ["4G", "4X", "2Y", "2Q"] as const;
 export type CampusBay = (typeof CAMPUS_BAYS)[number];
@@ -415,6 +415,7 @@ export const DEVICE_MODELS = {
   "CAMPUS-M-48PL": campusModular(48, campusPower48Partial),
   "CAMPUS-M-48PB": campusModular(48, campusPower48),
   "CAMPUS-M-48PXG": campusModular(48, campusPower48, 8),
+  "ACCESS-16T-2G": campusSwitch(16, undefined, 1000, 0, 2),
   "DSLAM-A24": dslam("adsl2+"),
   "DSLAM-V24": dslam("vdsl2"),
   "BOX-DSL": {
@@ -438,6 +439,11 @@ export const DEVICE_MODELS = {
   "TEL-IP": { kind: "ip-phone", namePrefix: "TELIP", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), poeClass: 2 },
   "IPBX-1": { kind: "ipbx", namePrefix: "IPBX", ipCapable: true, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
   "SC-24P": { kind: "switch", namePrefix: "SW", ipCapable: false, ports: rj45Ports("ge", 1, 24, COPPER_PROFILES.gigabitSwitch), managed: true, poeBudgetW: 60, firmware: NETFORGE_FIRMWARE, rackUnits: 1 },
+  "CLOUD-8P-2G": {
+    kind: "switch", namePrefix: "SW", ipCapable: false,
+    ports: [...rj45Ports("ge", 1, 8, COPPER_PROFILES.gigabitSwitch), ...cagePorts("sfp", 1, 2)],
+    cages: { hotSwap: true, maxSpeedMbps: 1000 }, managed: true, poeBudgetW: 67, firmware: NETFORGE_FIRMWARE,
+  },
   "AP-1": { kind: "ap", namePrefix: "AP", ipCapable: false, ports: rj45Ports("eth", 0, 0, COPPER_PROFILES.gigabitHost), managed: true, poeClass: 4, firmware: NETFORGE_FIRMWARE },
   "LAPTOP-1": { kind: "pc", namePrefix: "LAP", ipCapable: true, ports: [{ id: "wlan0", medium: "wifi", speedMbps: 300, connector: null }] },
   "R-200": { kind: "router", namePrefix: "R", ipCapable: true, ports: rj45Ports("ge", 0, 3, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
@@ -450,6 +456,7 @@ export const DEVICE_MODELS = {
     cages: { hotSwap: false },
   },
   "NG-100": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 5, COPPER_PROFILES.gigabitHost), rackUnits: 1 },
+  "EDGE-FW-5G": { kind: "firewall", namePrefix: "FW", ipCapable: true, ports: rj45Ports("ge", 0, 4, COPPER_PROFILES.gigabitHost) },
   "OLT-16": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 16, "SC/UPC"), optical: "gpon-b+-olt", rackUnits: 2 },
   "OLT-XGS-8": { kind: "olt", namePrefix: "OLT", ipCapable: false, ports: fiberPorts("pon", 8, "SC/UPC"), optical: "xgs-pon-n1-olt", rackUnits: 1 },
   "ONT-1G": { kind: "ont", namePrefix: "ONT", ipCapable: false, ports: [{ id: "pon", medium: "fiber", speedMbps: 0, connector: "SC/APC" }], optical: "gpon-b+-ont" },

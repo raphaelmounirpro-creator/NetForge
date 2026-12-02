@@ -741,6 +741,15 @@ export function setStp(doc: NfgDocument, params: { deviceId: string; enabled: bo
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, stp } } });
 }
 
+export function setLldp(doc: NfgDocument, params: { deviceId: string; enabled: boolean }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  const kind = getModel(device.model).kind;
+  if (kind !== "switch" && kind !== "router") return fail(error("config.lldp-not-supported", { deviceName: device.name }));
+  const { lldp: _previous, ...config } = doc.configurations[device.id] ?? emptyConfig();
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, ...(params.enabled ? { lldp: true as const } : {}) } } });
+}
+
 export function setDefaultGateway(
   doc: NfgDocument,
   params: { deviceId: string; gateway: string | null },

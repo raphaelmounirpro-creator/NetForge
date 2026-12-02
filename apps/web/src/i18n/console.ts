@@ -122,6 +122,17 @@ export function showStp(view: DeviceView, names: NameIndex): string[] {
   return [stp.rapid ? messages.properties.stpRapid : messages.properties.stpClassic, summary, "", ...table([c.port, c.role, c.stpState, c.cost], stp.ports.map((port) => [port.portId, roles[port.role], states[port.state], String(port.cost)]))];
 }
 
+export function showLldp(view: DeviceView, names: NameIndex): string[] {
+  const { lldp } = view;
+  const labels = t.lldp;
+  if (!lldp) return [labels.disabled];
+  if (lldp.length === 0) return [labels.empty];
+  return table(
+    [t.columns.port, labels.neighbor, labels.remotePort, t.columns.mac, t.columns.expires],
+    lldp.map((entry) => [entry.portId, names.device(entry.remoteDeviceId), entry.remotePortId, entry.mac, formatSimTime(entry.expiresAt)]),
+  );
+}
+
 /** Affiche uniquement les plages et baux calculés par le moteur. */
 export function showDhcp(view: DeviceView, names: NameIndex): string[] {
   const server = view.dhcpServer;

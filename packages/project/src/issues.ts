@@ -54,6 +54,7 @@ export const ISSUE_CODES = [
   "config.switchports-not-supported",
   "config.stp-not-supported",
   "stp.invalid-priority",
+  "config.lldp-not-supported",
   // DHCP
   "config.dhcp-client-not-supported",
   "config.dhcp-with-address",

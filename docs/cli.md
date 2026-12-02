@@ -50,6 +50,7 @@ Lorsque le lien local du prochain saut est utilisable sur plusieurs ports, indiq
 | | `show arp` (routeur) / `show mac` (switch) | Cache ARP / table MAC (par VLAN) |
 | | `show vlans` (switch) | Ports d'accès par VLAN, puis trunks (VLAN natif, VLAN autorisés) |
 | | `show spanning-tree` (switch) | Racine élue, port racine, puis rôle, état et coût de chaque port |
+| | `show lldp neighbors` (switch, routeur) | Voisins directs découverts, ports, MAC et échéance dans le temps simulé |
 | | `show dhcp` (routeur) | Plages et baux calculés par le moteur |
 | | `show dns` (routeur) | Noms enregistrés et réponses données par le service DNS (calculés par le moteur) |
 | | `show rip` (routeur) | Interfaces RIP, prochaine annonce et table RIP (métrique, prochain saut, expiration) calculées par le moteur |
@@ -70,6 +71,7 @@ Lorsque le lien local du prochain saut est utilisable sur plusieurs ports, indiq
 | | `spanning-tree enable` / `spanning-tree disable` (switch) | Active / désactive le Spanning Tree |
 | | `spanning-tree priority <priorité>` (switch) | Priorité du pont : multiple de 4096 entre 0 et 61440 (la plus petite devient racine) |
 | | `spanning-tree rapid` / `spanning-tree classic` (switch) | Sélectionne le modèle de convergence RSTP ou STP classique. |
+| | `lldp run` / `lldp disable` (switch, routeur) | Active ou désactive les annonces et la réception LLDP. Réinitialiser la simulation après modification. |
 | | `dns enable` / `dns disable` (routeur) | Active le service DNS / le désactive (ses noms sont retirés ; annulable) |
 | | `dns record <nom> <adresse>` (routeur) | Enregistre ou remplace un nom (enregistrement A) ; active le service |
 | | `dns delete <nom>` (routeur) | Retire un nom enregistré |

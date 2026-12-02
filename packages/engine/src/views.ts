@@ -82,6 +82,14 @@ export interface StpView {
   readonly ports: readonly StpPortView[];
 }
 
+export interface LldpNeighborView {
+  readonly portId: string;
+  readonly remoteDeviceId: string;
+  readonly remotePortId: string;
+  readonly mac: MacAddress;
+  readonly expiresAt: SimTime;
+}
+
 /**
  * États du client DHCP (RFC 2131 §4.4) : « selecting » attend une offre,
  * « requesting » l'accusé de réception ; « bound » : bail en cours ;
@@ -669,6 +677,7 @@ export interface DeviceView {
   readonly routes: readonly RouteView[];
   /** Spanning Tree (switch uniquement). */
   readonly stp: StpView | null;
+  readonly lldp?: readonly LldpNeighborView[];
   /** Client DHCP (PC en adressage automatique). */
   readonly dhcpClient: DhcpClientView | null;
   /** Serveur DHCP (routeur ayant au moins une plage). */

@@ -202,10 +202,10 @@ export function firewallScenario(options: { dmzZone?: boolean; rejectFirst?: boo
  * journalisée ; 20 WAN → DMZ vers SRV, HTTP ; 30 WAN → DMZ vers SRV, HTTPS,
  * aux heures de bureau ; 40 DMZ → WAN depuis SRV, NAT par la plage PUBLIC.
  */
-export function natScenario(options: { sourceNat?: boolean; clock?: readonly [WeekDay, number] } = {}): NfgDocument {
+export function natScenario(options: { sourceNat?: boolean; clock?: readonly [WeekDay, number]; firewallModel?: "NG-100" | "EDGE-FW-5G" } = {}): NfgDocument {
   const builder = new ScenarioBuilder("nat", "Pare-feu : NAT et publication")
     .device("pc1", "PC", 80, 120).device("sw1", "S-24", 260, 120)
-    .device("fw1", "NG-100", 460, 220).device("srv", "PC", 300, 400)
+    .device("fw1", options.firewallModel ?? "NG-100", 460, 220).device("srv", "PC", 300, 400)
     .device("r1", "R-200", 680, 220).device("ext", "PC", 880, 220)
     .link("pc1", "eth0", "sw1", "ge1").link("sw1", "ge2", "fw1", "ge0")
     .link("fw1", "ge1", "srv", "eth0").link("fw1", "ge2", "r1", "ge0").link("r1", "ge1", "ext", "eth0")
@@ -312,12 +312,12 @@ export function vpnScenario(options: { keyMismatch?: boolean; selectorMismatch?:
  * à la place de FW1, R2 avec une route de retour) ; politique de FW1 limitée
  * à HTTPS (canal de gestion bloqué).
  */
-export function cloudScenario(options: { claimed?: boolean; dhcp?: boolean; httpsOnly?: boolean } = {}): NfgDocument {
+export function cloudScenario(options: { claimed?: boolean; dhcp?: boolean; httpsOnly?: boolean; switchModel?: "SC-24P" | "CLOUD-8P-2G" } = {}): NfgDocument {
   const dhcp = options.dhcp === true;
   const gateway = dhcp ? "r1" : "fw1";
   const builder = new ScenarioBuilder("cloud", "Cloud Manager : adoption d'un switch géré")
     .device("cloud", "CLOUD-1", 900, 220).device("r2", "R-200", 700, 220)
-    .device(gateway, dhcp ? "R-200" : "NG-100", 500, 220).device("sw1", "SC-24P", 300, 220)
+    .device(gateway, dhcp ? "R-200" : "NG-100", 500, 220).device("sw1", options.switchModel ?? "SC-24P", 300, 220)
     .device("pc1", "PC", 100, 100).device("pc2", "PC", 100, 220).device("pc3", "PC", 100, 340)
     .link("cloud", "eth0", "r2", "ge1").link("r2", "ge0", gateway, "ge2").link(gateway, "ge0", "sw1", "ge1")
     .link("sw1", "ge2", "pc1", "eth0").link("sw1", "ge3", "pc2", "eth0").link("sw1", "ge4", "pc3", "eth0")

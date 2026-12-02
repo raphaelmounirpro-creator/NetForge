@@ -114,7 +114,7 @@ describe("console : modes, abréviations et erreurs pédagogiques", () => {
     });
     expect(errorOf(interpret(base(), "r1", OPERATION_MODE, "show"))).toEqual({
       code: "cli.incomplete",
-      params: { command: "show", options: "arp, bgp, config, dhcp, dns, interfaces, ipv6, ospf, ospfv3, rip, routes, vrrp" },
+      params: { command: "show", options: "arp, bgp, config, dhcp, dns, interfaces, ipv6, lldp, ospf, ospfv3, rip, routes, vrrp" },
     });
     expect(errorOf(interpret(base(), "r1", { kind: "interface", portId: "ge0" }, "address 10.0.0.1"))).toMatchObject({
       params: { argument: "masque" },
@@ -167,6 +167,7 @@ describe("console : ping, aide et complétion", () => {
       "show routes",
       "show arp",
       "show config",
+      "show lldp neighbors",
       "show dhcp",
       "show dns",
       "show ospf",

@@ -1,6 +1,6 @@
 import { cliPrompt, configurationCommands, interpret, type CliRequest } from "@netforge/project";
 import { fill, formatIssue, messages } from "../../i18n";
-import { formatCliError, helpLines, ipconfig, netstat, showArp, showDhcp, showDns, showInterfaces, showMac, showOspf, showOspfDatabase, showRip, showVrrp, showBgp, showBandwidth, showPon, showRoutes, showStp, showVlans } from "../../i18n/console";
+import { formatCliError, helpLines, ipconfig, netstat, showArp, showDhcp, showDns, showInterfaces, showLldp, showMac, showOspf, showOspfDatabase, showRip, showVrrp, showBgp, showBandwidth, showPon, showRoutes, showStp, showVlans } from "../../i18n/console";
 import { firewallHitLines, firewallLogText, firewallObjectLines, firewallSessionText, controllerLines, haLines, managedLines, remoteClientLines, sdwanLines, sdwanSummary, tunnelLines, vpnClientLine } from "../../i18n/firewall";
 import { formatCommandError } from "../../i18n/simulation";
 import { showWifi } from "../../i18n/wifi";
@@ -147,6 +147,9 @@ async function handleRequest(projectId: string, deviceId: string, key: string, r
       return;
     case "show-stp":
       runtime((names) => (view ? showStp(view, names) : []));
+      return;
+    case "show-lldp":
+      runtime((names) => (view ? showLldp(view, names) : []));
       return;
     case "show-dhcp":
       runtime((names) => (view ? showDhcp(view, names) : []));

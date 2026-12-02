@@ -784,7 +784,7 @@ describe("applications de test : textes", () => {
     const request = trace.find((entry) => entry.code === "app.request-received");
     expect(request?.pdu && pduLayers(request.pdu, names).map((layer) => [layer.id, layer.fields.map(([label, value]) => label + " = " + value)])).toEqual([
       ["udp", ["Port source = " + String(request?.pdu?.kind === "udp" ? request.pdu.sourcePort : ""), "Port destination = 123"]],
-      ["app", ["Type = demande", "Données = 32 octets (contenu non modélisé)"]],
+      ["app", ["Type = demande", "Données = 48 octets", expect.stringMatching(/^Émission du client \(ns\) = \d+$/)]],
     ]);
     const error = trace.find((entry) => entry.code === "app.refused" && entry.params["protocol"] === "udp");
     const quoted = error?.pdu ? pduLayers(error.pdu, names).find((layer) => layer.id === "quoted") : undefined;
