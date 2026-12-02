@@ -1,12 +1,45 @@
 import { setDhcpGuard, setDhcpPool, setInterfaceDhcp, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
-import { dhcpScenario, ScenarioBuilder } from "./scenarios.js";
+import { dhcpRelayScenario, dhcpScenario, ScenarioBuilder } from "./scenarios.js";
 import { advanceTo, command, find, ping, settle, start } from "./test-support/helpers.js";
 import { fromSeconds } from "./time.js";
 import type { Simulation } from "./simulation.js";
 
 const client = (sim: Simulation, id = "pc1") => sim.snapshot().devices.find((d) => d.deviceId === id)?.dhcpClient;
 const server = (sim: Simulation) => sim.snapshot().devices.find((d) => d.deviceId === "r1")?.dhcpServer;
+
+describe("relais DHCP", () => {
+  it("sélectionne deux plages par giaddr et renouvelle puis libère un bail à travers le réseau routé", () => {
+    const sim = start(dhcpRelayScenario());
+    const trace = settle(sim);
+    expect(find(trace, "dhcp.relay-request", "r1").map(({ params }) => [params["type"], params["relay"]])).toEqual([
+      ["discover", "192.168.10.1"], ["discover", "192.168.20.1"], ["request", "192.168.10.1"], ["request", "192.168.20.1"],
+    ]);
+    expect(find(trace, "dhcp.relay-reply", "r1")).toHaveLength(4);
+    expect(client(sim, "pc2")?.lease).toMatchObject({ address: "192.168.20.100", prefixLength: 24, gateway: "192.168.20.1", server: "10.0.0.2" });
+    const lease = client(sim)?.lease;
+    expect(lease).toMatchObject({ address: "192.168.10.100", prefixLength: 24, gateway: "192.168.10.1", server: "10.0.0.2" });
+    if (!lease) throw new Error("Bail attendu");
+    const reach = ping(sim, "pc1", "10.0.0.2");
+    settle(sim);
+    expect(reach()?.attempts[0]?.status).toBe("reply");
+    const renewal = advanceTo(sim, lease.renewAt + fromSeconds(1));
+    expect(find(renewal, "dhcp.relay-request")).toHaveLength(0);
+    expect(client(sim)?.lease?.expiresAt).toBeGreaterThan(lease.expiresAt);
+    command(sim, { type: "dhcp", deviceId: "pc1", action: "release" });
+    settle(sim);
+    expect(sim.snapshot().devices.find((d) => d.deviceId === "r2")?.dhcpServer?.leases.map((item) => item.address)).toEqual(["192.168.20.100"]);
+  });
+
+  it("ne transmet aucun bail lorsque le serveur ne peut pas router sa réponse vers le relais", () => {
+    const sim = start(dhcpRelayScenario({ returnRoutes: false }));
+    const trace = settle(sim);
+    expect(find(trace, "dhcp.offer-sent", "r2").length).toBeGreaterThan(0);
+    expect(find(trace, "ip.no-route", "r2").map((entry) => entry.params["destination"])).toContain("192.168.10.1");
+    expect(find(trace, "dhcp.relay-reply")).toHaveLength(0);
+    expect(client(sim)).toMatchObject({ phase: "failed", lease: null });
+  });
+});
 
 describe("DHCP : attribution déterministe et échanges réels", () => {
   it.each([["ge3", true], ["ge1", false]] as const)("filtre les réponses DHCP avec %s comme port de confiance", (port, allowed) => {

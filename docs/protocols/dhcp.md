@@ -17,9 +17,17 @@ La passerelle et l'adresse obtenues restent dans l'état du moteur ; elles ne re
 
 Un bail dure de 60 secondes à 7 jours (limites NetForge). T1 vaut 50 % et T2 87,5 % de sa durée : renouvellement unicast à T1, demande diffusée à T2 si nécessaire. Sans confirmation à l'expiration, le client retire adresse et passerelle et recommence. RELEASE rend l'adresse au serveur. Les temporisations de baux ne prolongent pas seules « Terminer les échanges » ; avancer l'horloge les déclenche.
 
+## Relais vers un serveur distant
+
+1. Sur le relais, ouvrez le mode interface côté clients et lancez `ip helper-address 10.0.0.2`, où `10.0.0.2` est le serveur.
+2. Sur le serveur, en mode configuration, lancez `dhcp relay-pool 192.168.10.1 24 192.168.10.100 192.168.10.110 120`. L'adresse `192.168.10.1` est celle du relais côté clients et devient la passerelle annoncée. Prévoyez une route de retour du serveur vers ce réseau.
+3. Réinitialisez la simulation et terminez les échanges. Le journal indique l’adresse du relais dans le champ `giaddr`. Consultez les baux avec `show dhcp`.
+
+Le relais envoie la demande à UDP 67. Le serveur choisit une plage d’après `giaddr` et renvoie la réponse au relais sur UDP 67. Le relais rediffuse la réponse sur UDP 68 dans le LAN du client. Au renouvellement T1, le client contacte directement le serveur à l’aide du routage IPv4. Le modèle prend en charge un serveur par interface et un seul relais sur le trajet. L’option 82 et les chaînes de relais restent hors du modèle. [RFC 2131 §4.1](https://www.rfc-editor.org/rfc/rfc2131.html#section-4.1) · [RFC 1542 §4.1](https://www.rfc-editor.org/rfc/rfc1542.html#section-4.1)
+
 ## Simplifications et limites
 
-- Ni relais DHCP, ni DHCPv6, ni DNS distribué, réservations, DECLINE, INFORM, INIT-REBOOT ou sauvegarde des baux entre simulations.
+- DHCPv6, DNS distribué, réservations, DECLINE, INFORM, INIT-REBOOT et sauvegarde des baux entre simulations restent hors de ce modèle.
 - Première offre reçue retenue sans fenêtre de collecte. MAC du client comme identité, aucune option Client Identifier. Aucun contrôle de conflit par sonde ARP : les plages recouvrant une adresse statique produisent un avertissement.
 - Retransmission initiale déterministe : 0, 4, 12, 28 secondes ; abandon à 60 secondes, sans jitter. Une demande à T1, une à T2 ; aucune retransmission intermédiaire de renouvellement. Durée calculée depuis la réception de l'ACK, sans correction du délai de transit.
 - Réservation d'une offre sans REQUEST : 60 secondes, choix NetForge. Le routeur ne reprend à T2 que ses propres baux, sans reprise d'un bail d'un autre serveur.

@@ -648,6 +648,33 @@ export function setDhcpPool(doc: NfgDocument, params: { deviceId: string; interf
   return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, dhcpPools } } });
 }
 
+/** Serveur DHCP auquel relayer les diffusions reçues par cette interface. */
+export function setDhcpRelay(doc: NfgDocument, params: { deviceId: string; interfaceId: string; server: string | null }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (getModel(device.model).kind !== "router") return fail(error("config.dhcp-server-not-supported", { deviceId: device.id, deviceName: device.name }));
+  const server = params.server;
+  if (server !== null && !isIpv4Address(server)) return fail(error("ipv4.invalid-address", { value: server }));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  const { [params.interfaceId]: _previous, ...others } = config.dhcpRelays ?? {};
+  const dhcpRelays = server === null ? others : { ...others, [params.interfaceId]: server.trim() };
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, dhcpRelays } } });
+}
+
+/** Plage d’adresses d’un réseau distant, indexée par l’adresse du relais. */
+export function setDhcpRelayPool(doc: NfgDocument, params: { deviceId: string; relay: string; pool: (DhcpPool & { prefixLength: number }) | null }): CommandResult {
+  const device = findDevice(doc, params.deviceId);
+  if (!device) return deviceNotFound(params.deviceId);
+  if (getModel(device.model).kind !== "router") return fail(error("config.dhcp-server-not-supported", { deviceId: device.id, deviceName: device.name }));
+  const invalid = [params.relay, ...(params.pool ? [params.pool.start, params.pool.end, params.pool.gateway] : [])].find((address) => !isIpv4Address(address));
+  if (invalid !== undefined) return fail(error("ipv4.invalid-address", { value: invalid }));
+  const config = doc.configurations[device.id] ?? emptyConfig();
+  const relay = params.relay.trim();
+  const { [relay]: _previous, ...others } = config.dhcpRelayPools ?? {};
+  const dhcpRelayPools = params.pool ? { ...others, [relay]: params.pool } : others;
+  return commit(doc, { ...doc, configurations: { ...doc.configurations, [device.id]: { ...config, dhcpRelayPools } } });
+}
+
 /** Filtrage DHCP actif avec la liste des ports de confiance, ou null pour le désactiver. */
 export function setDhcpGuard(doc: NfgDocument, params: { deviceId: string; trustedPorts: readonly string[] | null }): CommandResult {
   const { deviceId, trustedPorts } = params;

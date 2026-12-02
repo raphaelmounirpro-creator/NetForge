@@ -43,7 +43,7 @@ import { createSimulation } from "./simulation.js";
  * Version 15 : profils de sécurité simulés du pare-feu (format v20), protégés
  * par « firewall » ; requêtes web simulées et numéros de séquence TCP suivis.
  */
-export const EVALUATOR_VERSION = 19;
+export const EVALUATOR_VERSION = 20;
 
 export const EVALUATION_LIMITS = {
   /** Équipements et liens du projet soumis. */
@@ -220,19 +220,21 @@ function addressingOf(doc: NfgDocument): string {
       .map(([port, value]) => [port, value.ipv4, value.dhcp]),
     ipv6: sortedEntries(config.ipv6Interfaces ?? {}),
     pools: sortedEntries(config.dhcpPools),
+    relays: sortedEntries(config.dhcpRelays ?? {}),
+    remotePools: sortedEntries(config.dhcpRelayPools ?? {}),
     dnsServer: config.dnsServer,
     dnsRecords: config.dnsRecords === null ? null : sortedEntries(config.dnsRecords),
     listening: config.listeningPorts,
   }));
-  return stable(devices.filter((device) => device.addresses.length > 0 || device.ipv6.length > 0 || device.pools.length > 0 || device.dnsServer !== null || device.dnsRecords !== null || device.listening.length > 0));
+  return stable(devices.filter((device) => device.addresses.length > 0 || device.ipv6.length > 0 || device.pools.length > 0 || device.relays.length > 0 || device.remotePools.length > 0 || device.dnsServer !== null || device.dnsRecords !== null || device.listening.length > 0));
 }
 
 /** Configuration des switches : ports (accès dans un VLAN autre que 1, trunks) et Spanning Tree. */
 function switchingOf(doc: NfgDocument): string {
   return stable(
     sortedEntries(doc.configurations)
-      .filter(([, config]) => Object.keys(config.switchports).length > 0 || config.stp !== null || Object.keys(config.macLimits ?? {}).length > 0 || config.dhcpTrustedPorts !== undefined || (config.arpBindings?.length ?? 0) > 0)
-      .map(([id, config]) => [id, sortedEntries(config.switchports), config.stp, sortedEntries(config.macLimits ?? {}), config.dhcpTrustedPorts === undefined ? null : [...new Set(config.dhcpTrustedPorts)].sort(), [...new Set(config.arpBindings ?? [])].sort()]),
+      .filter(([, config]) => Object.keys(config.switchports).length > 0 || config.stp !== null || config.lldp || Object.keys(config.macLimits ?? {}).length > 0 || config.dhcpTrustedPorts !== undefined || (config.arpBindings?.length ?? 0) > 0)
+      .map(([id, config]) => [id, sortedEntries(config.switchports), config.stp, config.lldp ?? false, sortedEntries(config.macLimits ?? {}), config.dhcpTrustedPorts === undefined ? null : [...new Set(config.dhcpTrustedPorts)].sort(), [...new Set(config.arpBindings ?? [])].sort()]),
   );
 }
 

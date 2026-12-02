@@ -34,7 +34,7 @@ import { compareExtensions, PHONE_NUMBER_PATTERN, SIP_EXTENSION_PATTERN, SIP_MAX
  * (caches ARP/MAC, paquets en transit), de session ni de secret.
  */
 export const NFG_FORMAT = "netforge-project";
-export const CURRENT_SCHEMA_VERSION = 56;
+export const CURRENT_SCHEMA_VERSION = 57;
 
 /** Limites appliquées à tout document externe (import, stockage local). */
 export const LIMITS = {
@@ -334,6 +334,8 @@ const deviceConfigSchema = z.strictObject({
     .nullable(),
   /** Serveur DHCP (routeurs uniquement) : une plage par interface ; vide sans serveur. */
   dhcpPools: z.record(interfaceIdSchema, dhcpPoolSchema),
+  dhcpRelays: z.record(interfaceIdSchema, ipv4AddressSchema).optional(),
+  dhcpRelayPools: z.record(ipv4AddressSchema, dhcpPoolSchema.extend({ prefixLength: z.int().min(1).max(30) })).optional(),
   /** Résolveur (PC uniquement) : serveur DNS saisi manuellement, y compris en adressage automatique. */
   dnsServer: ipv4AddressSchema.nullable(),
   /** Service DNS (routeurs uniquement) : null désactivé ; sinon enregistrements A par nom canonique. */

@@ -2,7 +2,7 @@ import { addDevice, addStaticRoute, moveFirewallPolicy, setFirewallPolicy, setLi
 import { describe, expect, it } from "vitest";
 import { EVALUATION_LIMITS, EVALUATOR_VERSION, evaluationMaxScore, evaluationReadiness, forbiddenChanges, gradeSubmission, parsePublicExercise, publicExercise, type EvaluationAnswer } from "./evaluation.js";
 import { parseExercise, type Exercise } from "./exercise.js";
-import { appsScenario, dhcpScenario, dnsScenario, firewallScenario, ftthScenario, xgsPonScenario, bgpScenario, ospfScenario, ripScenario, vrrpScenario, performanceScenario, switchLoopScenario, twoRoutersScenario, vlanScenario } from "./scenarios.js";
+import { appsScenario, dhcpScenario, dhcpRelayScenario, dnsScenario, firewallScenario, ftthScenario, xgsPonScenario, bgpScenario, ospfScenario, ripScenario, vrrpScenario, performanceScenario, switchLoopScenario, twoRoutersScenario, vlanScenario } from "./scenarios.js";
 
 function ok(result: CommandResult): NfgDocument {
   if (!result.ok) throw new Error(result.errors.map((issue) => issue.code).join(", "));
@@ -191,6 +191,13 @@ describe("fonctions autorisées", () => {
     expect(forbiddenChanges(initial, noPool, ["addressing"])).toEqual([]);
   });
 
+  it("soumet le relais et le serveur DHCP distant à la permission d’adressage", () => {
+    const initial = dhcpRelayScenario({ configured: false });
+    const configured = dhcpRelayScenario();
+    expect(forbiddenChanges(initial, configured, ["console"])).toEqual(["addressing"]);
+    expect(forbiddenChanges(initial, configured, ["addressing"])).toEqual([]);
+  });
+
   it("protègent le résolveur des postes et le service DNS des routeurs par la fonction adressage", () => {
     const initial = dnsScenario();
     const otherServer = ok(setDnsServer(initial, { deviceId: "pc2", server: "192.168.1.1" }));
@@ -277,7 +284,7 @@ describe("fonctions autorisées", () => {
     // L'ONT GPON raccordé à l'OLT XGS-PON ne fonctionne jamais.
     const mismatch = exerciseOn(initial, { version: 3, allowed: ["pon"], steps: [{ ...steps[0], criteria: [{ kind: "ont-operational" as const, ont: "ont3" }] }], hints: [] });
     expect(gradeSubmission(mismatch, ok(setPonAuthorization(initial, { deviceId: "olt1", portId: "pon1", serial: "NFGE00000003", present: true })), [], 0)).toMatchObject({ ok: true, score: 0 });
-    expect(EVALUATOR_VERSION).toBe(19);
+    expect(EVALUATOR_VERSION).toBe(20);
   });
 
   it("notent une correction de pare-feu : politique NTP placée avant le rejet, protégée par « firewall »", () => {

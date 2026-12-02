@@ -5,6 +5,13 @@ import { setPonAuthorization, connectDevices, setDhcpPool, setDnsRecord, setInte
 import { parseNfgText, parseNfgValue, serializeNfg } from "./io.js";
 import { expectOk, projectWith } from "./test-helpers.js";
 
+it("importe le format v56 et conserve les ports, les appareils et leur configuration", () => {
+  const doc = projectWith(["sw1", "ACCESS-16T-2G"], ["r1", "R-200"]);
+  const configured = expectOk(setInterfaceIpv4(doc, { deviceId: "r1", portId: "ge0", ipv4: { address: "192.0.2.1", prefixLength: 24 } }));
+  const result = parseNfgValue({ ...configured, schemaVersion: 56 });
+  expect(result.ok && result.document).toEqual(configured);
+});
+
 it("importe le format v55 et conserve les équipements et options matériels", () => {
   const document = projectWith(["sw1", "CAMPUS-M-48P"], ["r1", "R-200"]);
   const migrated = parseNfgValue({ ...document, schemaVersion: 55, models: { catalog: 25 } });

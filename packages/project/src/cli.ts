@@ -21,6 +21,8 @@ import {
   renameDevice,
   setDefaultGateway,
   setDhcpPool,
+  setDhcpRelay,
+  setDhcpRelayPool,
   setDnsEnabled,
   setDnsRecord,
   setDnsServer,
@@ -1373,6 +1375,59 @@ const COMMANDS: readonly CommandSpec[] = [
       if (mode.kind !== "interface") return fail(mode, "cli.wrong-mode", { command: "address clear" });
       return ok(mode, { edit: (doc) => setInterfaceIpv4(doc, { deviceId: device.id, portId: mode.portId, ipv4: null }) });
     },
+  },
+  {
+    id: "dhcp-relay",
+    words: ["ip", "helper-address"],
+    syntax: "<serveur>",
+    modes: ["interface"],
+    devices: ["router"],
+    required: ["serveur"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.wrong-mode", { command: "ip helper-address" });
+      return ok(mode, { edit: (doc) => setDhcpRelay(doc, { deviceId: device.id, interfaceId: mode.portId, server: args[0] ?? "" }) });
+    },
+  },
+  {
+    id: "dhcp-relay-clear",
+    words: ["no", "ip", "helper-address"],
+    syntax: "",
+    modes: ["interface"],
+    devices: ["router"],
+    required: [],
+    maxArgs: 0,
+    run: ({ device, mode }) => {
+      if (mode.kind !== "interface") return fail(mode, "cli.wrong-mode", { command: "no ip helper-address" });
+      return ok(mode, { edit: (doc) => setDhcpRelay(doc, { deviceId: device.id, interfaceId: mode.portId, server: null }) });
+    },
+  },
+  {
+    id: "dhcp-relay-pool",
+    words: ["dhcp", "relay-pool"],
+    syntax: "<relais> <préfixe> <début> <fin> [durée]",
+    modes: ["config"],
+    devices: ["router"],
+    required: ["relais", "préfixe", "début", "fin"],
+    maxArgs: 5,
+    run: ({ device, mode, args }) => {
+      const [relay = "", prefix = "", start = "", end = "", lease = formatLeaseDuration(DHCP_LEASE_DEFAULT)] = args;
+      const prefixLength = parsePrefixOrMask(prefix);
+      if (prefixLength === null || prefixLength < 1 || prefixLength > 30) return invalid(mode, [error("ipv4.invalid-mask", { value: prefix })]);
+      const parsed = parseDhcpPoolInput({ start, end, gateway: relay, lease });
+      if (!parsed.ok) return invalid(mode, parsed.errors);
+      return ok(mode, { edit: (doc) => setDhcpRelayPool(doc, { deviceId: device.id, relay, pool: { ...parsed.pool, prefixLength } }) });
+    },
+  },
+  {
+    id: "dhcp-relay-pool-clear",
+    words: ["no", "dhcp", "relay-pool"],
+    syntax: "<relais>",
+    modes: ["config"],
+    devices: ["router"],
+    required: ["relais"],
+    maxArgs: 1,
+    run: ({ device, mode, args }) => ok(mode, { edit: (doc) => setDhcpRelayPool(doc, { deviceId: device.id, relay: args[0] ?? "", pool: null }) }),
   },
   {
     id: "dhcp-pool",
@@ -2888,17 +2943,17 @@ export function interpret(doc: NfgDocument, deviceId: string, mode: CliMode, lin
 
   const found = match(available(device, mode), tokens);
   if (found.kind === "ambiguous") return fail(mode, "cli.ambiguous", { word: found.word, candidates: found.candidates.join(", ") });
-  if (found.kind === "incomplete") return fail(mode, "cli.incomplete", { command: found.command, options: found.options.join(", ") });
-  if (found.kind === "none") {
+  if (found.kind !== "found") {
     // Commande existante dans un autre mode : on l'indique plutôt que de la dire inconnue.
     const kind = getModel(device.model).kind;
     const elsewhere = match(
       COMMANDS.filter((spec) => spec.devices.includes(kind)),
       tokens,
     );
-    if (elsewhere.kind === "found") {
+    if (elsewhere.kind === "found" && !elsewhere.spec.modes.includes(mode.kind)) {
       return fail(mode, "cli.wrong-mode", { command: elsewhere.spec.words.join(" "), mode: elsewhere.spec.modes[0] ?? "operation" });
     }
+    if (found.kind === "incomplete") return fail(mode, "cli.incomplete", { command: found.command, options: found.options.join(", ") });
     const keywords = [...new Set(available(device, mode).map((spec) => spec.words[0] ?? ""))];
     const suggestion = keywords
       .map((keyword) => ({ keyword, score: distance(found.word, keyword) }))
@@ -3103,6 +3158,9 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     lines.push("end");
     return lines;
   }
+  for (const [relay, pool] of Object.entries(config?.dhcpRelayPools ?? {})) {
+    lines.push(`dhcp relay-pool ${relay} ${String(pool.prefixLength)} ${pool.start} ${pool.end} ${formatLeaseDuration(pool.leaseSeconds)}`);
+  }
   for (const port of model.ports) {
     const ipv4 = config?.interfaces[port.id]?.ipv4;
     if (ipv4) lines.push(`interface ${port.id}`, `address ${ipv4.address}/${String(ipv4.prefixLength)}`, "exit");
@@ -3118,6 +3176,8 @@ export function configurationCommands(doc: NfgDocument, deviceId: string): strin
     for (const id of [port.id, ...subinterfaces.map((sub) => sub.id)]) {
       const pool = config?.dhcpPools[id];
       if (pool) lines.push(`interface ${id}`, `dhcp pool ${pool.start} ${pool.end} gateway ${pool.gateway} lease ${formatLeaseDuration(pool.leaseSeconds)}`, "exit");
+      const relay = config?.dhcpRelays?.[id];
+      if (relay) lines.push(`interface ${id}`, `ip helper-address ${relay}`, "exit");
       const rip = config?.ripInterfaces[id];
       if (rip) lines.push(`interface ${id}`, rip === "active" ? "rip enable" : "rip passive", "exit");
       const ospf = config?.ospfInterfaces[id];

@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
 const fixture = fileURLToPath(new URL("./fixtures/dhcp.nfg.json", import.meta.url));
+const relayFixture = fileURLToPath(new URL("./fixtures/dhcp-relay.nfg.json", import.meta.url));
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Commandes de la simulation" });
 const runtime = (page: Page) => page.getByRole("complementary", { name: "État d'exécution" });
 const dock = (page: Page) => page.getByRole("region", { name: "Résultats de la simulation" });
@@ -17,6 +18,29 @@ async function finish(page: Page): Promise<void> {
   await bar(page).getByRole("button", { name: "Terminer les échanges", exact: true }).click();
   await expect(bar(page)).toContainText("Tous les échanges en cours sont calculés");
 }
+
+test("configure un relais et une plage DHCP distante à la console puis vérifie le bail", async ({ page }) => {
+  await page.goto("/projets");
+  await page.getByTestId("import-input").setInputFiles(relayFixture);
+  await expect(page).toHaveURL(/\/laboratoire$/);
+  await page.getByRole("tab", { name: "Simulation", exact: true }).click();
+  await tab(page, "Console").click();
+  const devices = dock(page).getByLabel("Équipement", { exact: true });
+  await devices.selectOption({ label: "R1" });
+  for (const command of ["configure", "interface ge0", "ip helper-address 10.0.0.2", "end"]) await line(page, command);
+  await line(page, "show config");
+  await expect(dock(page).getByRole("log")).toContainText("ip helper-address 10.0.0.2");
+  await devices.selectOption({ label: "R2" });
+  for (const command of ["configure", "dhcp relay-pool 192.168.10.1 24 192.168.10.100 192.168.10.110 120", "end"]) await line(page, command);
+  await expect(dock(page).getByRole("log")).toContainText("Configuration appliquée au projet.");
+  await page.getByRole("button", { name: "Réinitialiser avec la nouvelle configuration", exact: true }).click();
+  await finish(page);
+  await runtime(page).getByLabel("Équipement inspecté").selectOption({ label: "PC1" });
+  await expect(runtime(page).getByRole("region", { name: "Client DHCP", exact: true })).toContainText("192.168.10.100/24");
+  await devices.selectOption({ label: "R2" });
+  await line(page, "show dhcp");
+  await expect(dock(page).getByRole("log")).toContainText("192.168.10.100");
+});
 
 test("le switch journalise le refus d'une réponse DHCP sur un port hors de la liste de confiance", async ({ page }) => {
   await page.goto("/projets");

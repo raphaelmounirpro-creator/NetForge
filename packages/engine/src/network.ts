@@ -201,6 +201,7 @@ export interface RuntimeDevice {
   readonly stp: { readonly enabled: boolean; readonly priority: number; readonly rapid: boolean } | null;
   /** Serveur DHCP (routeur) : plage de chaque interface qui en a une. */
   readonly dhcpPools: ReadonlyMap<string, RuntimeDhcpPool>;
+  readonly dhcpRelayPools: ReadonlyMap<string, RuntimeDhcpPool & { prefixLength: number }>;
   /** Résolveur (PC) : serveur DNS interrogé, ou null. */
   readonly dnsServer: string | null;
   /** Service DNS (routeur) : enregistrements A par nom ; null si le service est désactivé. */
@@ -595,6 +596,11 @@ export function buildNetwork(doc: NfgDocument): RuntimeNetwork {
               return start === null || end === null ? [] : [[id, { start, end, gateway: pool.gateway, leaseSeconds: pool.leaseSeconds }] as const];
             }),
       ),
+      dhcpRelayPools: new Map(Object.entries(config?.dhcpRelayPools ?? {}).flatMap(([relay, pool]) => {
+        const start = parseIpv4(pool.start);
+        const end = parseIpv4(pool.end);
+        return start === null || end === null ? [] : [[relay, { ...pool, start, end }] as const];
+      })),
       dnsServer: model.kind === "pc" ? (config?.dnsServer ?? null) : null,
       dnsRecords: model.kind === "router" && config?.dnsRecords ? new Map(Object.entries(config.dnsRecords)) : null,
       ripInterfaces: new Map(model.kind === "router" ? Object.entries(config?.ripInterfaces ?? {}).sort(([a], [b]) => a.localeCompare(b)) : []),

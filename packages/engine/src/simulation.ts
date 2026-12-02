@@ -350,6 +350,14 @@ interface ServerLease {
   generation: number;
 }
 
+interface DhcpScope {
+  readonly id: string;
+  readonly port: RuntimePort;
+  readonly address: string;
+  readonly prefixLength: number;
+  readonly pool: RuntimeDhcpPool;
+}
+
 interface DeviceState {
   readonly macTable: Map<string, MacEntry>;
   readonly macTimers: Set<string>;
@@ -6729,7 +6737,7 @@ export class Simulation {
         return;
       }
     } else if (port && datagram.destinationPort === DHCP_SERVER_PORT && device.kind === "router") {
-      this.onDhcpServer(device, port, message, exchange);
+      if (!this.relayDhcp(device, port, packet, datagram, message, exchange)) this.onDhcpServer(device, port, packet, message, exchange);
       return;
     } else {
       const client = port && datagram.destinationPort === DHCP_CLIENT_PORT ? this.dhcpClients.get(dhcpClientKey(device.id, port.portId)) : undefined;
@@ -7067,25 +7075,67 @@ export class Simulation {
 
   // ---------------------------------------------------------------- Serveur DHCP (routeur)
 
-  private onDhcpServer(device: RuntimeDevice, port: RuntimePort, message: DhcpMessage, exchange: string | null): void {
-    const where = { device, port, exchange, pdu: message };
+  private relayDhcp(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, datagram: UdpDatagram, message: DhcpMessage, exchange: string | null): boolean {
+    const type = message.type;
+    const relays = this.configurations[device.id]?.dhcpRelays;
+    if (!relays) return false;
+    if (type === "offer" || type === "ack" || type === "nak") {
+      if (datagram.sourcePort !== DHCP_SERVER_PORT || !message.relayIp || message.relayIp !== packet.destination) return false;
+      const downstream = device.ports.find((item) => item.ipv4?.address === message.relayIp && relays[item.portId] === packet.source);
+      if (!downstream || !this.isUp(downstream)) return false;
+      this.emit("dhcp.relay-reply", { type, server: packet.source, relay: message.relayIp }, { device, port: downstream, exchange, pdu: message });
+      this.broadcastUdp(device, downstream, packet.source, DHCP_SERVER_PORT, DHCP_CLIENT_PORT, message, exchange);
+      return true;
+    }
+
+    const server = relays[port.portId];
+    if (!server || !port.ipv4 || packet.destination !== LIMITED_BROADCAST || datagram.sourcePort !== DHCP_CLIENT_PORT || message.relayIp) return false;
+    const relay = port.ipv4.address;
+    const forwarded = { ...message, relayIp: relay };
+    this.emit("dhcp.relay-request", { type, server, relay }, { device, port, exchange, pdu: forwarded });
+    this.sendDhcp(device, relay, server, DHCP_SERVER_PORT, forwarded, exchange);
+    return true;
+  }
+
+  private dhcpScope(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, message: DhcpMessage): DhcpScope | null {
+    const lease = this.state(device.id).dhcpLeases.get(message.clientIp);
+    const remoteId = message.relayIp ?? (lease?.portId && device.dhcpRelayPools.has(lease.portId) ? lease.portId : undefined);
+    if (remoteId) {
+      const pool = device.dhcpRelayPools.get(remoteId);
+      return pool && packet.destination !== LIMITED_BROADCAST
+        ? { id: remoteId, port, address: packet.destination, prefixLength: pool.prefixLength, pool }
+        : null;
+    }
     const pool = device.dhcpPools.get(port.portId);
-    if (!pool || !port.ipv4) {
+    return pool && port.ipv4 ? { id: port.portId, port, address: port.ipv4.address, prefixLength: port.ipv4.prefixLength, pool } : null;
+  }
+
+  private sendDhcp(device: RuntimeDevice, source: string, destination: string, destinationPort: number, message: DhcpMessage, exchange: string | null): void {
+    this.sendLocal(device, {
+      source, destination, ttl: this.initialTtl(device),
+      payload: { kind: "udp", sourcePort: DHCP_SERVER_PORT, destinationPort, payload: message },
+    }, { kind: "local" }, exchange);
+  }
+
+  private onDhcpServer(device: RuntimeDevice, port: RuntimePort, packet: Ipv4Packet, message: DhcpMessage, exchange: string | null): void {
+    const where = { device, port, exchange, pdu: message };
+    const scope = this.dhcpScope(device, port, packet, message);
+    if (!scope) {
       this.emit("dhcp.no-pool", { type: message.type }, where);
       return;
     }
     const state = this.state(device.id);
     if (message.type === "discover") {
-      this.offerAddress(device, port, state, pool, message, where);
+      this.offerAddress(device, state, scope, message, where);
       return;
     }
     if (message.type === "request") {
-      this.answerRequest(device, port, state, pool, message, where);
+      this.answerRequest(device, state, scope, message, where);
       return;
     }
     if (message.type === "release") {
       const lease = state.dhcpLeases.get(message.clientIp);
-      if (lease?.mac !== message.clientMac) {
+      if (lease?.mac !== message.clientMac || lease.portId !== scope.id) {
         this.emit("dhcp.ignored", { type: message.type, reason: "unknown-lease" }, where);
         return;
       }
@@ -7111,8 +7161,9 @@ export class Simulation {
     return null;
   }
 
-  private offerAddress(device: RuntimeDevice, port: RuntimePort, state: DeviceState, pool: RuntimeDhcpPool, message: DhcpMessage, where: Where): void {
-    const existing = this.leaseOf(state, message.clientMac, port.portId);
+  private offerAddress(device: RuntimeDevice, state: DeviceState, scope: DhcpScope, message: DhcpMessage, where: Where): void {
+    const { pool, id } = scope;
+    const existing = this.leaseOf(state, message.clientMac, id);
     let address = existing?.address;
     if (address === undefined) {
       const value = this.freeAddress(device, state, pool);
@@ -7123,21 +7174,21 @@ export class Simulation {
       address = formatIpv4(value);
       // Une offre sans REQUEST ne doit pas immobiliser une adresse pour toujours.
       const expiresAt = this.clock + fromSeconds(60);
-      state.dhcpLeases.set(address, { address, mac: message.clientMac, portId: port.portId, state: "offered", expiresAt, generation: 0 });
+      state.dhcpLeases.set(address, { address, mac: message.clientMac, portId: id, state: "offered", expiresAt, generation: 0 });
       this.schedule(expiresAt, { type: "dhcp-server-expiry", deviceId: device.id, address, generation: 0 }, true);
       this.dirtyDevices.add(device.id);
     }
     this.emit("dhcp.offer-sent", { address, mac: message.clientMac, lease: pool.leaseSeconds, reused: existing !== undefined }, where);
-    this.replyDhcp(device, port, pool, message, "offer", address, where.exchange ?? null);
+    this.replyDhcp(device, scope, message, "offer", address, where.exchange ?? null);
   }
 
-  private answerRequest(device: RuntimeDevice, port: RuntimePort, state: DeviceState, pool: RuntimeDhcpPool, message: DhcpMessage, where: Where): void {
-    const own = port.ipv4?.address ?? "";
+  private answerRequest(device: RuntimeDevice, state: DeviceState, scope: DhcpScope, message: DhcpMessage, where: Where): void {
+    const { pool, id, address: own } = scope;
     const exchange = where.exchange ?? null;
     const serverId = message.options.serverId;
     if (serverId !== null) {
       // Réponse à une offre : le client désigne le serveur retenu (SELECTING).
-      const lease = this.leaseOf(state, message.clientMac, port.portId);
+      const lease = this.leaseOf(state, message.clientMac, id);
       if (serverId !== own) {
         if (lease?.state === "offered") state.dhcpLeases.delete(lease.address);
         this.dirtyDevices.add(device.id);
@@ -7146,22 +7197,22 @@ export class Simulation {
       }
       if (!lease || lease.address !== message.options.requestedIp) {
         this.emit("dhcp.nak-sent", { address: message.options.requestedIp, reason: "not-offered" }, where);
-        this.replyDhcp(device, port, pool, message, "nak", null, exchange);
+        this.replyDhcp(device, scope, message, "nak", null, exchange);
         return;
       }
       this.confirmLease(device, lease, pool, where);
-      this.replyDhcp(device, port, pool, message, "ack", lease.address, exchange);
+      this.replyDhcp(device, scope, message, "ack", lease.address, exchange);
       return;
     }
     // Renouvellement (T1, envoyé au serveur) ou nouvelle demande (T2, diffusée) : ciaddr renseigné.
     const lease = state.dhcpLeases.get(message.clientIp);
-    if (lease?.mac !== message.clientMac || lease.portId !== port.portId || lease.state !== "bound") {
+    if (lease?.mac !== message.clientMac || lease.portId !== id || lease.state !== "bound") {
       this.emit("dhcp.nak-sent", { address: message.clientIp, reason: "unknown-lease" }, where);
-      this.replyDhcp(device, port, pool, message, "nak", null, exchange);
+      this.replyDhcp(device, scope, message, "nak", null, exchange);
       return;
     }
     this.confirmLease(device, lease, pool, where);
-    this.replyDhcp(device, port, pool, message, "ack", lease.address, exchange);
+    this.replyDhcp(device, scope, message, "ack", lease.address, exchange);
   }
 
   private confirmLease(device: RuntimeDevice, lease: ServerLease, pool: RuntimeDhcpPool, where: Where): void {
@@ -7178,9 +7229,8 @@ export class Simulation {
    * Réponse du serveur : diffusée tant que le client n'a pas d'adresse
    * (drapeau BROADCAST) et pour un refus, envoyée à ciaddr sinon (RFC 2131 §4.1).
    */
-  private replyDhcp(device: RuntimeDevice, port: RuntimePort, pool: RuntimeDhcpPool, request: DhcpMessage, type: DhcpMessageType, address: string | null, exchange: string | null): void {
-    const own = port.ipv4;
-    if (!own) return;
+  private replyDhcp(device: RuntimeDevice, scope: DhcpScope, request: DhcpMessage, type: DhcpMessageType, address: string | null, exchange: string | null): void {
+    const { port, address: own, prefixLength, pool } = scope;
     const message: DhcpMessage = {
       kind: "dhcp",
       type,
@@ -7188,18 +7238,22 @@ export class Simulation {
       broadcast: request.broadcast,
       clientIp: request.clientIp,
       yourIp: address ?? UNSPECIFIED_ADDRESS,
+      ...(request.relayIp ? { relayIp: request.relayIp } : {}),
       clientMac: request.clientMac,
       options:
         type === "nak"
-          ? { ...NO_DHCP_OPTIONS, serverId: own.address }
-          : { serverId: own.address, requestedIp: null, subnetMask: prefixToMask(own.prefixLength), router: pool.gateway, leaseSeconds: pool.leaseSeconds },
+          ? { ...NO_DHCP_OPTIONS, serverId: own }
+          : { serverId: own, requestedIp: null, subnetMask: prefixToMask(prefixLength), router: pool.gateway, leaseSeconds: pool.leaseSeconds },
     };
-    if (type !== "nak" && request.clientIp !== UNSPECIFIED_ADDRESS) {
-      const datagram: UdpDatagram = { kind: "udp", sourcePort: DHCP_SERVER_PORT, destinationPort: DHCP_CLIENT_PORT, payload: message };
-      this.sendLocal(device, { source: own.address, destination: request.clientIp, ttl: this.initialTtl(device), payload: datagram }, { kind: "local" }, exchange);
+    if (request.relayIp) {
+      this.sendDhcp(device, own, request.relayIp, DHCP_SERVER_PORT, message, exchange);
       return;
     }
-    this.broadcastUdp(device, port, own.address, DHCP_SERVER_PORT, DHCP_CLIENT_PORT, message, exchange);
+    if (type !== "nak" && request.clientIp !== UNSPECIFIED_ADDRESS) {
+      this.sendDhcp(device, own, request.clientIp, DHCP_CLIENT_PORT, message, exchange);
+      return;
+    }
+    this.broadcastUdp(device, port, own, DHCP_SERVER_PORT, DHCP_CLIENT_PORT, message, exchange);
   }
 
   private onServerLeaseExpiry(deviceId: string, address: string, generation: number): void {
@@ -10000,10 +10054,10 @@ export class Simulation {
   }
 
   private dhcpServerView(device: RuntimeDevice, state: DeviceState): DeviceView["dhcpServer"] {
-    if (device.dhcpPools.size === 0) return null;
+    if (device.dhcpPools.size === 0 && device.dhcpRelayPools.size === 0) return null;
     const leases = [...state.dhcpLeases.values()];
     return {
-      pools: [...device.dhcpPools.entries()].map(([portId, pool]) => ({
+      pools: [...device.dhcpPools, ...device.dhcpRelayPools].map(([portId, pool]) => ({
         portId,
         start: formatIpv4(pool.start),
         end: formatIpv4(pool.end),

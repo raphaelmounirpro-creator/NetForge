@@ -78,6 +78,8 @@ export interface DhcpMessage {
   readonly clientIp: string;
   /** yiaddr : adresse attribuée au client (0.0.0.0 hors OFFER et ACK). */
   readonly yourIp: string;
+  /** giaddr : interface du relais dans le réseau des clients. */
+  readonly relayIp?: string;
   /** chaddr : adresse matérielle du client. */
   readonly clientMac: MacAddress;
   readonly options: DhcpOptions;

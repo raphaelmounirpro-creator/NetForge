@@ -62,6 +62,8 @@ export const ISSUE_CODES = [
   "config.dhcp-server-not-supported",
   "dhcp.invalid-lease",
   "dhcp.interface-not-addressed",
+  "dhcp.invalid-relay-server",
+  "dhcp.invalid-relay-pool",
   "dhcp.invalid-range",
   "dhcp.range-outside-subnet",
   "dhcp.gateway-outside-subnet",

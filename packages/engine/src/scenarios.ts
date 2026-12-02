@@ -6,6 +6,8 @@ import {
   createProject,
   setDefaultGateway,
   setDhcpPool,
+  setDhcpRelay,
+  setDhcpRelayPool,
   setDnsRecord,
   setDnsServer,
   setInterfaceDhcp,
@@ -113,6 +115,33 @@ export function dhcpScenario(options: { singleAddress?: boolean; noServer?: bool
     .dhcpClient("pc1").dhcpClient("pc2");
   if (!options.noServer) builder.dhcpPool("r1", "ge0", "192.168.1.100", options.singleAddress ? "192.168.1.100" : "192.168.1.101", "192.168.1.1");
   return builder.build();
+}
+
+/** Deux LAN clients du même relais, avec un serveur DHCP sur le réseau de transit. */
+export function dhcpRelayScenario(options: { configured?: boolean; returnRoutes?: boolean } = {}): NfgDocument {
+  const builder = new ScenarioBuilder("dhcp-relay", "DHCP : deux réseaux derrière un relais")
+    .device("pc1", "PC", 100, 100).device("pc2", "PC", 100, 320)
+    .device("r1", "R-200", 400, 200).device("r2", "R-200", 700, 200)
+    .link("pc1", "eth0", "r1", "ge0").link("pc2", "eth0", "r1", "ge2").link("r1", "ge1", "r2", "ge0")
+    .ip("r1", "ge0", "192.168.10.1/24").ip("r1", "ge2", "192.168.20.1/24")
+    .ip("r1", "ge1", "10.0.0.1/30").ip("r2", "ge0", "10.0.0.2/30")
+    .dhcpClient("pc1").dhcpClient("pc2");
+  if (options.returnRoutes !== false) {
+    builder.route("r2", "192.168.10.0/24", "10.0.0.1").route("r2", "192.168.20.0/24", "10.0.0.1");
+  }
+  let doc = builder.build();
+  if (options.configured === false) return doc;
+  for (const [interfaceId, network] of [["ge0", "192.168.10"], ["ge2", "192.168.20"]] as const) {
+    const relay = network + ".1";
+    const relayConfig = setDhcpRelay(doc, { deviceId: "r1", interfaceId, server: "10.0.0.2" });
+    if (!relayConfig.ok) throw new Error("Relais DHCP de référence invalide");
+    const serverConfig = setDhcpRelayPool(relayConfig.document, {
+      deviceId: "r2", relay, pool: { start: network + ".100", end: network + ".110", prefixLength: 24, gateway: relay, leaseSeconds: 120 },
+    });
+    if (!serverConfig.ok) throw new Error("Plage DHCP distante de référence invalide");
+    doc = serverConfig.document;
+  }
+  return doc;
 }
 
 /**

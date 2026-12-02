@@ -72,6 +72,7 @@ Lorsque le lien local du prochain saut est utilisable sur plusieurs ports, indiq
 | | `spanning-tree priority <priorité>` (switch) | Priorité du pont : multiple de 4096 entre 0 et 61440 (la plus petite devient racine) |
 | | `spanning-tree rapid` / `spanning-tree classic` (switch) | Sélectionne le modèle de convergence RSTP ou STP classique. |
 | | `lldp run` / `lldp disable` (switch, routeur) | Active ou désactive les annonces et la réception LLDP. Réinitialiser la simulation après modification. |
+| | `dhcp relay-pool <relais> <préfixe> <début> <fin> [durée]` / `no dhcp relay-pool <relais>` | Configure ou retire la plage d’un réseau distant. L’adresse du relais sert de passerelle. |
 | | `dns enable` / `dns disable` (routeur) | Active le service DNS / le désactive (ses noms sont retirés ; annulable) |
 | | `dns record <nom> <adresse>` (routeur) | Enregistre ou remplace un nom (enregistrement A) ; active le service |
 | | `dns delete <nom>` (routeur) | Retire un nom enregistré |
@@ -79,6 +80,7 @@ Lorsque le lien local du prochain saut est utilisable sur plusieurs ports, indiq
 | | `address clear` | Retire l'adresse |
 | | `dhcp pool <début> <fin> [gateway <passerelle>] [lease <durée>]` (routeur) | Plage de l'interface ; défauts : adresse de l'interface, bail de 1 jour |
 | | `dhcp clear` (routeur) | Retire la plage de l'interface |
+| | `ip helper-address <serveur>` / `no ip helper-address` (routeur) | Configure ou retire le serveur destinataire des diffusions DHCP de ce réseau. |
 | | `rip enable` / `rip passive` / `rip disable` (routeur) | Interface active dans RIP / réseau annoncé sans message RIP / retirée de RIP (interface adressée) |
 | | `ospf enable` / `ospf passive` / `ospf disable` (routeur) | Interface active dans OSPF, zone 0 / réseau décrit sans paquet OSPF / retirée d'OSPF (interface adressée ; coût et priorité conservés) |
 | | `vrrp <vrid> <adresse> [priority <priorité>] [preempt on\|off]` / `vrrp clear` (routeur) | Groupe VRRP de l'interface : VRID 1 à 255, adresse virtuelle du réseau de l'interface, priorité 1 à 254 (100 par défaut), préemption (activée par défaut) / retrait |

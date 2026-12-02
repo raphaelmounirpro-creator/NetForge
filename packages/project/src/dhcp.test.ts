@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { configurationCommands, interpret, OPERATION_MODE, type CliMode } from "./cli.js";
-import { setDefaultGateway, setDhcpPool, setInterfaceDhcp, setInterfaceIpv4 } from "./commands.js";
+import { setDefaultGateway, setDhcpPool, setDhcpRelay, setDhcpRelayPool, setInterfaceDhcp, setInterfaceIpv4 } from "./commands.js";
 import { formatLeaseDuration, parseDhcpPoolInput, parseLeaseDuration, poolSize } from "./dhcp.js";
 import type { NfgDocument } from "./schema.js";
 import { expectOk, projectWith } from "./test-helpers.js";
@@ -30,6 +30,23 @@ function base(): NfgDocument {
 }
 
 const POOL = { start: "192.168.1.100", end: "192.168.1.149", gateway: "192.168.1.1", leaseSeconds: 3600 };
+
+it("valide et rejoue les paramètres du relais et d’une plage distante", () => {
+  const doc = base();
+  const localRelay = { deviceId: "r1", interfaceId: "ge0" };
+  expect(codes(setDhcpRelay(doc, { ...localRelay, server: "10.0.0.1" }))).toContain("dhcp.invalid-relay-server");
+  expect(codes(setDhcpRelay(doc, { ...localRelay, interfaceId: "ge2", server: "10.0.0.2" }))).toContain("dhcp.interface-not-addressed");
+  const plan = { deviceId: "r1", relay: "192.168.20.1", pool: { start: "192.168.20.1", end: "192.168.20.110", gateway: "192.168.20.1", prefixLength: 24, leaseSeconds: 120 } };
+  expect(codes(setDhcpRelayPool(doc, plan))).toContain("dhcp.invalid-relay-pool");
+  const configured = session(doc, "r1", [
+    "configure", "interface ge0", "ip helper-address 10.0.0.2", "exit",
+    "dhcp relay-pool 192.168.20.1 /24 192.168.20.100 192.168.20.110 2m", "end",
+  ]);
+  expect(session(doc, "r1", configurationCommands(configured, "r1"))).toEqual(configured);
+  const cleared = session(configured, "r1", ["configure", "no dhcp relay-pool 192.168.20.1", "interface ge0", "no ip helper-address", "end"]);
+  expect(cleared.configurations["r1"]?.dhcpRelays).toEqual({});
+  expect(cleared.configurations["r1"]?.dhcpRelayPools).toEqual({});
+});
 
 describe("DHCP : durées de bail et plages", () => {
   it("lit une durée en secondes ou avec une unité, et l'écrit dans la plus grande unité exacte", () => {

@@ -124,6 +124,8 @@ export const TRACE_CODES = [
   "dhcp.release-sent",
   "dhcp.ignored",
   "dhcp.no-pool",
+  "dhcp.relay-request",
+  "dhcp.relay-reply",
   "dhcp.offer-sent",
   "dhcp.pool-exhausted",
   "dhcp.ack-sent",

@@ -428,9 +428,20 @@ function checkDhcp(doc: NfgDocument): Issue[] {
   for (const device of doc.topology.devices) {
     const config = doc.configurations[device.id];
     if (!config || getModel(device.model).kind !== "router") continue;
-    for (const [portId, pool] of Object.entries(config.dhcpPools)) {
+    const scopes = [
+      ...Object.entries(config.dhcpPools).map(([id, pool]) => ({ id, pool, ipv4: config.interfaces[id]?.ipv4, remote: false })),
+      ...Object.entries(config.dhcpRelayPools ?? {}).map(([id, pool]) => ({ id, pool, ipv4: { address: id, prefixLength: pool.prefixLength }, remote: true })),
+    ];
+    for (const [portId, server] of Object.entries(config.dhcpRelays ?? {})) {
       const base = { deviceId: device.id, deviceName: device.name, portId };
-      const ipv4 = config.interfaces[portId]?.ipv4;
+      if (!config.interfaces[portId]?.ipv4) issues.push(error("dhcp.interface-not-addressed", base));
+      if (unassignableReason({ address: server, prefixLength: 32 }) !== null ||
+          Object.values(config.interfaces).some((item) => item.ipv4?.address === server)) {
+        issues.push(error("dhcp.invalid-relay-server", { ...base, server }));
+      }
+    }
+    for (const { id: portId, pool, ipv4, remote } of scopes) {
+      const base = { deviceId: device.id, deviceName: device.name, portId };
       if (!ipv4) {
         issues.push(error("dhcp.interface-not-addressed", base));
         continue;
@@ -442,6 +453,10 @@ function checkDhcp(doc: NfgDocument): Issue[] {
         continue;
       }
       const own = parseIpv4(ipv4.address) ?? 0;
+      if (remote && (pool.gateway !== ipv4.address || unassignableReason(ipv4) !== null || (own >= start && own <= end))) {
+        issues.push(error("dhcp.invalid-relay-pool", { ...base, relay: portId }));
+        continue;
+      }
       const usable = (value: number) =>
         inSameSubnet(value, own, ipv4.prefixLength) && unassignableReason({ address: formatIpv4(value), prefixLength: ipv4.prefixLength }) === null;
       if (!usable(start) || !usable(end)) {
@@ -818,10 +833,11 @@ function checkIntegrity(doc: NfgDocument): Issue[] {
         }
       }
       const poolIds = Object.keys(config.dhcpPools);
-      if (poolIds.length > 0 && model.kind !== "router") {
+      const relayIds = Object.keys(config.dhcpRelays ?? {});
+      if ((poolIds.length > 0 || relayIds.length > 0 || Object.keys(config.dhcpRelayPools ?? {}).length > 0) && model.kind !== "router") {
         issues.push(error("config.dhcp-server-not-supported", { deviceId: device.id, deviceName: device.name }));
       }
-      for (const portId of poolIds) {
+      for (const portId of new Set([...poolIds, ...relayIds])) {
         const sub = parseSubinterface(portId);
         if ((portId.includes(".") && !sub) || !findPort(device.model, sub ? sub.parent : portId)) {
           issues.push(error("config.unknown-port", { deviceId: device.id, deviceName: device.name, portId }));

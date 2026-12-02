@@ -707,6 +707,7 @@ export function pduLayers(pdu: Pdu, names: NameIndex): PduLayer[] {
         [f.type, t.dhcpMessages[pdu.type]], [f.transaction, String(pdu.xid)],
         [f.broadcastFlag, pdu.broadcast ? v.yes : v.no], [f.clientIp, pdu.clientIp],
         [f.yourIp, pdu.yourIp], [f.clientMac, names.mac(pdu.clientMac)],
+        ...(pdu.relayIp ? [[f.relayIp, pdu.relayIp] as const] : []),
         ...([[f.serverId, options.serverId], [f.requestedIp, options.requestedIp], [f.subnetMask, options.subnetMask], [f.router, options.router], [f.lease, options.leaseSeconds]] as const)
           .flatMap(([label, value]) => value === null ? [] : [[label, String(value)] as const]),
       ])];

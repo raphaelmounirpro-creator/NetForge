@@ -1,5 +1,11 @@
 # Suivi d'avancement
 
+### Relais DHCP IPv4 · 2026-12-02
+
+Le format v57 permet de relayer les diffusions DHCP vers un serveur sur un autre réseau. Le serveur choisit une plage d’après `giaddr` et doit disposer d’une route vers le relais. Les tests moteur couvrent deux réseaux clients, le renouvellement et la libération, ainsi que l’absence de route de retour. Les cinq parcours DHCP sont passés dans Edge. [Configuration et limites](protocols/dhcp.md#relais-vers-un-serveur-distant)
+
+`pnpm check` a réussi avec 1 100 tests, dont 58 sur PostgreSQL. Une seconde passe Edge a validé dix parcours, dont DHCP, LLDP, NTP, SNMP et la configuration par lot.
+
 ### Découverte LLDP, profils constructeurs et supervision UDP · 2026-12-02
 
 LLDP s’active à la console sur les switches et les routeurs. La table affiche les voisins Ethernet directs et leur port. Les entrées expirent après une coupure et réapparaissent au retour de la liaison. [Découverte LLDP](protocols/lldp.md)
