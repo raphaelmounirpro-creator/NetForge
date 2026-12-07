@@ -1,16 +1,17 @@
 // Migrations au déploiement Vercel (dernière étape de pnpm build:vercel).
-// Utilise la connexion directe de Neon (DATABASE_URL_UNPOOLED) si elle existe, sinon DATABASE_URL.
+// Prévisualisation : connexion directe dédiée. Production : connexion directe si disponible.
 // Hors Vercel, ne fait rien : en local, pnpm db:migrate reste la commande explicite.
 
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { databaseUrl } from "../src/config/database-url.ts";
 
 if (process.env.VERCEL !== "1") {
   console.log("Migrations : hors Vercel, aucune action (utiliser pnpm db:migrate).");
   process.exit(0);
 }
-const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
+const url = databaseUrl(process.env, true);
 if (!url) {
   console.error("Migrations : DATABASE_URL absente. Connectez la base Neon au projet Vercel avant de déployer.");
   process.exit(1);

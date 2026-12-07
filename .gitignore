@@ -3,6 +3,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 coverage/
+/output/
 
 # Résultats des tests navigateur (Playwright)
 apps/web/test-results/

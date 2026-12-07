@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { databaseUrl } from "./database-url.js";
 
 /** Jeton d'injection de la configuration validée. */
 export const APP_CONFIG = Symbol("APP_CONFIG");
@@ -89,7 +90,7 @@ function deployedOrigin(data: z.infer<typeof envSchema>): string | undefined {
  * Sur Vercel (VERCEL=1), les règles de production s'appliquent toujours.
  */
 export function loadConfig(env: Record<string, string | undefined>): AppConfig {
-  const parsed = envSchema.safeParse(env);
+  const parsed = envSchema.safeParse({ ...env, DATABASE_URL: databaseUrl(env) });
   if (!parsed.success) {
     const problems = parsed.error.issues.map((issue) => `${issue.path.join(".")} : ${issue.message}`).join(" ; ");
     throw new Error(`Configuration invalide (${problems}). Voir apps/api/.env.example.`);

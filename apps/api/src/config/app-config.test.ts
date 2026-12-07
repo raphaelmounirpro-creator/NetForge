@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "./app-config.js";
+import { databaseUrl } from "./database-url.js";
 
 const SECRET_URL = "postgresql://netforge:mot-de-passe-secret@localhost:5432/netforge";
 const CSRF = "c".repeat(40);
@@ -52,9 +53,20 @@ describe("loadConfig", () => {
     const vercel = { VERCEL: "1", DATABASE_URL: SECRET_URL, CSRF_SECRET: CSRF };
     const production = loadConfig({ ...vercel, VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "netforge.exemple.test" });
     expect([production.appOrigin, production.secureCookies, production.trustProxy, production.nodeEnv]).toEqual(["https://netforge.exemple.test", true, 1, "production"]);
-    const preview = loadConfig({ ...vercel, VERCEL_ENV: "preview", VERCEL_URL: "netforge-abc123.vercel.app" });
+    const previewEnv = { ...vercel, VERCEL_ENV: "preview", VERCEL_URL: "netforge-abc123.vercel.app", NF_PREVIEW_DATABASE_URL: "postgresql://preview.example/pedagogie" };
+    const preview = loadConfig(previewEnv);
     expect(preview.appOrigin).toBe("https://netforge-abc123.vercel.app");
-    expect(() => loadConfig({ VERCEL: "1", DATABASE_URL: SECRET_URL, VERCEL_ENV: "preview", VERCEL_URL: "x.vercel.app" })).toThrow(/CSRF_SECRET/);
+    expect(preview.databaseUrl).toBe(previewEnv.NF_PREVIEW_DATABASE_URL);
+    expect(() => loadConfig({ ...previewEnv, CSRF_SECRET: undefined })).toThrow(/CSRF_SECRET/);
+    expect(() => loadConfig({ ...previewEnv, NF_PREVIEW_DATABASE_URL: undefined })).toThrow(/NF_PREVIEW_DATABASE_URL/);
+  });
+
+  it("sélectionne la connexion directe Preview pour les migrations sans repli sur la production", () => {
+    const direct = "postgresql://preview-direct.example/pedagogie";
+    const env = { VERCEL_ENV: "preview", DATABASE_URL_UNPOOLED: SECRET_URL };
+    expect(databaseUrl({ ...env, NF_PREVIEW_DATABASE_URL_UNPOOLED: direct }, true)).toBe(direct);
+    expect(() => databaseUrl(env, true)).toThrow(/NF_PREVIEW_DATABASE_URL_UNPOOLED/);
+    expect(databaseUrl({ ...env, VERCEL_ENV: "production" }, true)).toBe(SECRET_URL);
   });
 
   it("accepte un serveur d'envoi en variables séparées (identifiants complets exigés)", () => {

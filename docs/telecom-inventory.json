@@ -1,0 +1,195 @@
+{
+  "sourceCommit": "0b1ce3fb2429da2add2f8c9624a6693601d1c60f",
+  "lessons": [
+    {
+      "id": "reseau-bases",
+      "category": "base",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "ipv4-cidr",
+      "category": "base",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "vlsm-bases",
+      "category": "base",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "vlan-bases",
+      "category": "base",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "routage-bases",
+      "category": "base",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "services-ip",
+      "category": "base",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "ipv6-bases",
+      "category": "base",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "rj45",
+      "category": "introduction",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "poe",
+      "category": "introduction",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "fibre-ftth",
+      "category": "introduction",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "camera-ip",
+      "category": "introduction",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "alarme-acces",
+      "category": "introduction",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "id": "electricite-bases",
+      "category": "introduction",
+      "authoredQuestions": 3,
+      "publishedQuestions": 3,
+      "practiceVariants": [
+        3,
+        3,
+        3,
+        3
+      ]
+    }
+  ],
+  "themes": [
+    "vlsm",
+    "ipv4",
+    "vlan",
+    "ipv6",
+    "dhcp",
+    "nat",
+    "static",
+    "acl",
+    "multilayer",
+    "troubleshoot",
+    "dns",
+    "ospf",
+    "fortigate",
+    "dual"
+  ],
+  "professionalCases": [
+    {
+      "lessonId": "rj45",
+      "questions": 3
+    },
+    {
+      "lessonId": "fibre-ftth",
+      "questions": 3
+    },
+    {
+      "lessonId": "camera-ip",
+      "questions": 3
+    },
+    {
+      "lessonId": "alarme-acces",
+      "questions": 3
+    }
+  ]
+}
