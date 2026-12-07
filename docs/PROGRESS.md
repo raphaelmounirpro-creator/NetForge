@@ -1,14 +1,14 @@
 # Suivi d'avancement
 
-## Reprise de Telecom réseau — phase 0 en cours · 2026-12-07
+## Reprise de Telecom réseau — phase 0 terminée, à valider · 2026-12-07
 
-- Inventaire établi sur `0b1ce3fb` : 7 leçons de base et 6 introductions, 39 questions publiées (3 par leçon), 4 variantes de 3 questions par leçon, 14 thèmes d’atelier et 4 cas professionnels de 3 questions. Les variantes donnent 156 occurrences de questions, avec des répétitions. La phase 1 vérifiera aussi les questions d’introduction que l’ancien catalogue remplaçait par celles des cas. [Inventaire détaillé](telecom-inventory.json)
+- Inventaire recalculé sur le commit de gel `f26e444` : 7 leçons de base et 6 introductions, 39 questions publiées (3 par leçon), 4 variantes de 3 questions par leçon, 14 thèmes d’atelier et 4 cas professionnels de 3 questions. Les variantes donnent 156 occurrences de questions, avec des répétitions. La phase 1 vérifiera aussi les questions d’introduction que l’ancien catalogue remplaçait par celles des cas. [Inventaire détaillé](telecom-inventory.json)
 - La source contient quatre fiches de cas (RJ45, fibre/FTTH, caméra IP, alarme et accès). La phase 3 devra adapter le scénario de budget PoE existant dans les variantes pour obtenir le cinquième cas prévu.
 - Les deux fichiers `.env` désignés et les répertoires de build ou de cache ignorés ont été supprimés sur D: après confirmation. Les fichiers suivis de `services/backend` sont conservés. Le propriétaire n’a connaissance d’aucune copie du dossier.
 - Les exports locaux de NetForge restent dans `output/`, ignoré par Git. Le PDF de schémas est déjà versionné dans `apps/web/public/parcours/` et son empreinte est identique à la copie locale. Les captures et le bundle de reprise restent à disposition sur le poste.
 - La prévisualisation Vercel utilise la ressource Neon Free `netforge-preview`. Les huit migrations se sont appliquées sur la nouvelle base, puis `/api/health/ready` a confirmé sa disponibilité. [Déploiement protégé](https://netforge-hp7fpl1mz-raphael-4462.vercel.app)
 - `pnpm check` a réussi avec 1 137 tests et les builds, dont 59 tests API sur PostgreSQL embarqué hors bac à sable.
-- Le dépôt Telecom réseau possède localement la note d’archive (`5582f89`) et le tag `archive-avant-migration`. La branche distante a évolué à `7dd986b`, sans changement dans les cinq sources des leçons et cas ni dans la liste des thèmes de l’atelier historique. Le gel distant attend l’autorisation de fusion et de publication demandée après le blocage de la vérification automatique.
+- Le gel de Telecom réseau a été publié après autorisation. Les 22 commits distants sont intégrés et la note d’archive constitue le seul changement de contenu par rapport à la branche distante. La branche `main` et le tag `archive-avant-migration` pointent tous deux vers `f26e444` sur GitHub. [Tag de gel](https://github.com/raphaelmounirprivate-dot/Telecom-R-seau/tree/archive-avant-migration)
 - La ressource historique est toujours exposée dans les variables du projet pour Production et Preview. Les nouveaux déploiements NetForge utilisent exclusivement les variables dédiées en Preview. Les anciens déploiements conservent leurs variables Vercel d’origine. La phase 1 s’ouvre après validation du propriétaire.
 
 Recalculer l’inventaire depuis la racine NetForge avec `node scripts/inventory-telecom.mjs "D:/Telecom réseau"`.
