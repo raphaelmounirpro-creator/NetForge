@@ -4,7 +4,7 @@ function installOfflineShell(version, assets) {
   const prefix = "netforge-public-shell-";
   const cacheName = prefix + version;
   const files = new Set(assets);
-  const offlineRoutes = new Set(["/", "/laboratoire", "/projets", "/parcours"]);
+  const offlineRoutes = new Set(["/", "/laboratoire", "/projets", "/parcours", "/parcours/atelier"]);
 
   self.addEventListener("install", (event) => {
     // Liste produite au build. Les requêtes se limitent aux fichiers publics et excluent les cookies.

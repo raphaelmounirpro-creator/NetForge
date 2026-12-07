@@ -2,6 +2,22 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
+test("l’atelier génère un sujet et une variante hors ligne", async ({ context, page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/parcours");
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  await context.setOffline(true);
+  await page.getByRole("link", { name: "Ouvrir l’atelier", exact: true }).click();
+  const subject = page.getByRole("region", { name: "Sujet · Dimensionnement VLSM", exact: true });
+  await expect(subject).toContainText("Graine 4821");
+  await subject.getByRole("button", { name: "Générer une variante", exact: true }).click();
+  await expect(subject).not.toContainText("Graine 4821");
+  await page.reload();
+  await expect(subject).toBeVisible();
+  await page.getByText("Correction et configurations", { exact: true }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
 test("une leçon reste accessible hors ligne, même avant sa première ouverture", async ({ context, page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/parcours");

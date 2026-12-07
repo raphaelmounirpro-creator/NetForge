@@ -1,6 +1,14 @@
 # Suivi d'avancement
 
-## Reprise de Telecom réseau — phase 1 terminée, à valider · 2026-12-07
+## Reprise de Telecom réseau — phase 2 terminée localement, à valider · 2026-12-07
+
+- **Parcours → Ouvrir l’atelier** propose les 14 thèmes. Un sujet est reproductible à partir de sa graine et de ses paramètres. Les variantes passent par le `Prng` du moteur, avec un barème sur 20 adapté à chaque thème.
+- Le corpus de référence contient 50 sujets par thème, soit 700 couples sujet-corrigé capturés sur le commit gelé `f26e444`. Les tests confrontent leurs plans et paramètres corrigés au nouveau validateur. Ils vérifient aussi des contre-exemples de masque, de passerelle, de VLAN et de chevauchement.
+- L’atelier propose le schéma SVG, un PDF de sujet et un PDF de correction et de configuration. La bibliothèque IndexedDB peut enregistrer jusqu’à 100 sujets et exporter ou restaurer leurs paramètres dans un fichier JSON versionné.
+- IPv4, VLSM, VLAN, routage statique et DHCP ouvrent un projet de départ `.nfg.json` avec contrôle des pings par le moteur. Ces exercices sont des entraînements locaux et ne peuvent pas être publiés depuis l’atelier. L’évaluateur des comptes reste à la version 22. [Modèle de l’atelier](protocols/atelier-exercices.md)
+- `pnpm check` a réussi avec 1 177 tests et les builds. Les 121 parcours Edge et les 7 parcours hors ligne ont réussi. L’atelier génère un sujet et une variante à 360 px sans réseau. Les deux parcours ciblés ont aussi confirmé les exports, la restauration de bibliothèque et la séparation des essais de l’atelier et des essais d’auteur après rechargement.
+
+## Reprise de Telecom réseau — phase 1 validée · 2026-12-07
 
 - La section **Cours** est en tête de Parcours. Elle propose 7 leçons de base et 6 introductions, chacune avec ses prérequis, sa théorie, un exemple, une correction expliquée et une activité. Le catalogue au format `LESSON_VERSION = 1` est validé par Zod au chargement.
 - Les 39 questions publiées, les 156 occurrences de questions des variantes et les 12 questions d’introduction que le site source avait remplacées sont conservées. Les questions issues de situations fictives gardent leur contexte d’origine. Un choix IPv4 invalide (`192.168.40.256/25`) a été remplacé par le réseau adjacent pour conserver une proposition plausible. Le test du catalogue compare les quantités de chaque leçon à l’[inventaire](telecom-inventory.json).

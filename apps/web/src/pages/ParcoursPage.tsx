@@ -1,5 +1,6 @@
 import { maxScore } from "@netforge/engine";
 import { useState } from "react";
+import { Link } from "../app/router";
 import { Button } from "../components/ui/Button";
 import { Notice } from "../components/ui/Notice";
 import { fill, messages } from "../i18n";
@@ -21,6 +22,11 @@ export function ParcoursPage() {
         <h1 className="text-2xl font-semibold text-text">{t.title}</h1>
       </header>
       <LessonList />
+      <section aria-labelledby="practice-heading" className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
+        <h2 id="practice-heading" className="text-lg font-semibold text-text">{messages.practice.title}</h2>
+        <p className="text-sm text-text-muted">{messages.practice.intro}</p>
+        <Link to="/parcours/atelier" className="w-fit text-sm font-medium text-accent-text underline underline-offset-4">{messages.practice.open}</Link>
+      </section>
       <div className="space-y-1">
         <p className="text-text-muted">{t.intro}</p>
         <p className="text-sm text-text-muted">{t.local}</p>

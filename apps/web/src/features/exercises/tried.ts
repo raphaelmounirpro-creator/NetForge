@@ -1,23 +1,25 @@
 import { parseExercise, type Exercise } from "@netforge/engine";
 
 /**
- * Exercices du compte essayés en entraînement par leur auteur : copiés sur
- * l'appareil pour que le guide les retrouve (relus et validés comme toute
- * donnée externe). L'auteur voit de toute façon l'exercice complet.
+ * Exercices du compte essayés par leur auteur et exercices de l'atelier.
+ * Les deux collections locales sont distinctes et relues comme des données externes.
  */
 const KEY = "netforge.exercise.tried";
+const PRACTICE_KEY = "netforge.exercise.practice";
 const MAX_TRIED = 10;
 
-let cache: { raw: string; exercises: Map<string, Exercise> } | null = null;
+const cache = new Map<string, { raw: string; exercises: Map<string, Exercise> }>();
+const keyOf = (id: string) => id.startsWith("pratique-") ? PRACTICE_KEY : KEY;
 
-function readAll(): Map<string, Exercise> {
+function readAll(key: string): Map<string, Exercise> {
   let raw = "{}";
   try {
-    raw = localStorage.getItem(KEY) ?? "{}";
+    raw = localStorage.getItem(key) ?? "{}";
   } catch {
     // Stockage indisponible.
   }
-  if (cache?.raw === raw) return cache.exercises;
+  const cached = cache.get(key);
+  if (cached?.raw === raw) return cached.exercises;
   const exercises = new Map<string, Exercise>();
   try {
     const stored = JSON.parse(raw) as unknown;
@@ -30,18 +32,19 @@ function readAll(): Map<string, Exercise> {
   } catch {
     // Contenu illisible : ignoré.
   }
-  cache = { raw, exercises };
+  cache.set(key, { raw, exercises });
   return exercises;
 }
 
 export function findTried(id: string): Exercise | undefined {
-  return readAll().get(id);
+  return readAll(keyOf(id)).get(id);
 }
 
 export function rememberTried(exercise: Exercise): void {
-  const entries = [...readAll().entries()].filter(([id]) => id !== exercise.id).slice(-(MAX_TRIED - 1));
+  const key = keyOf(exercise.id);
+  const entries = [...readAll(key).entries()].filter(([id]) => id !== exercise.id).slice(-(MAX_TRIED - 1));
   try {
-    localStorage.setItem(KEY, JSON.stringify(Object.fromEntries([...entries, [exercise.id, exercise]])));
+    localStorage.setItem(key, JSON.stringify(Object.fromEntries([...entries, [exercise.id, exercise]])));
   } catch {
     // Stockage indisponible : l'essai ne sera pas guidé après rechargement.
   }
