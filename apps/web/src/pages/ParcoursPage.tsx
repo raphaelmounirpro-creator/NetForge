@@ -6,6 +6,7 @@ import { fill, messages } from "../i18n";
 import { exercises, invalidExercises } from "../features/exercises/catalog";
 import { startExercise } from "../features/exercises/progress";
 import { ParcoursSections } from "../features/evaluations/ParcoursSections";
+import { LessonList } from "../features/lessons/LessonList";
 
 const t = messages.exercises;
 
@@ -18,9 +19,12 @@ export function ParcoursPage() {
     <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold text-text">{t.title}</h1>
+      </header>
+      <LessonList />
+      <div className="space-y-1">
         <p className="text-text-muted">{t.intro}</p>
         <p className="text-sm text-text-muted">{t.local}</p>
-      </header>
+      </div>
       <details className="rounded-md border border-border bg-surface p-4">
         <summary className="cursor-pointer font-semibold text-text">{t.firstLab.title}</summary>
         <ol className="mt-3 list-decimal space-y-2 pl-6 text-sm text-text">

@@ -26,9 +26,9 @@ export function offlineShell(): Plugin {
             entry.viteMetadata?.importedAssets.forEach(cache);
           }
         };
-        // L’entrée couvre /projets. Les deux pages publiques chargées à la demande
+        // L’entrée couvre /projets. Les pages publiques chargées à la demande
         // et leurs dépendances statiques sont nécessaires après déconnexion.
-        const offlinePages = ["LabPage.tsx", "ParcoursPage.tsx"].map((page) => {
+        const offlinePages = ["LabPage.tsx", "ParcoursPage.tsx", "LessonPage.tsx"].map((page) => {
           const output = entries.find(([, entry]) => entry.type === "chunk" &&
             entry.facadeModuleId?.replaceAll("\\", "/").endsWith(`/src/pages/${page}`));
           if (!output) this.error(`${page} est absente du build hors ligne`);

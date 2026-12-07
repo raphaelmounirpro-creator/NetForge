@@ -12,6 +12,7 @@ export * from "./commands.js";
 export * from "./defensiveChecks.js";
 export * from "./evaluation.js";
 export * from "./exercise.js";
+export * from "./lesson.js";
 export * from "./host.js";
 export * from "./mac.js";
 export * from "./optics.js";

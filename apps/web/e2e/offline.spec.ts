@@ -2,6 +2,20 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { propertiesPanel, selectDevice } from "./helpers";
 
+test("une leçon reste accessible hors ligne, même avant sa première ouverture", async ({ context, page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/parcours");
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  await context.setOffline(true);
+  await page.getByRole("link", { name: "RJ45 — contrôler une liaison cuivre", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "RJ45 — contrôler une liaison cuivre", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Questions corrigées", exact: true })).toBeVisible();
+  await page.getByText("Questions d’introduction", { exact: true }).click();
+  await expect(page.getByText("Un test de continuité suffit-il à certifier les performances du lien ?", { exact: true })).toBeVisible();
+});
+
 test("IPv6 hors ligne : corriger le préfixe et afficher le voisin depuis la console", async ({ context, page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/parcours");

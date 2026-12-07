@@ -1,0 +1,1311 @@
+[
+  {
+    "version": 1,
+    "id": "reseau-bases",
+    "category": "base",
+    "title": "1. Suivre le trajet d’un échange réseau",
+    "prerequisites": "Savoir repérer un PC, un port Ethernet et un câble.",
+    "objective": "Choisir le prochain contrôle à partir d’un symptôme.",
+    "theory": "Une liaison Ethernet active indique une connexion physique, pas le bon fonctionnement du service. Le switch relie les équipements d’un même réseau local. Le routeur permet de joindre un autre réseau. Une adresse IP identifie une interface ; le préfixe permet de décider si la destination est locale. DNS traduit un nom en adresse. Un ping teste ICMP : il ne prouve pas qu’un service Web fonctionne. Diagnostiquez une couche à la fois : liaison, adressage, trajet, service.",
+    "example": "Le PC atteint le serveur par son adresse IP mais pas par son nom. Le trajet IP fonctionne pour ce test : comparer le serveur DNS configuré et sa réponse avant de remplacer le câble.",
+    "quiz": {
+      "questions": [
+        {
+          "prompt": "Un site fonctionne par IP mais pas par nom. Quel contrôle est le plus ciblé ?",
+          "choices": [
+            "Changer le câble",
+            "Examiner la résolution DNS",
+            "Créer un VLAN supplémentaire"
+          ],
+          "correct": 1,
+          "explanation": "La différence observée concerne la résolution du nom ; la connectivité IP a déjà été observée."
+        },
+        {
+          "prompt": "Le ping réussit mais HTTPS échoue. Que peut-on conclure ?",
+          "choices": [
+            "Tous les services fonctionnent",
+            "La connectivité ICMP fonctionne, HTTPS reste à vérifier",
+            "Le serveur est forcément éteint"
+          ],
+          "correct": 1,
+          "explanation": "ICMP et HTTPS ne testent pas le même protocole ni les mêmes règles de filtrage."
+        },
+        {
+          "prompt": "Quel équipement relie normalement deux réseaux IP distincts ?",
+          "choices": [
+            "Un routeur",
+            "Un câble seul",
+            "Un coupleur optique passif"
+          ],
+          "correct": 0,
+          "explanation": "Un équipement assurant le routage choisit le prochain saut entre réseaux."
+        }
+      ]
+    },
+    "variants": [
+      {
+        "questions": [
+          {
+            "prompt": "Le site fonctionne par IP mais pas par nom. Quel contrôle est le plus ciblé ?",
+            "choices": [
+              "Examiner la résolution DNS",
+              "Remplacer tous les câbles sans autre contrôle",
+              "Créer un nouveau VLAN sans vérifier le plan"
+            ],
+            "correct": 0,
+            "explanation": "La différence observée porte sur la résolution du nom."
+          },
+          {
+            "prompt": "Le ping réussit mais HTTPS échoue. Que peut-on conclure ?",
+            "choices": [
+              "Tous les services fonctionnent",
+              "La connectivité ICMP fonctionne, HTTPS reste à vérifier",
+              "Le serveur est forcément éteint"
+            ],
+            "correct": 1,
+            "explanation": "ICMP et HTTPS ne testent pas le même protocole ni les mêmes règles de filtrage."
+          },
+          {
+            "prompt": "Quel équipement relie normalement deux réseaux IP distincts ?",
+            "choices": [
+              "Un routeur",
+              "Un câble seul",
+              "Un coupleur optique passif"
+            ],
+            "correct": 0,
+            "explanation": "Un équipement assurant le routage choisit le prochain saut entre réseaux."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "La liaison est active mais la passerelle saisie est hors du sous-réseau. Quel contrôle est le plus ciblé ?",
+            "choices": [
+              "Comparer adresse, masque et passerelle au plan",
+              "Remplacer tous les câbles sans autre contrôle",
+              "Créer un nouveau VLAN sans vérifier le plan"
+            ],
+            "correct": 0,
+            "explanation": "Le relevé démontre une incohérence d’adressage, pas une rupture du câble."
+          },
+          {
+            "prompt": "Le ping réussit mais HTTPS échoue. Que peut-on conclure ?",
+            "choices": [
+              "Tous les services fonctionnent",
+              "La connectivité ICMP fonctionne, HTTPS reste à vérifier",
+              "Le serveur est forcément éteint"
+            ],
+            "correct": 1,
+            "explanation": "ICMP et HTTPS ne testent pas le même protocole ni les mêmes règles de filtrage."
+          },
+          {
+            "prompt": "Quel équipement relie normalement deux réseaux IP distincts ?",
+            "choices": [
+              "Un routeur",
+              "Un câble seul",
+              "Un coupleur optique passif"
+            ],
+            "correct": 0,
+            "explanation": "Un équipement assurant le routage choisit le prochain saut entre réseaux."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Le ping du serveur réussit mais HTTPS échoue. Quel contrôle est le plus ciblé ?",
+            "choices": [
+              "Vérifier le service HTTPS et son filtrage",
+              "Remplacer tous les câbles sans autre contrôle",
+              "Créer un nouveau VLAN sans vérifier le plan"
+            ],
+            "correct": 0,
+            "explanation": "La réponse ICMP ne prouve pas le fonctionnement du service HTTPS."
+          },
+          {
+            "prompt": "Le ping réussit mais HTTPS échoue. Que peut-on conclure ?",
+            "choices": [
+              "Tous les services fonctionnent",
+              "La connectivité ICMP fonctionne, HTTPS reste à vérifier",
+              "Le serveur est forcément éteint"
+            ],
+            "correct": 1,
+            "explanation": "ICMP et HTTPS ne testent pas le même protocole ni les mêmes règles de filtrage."
+          },
+          {
+            "prompt": "Quel équipement relie normalement deux réseaux IP distincts ?",
+            "choices": [
+              "Un routeur",
+              "Un câble seul",
+              "Un coupleur optique passif"
+            ],
+            "correct": 0,
+            "explanation": "Un équipement assurant le routage choisit le prochain saut entre réseaux."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "La liaison est active mais le poste configuré en DHCP ne reçoit aucun bail. Quel contrôle est le plus ciblé ?",
+            "choices": [
+              "Examiner la configuration DHCP et le trajet vers le serveur",
+              "Remplacer tous les câbles sans autre contrôle",
+              "Créer un nouveau VLAN sans vérifier le plan"
+            ],
+            "correct": 0,
+            "explanation": "Une liaison active ne garantit pas la réception des paramètres DHCP."
+          },
+          {
+            "prompt": "Le ping réussit mais HTTPS échoue. Que peut-on conclure ?",
+            "choices": [
+              "Tous les services fonctionnent",
+              "La connectivité ICMP fonctionne, HTTPS reste à vérifier",
+              "Le serveur est forcément éteint"
+            ],
+            "correct": 1,
+            "explanation": "ICMP et HTTPS ne testent pas le même protocole ni les mêmes règles de filtrage."
+          },
+          {
+            "prompt": "Quel équipement relie normalement deux réseaux IP distincts ?",
+            "choices": [
+              "Un routeur",
+              "Un câble seul",
+              "Un coupleur optique passif"
+            ],
+            "correct": 0,
+            "explanation": "Un équipement assurant le routage choisit le prochain saut entre réseaux."
+          }
+        ]
+      }
+    ],
+    "activity": {
+      "kind": "exercise",
+      "id": "trajet-interrompu",
+      "instructions": "Suivez le trajet d’un ping et repérez dans le journal le premier équipement qui ne transmet plus l’échange."
+    }
+  },
+  {
+    "version": 1,
+    "id": "ipv4-cidr",
+    "category": "base",
+    "title": "2. IPv4 : réseau, masque et plage utilisable",
+    "prerequisites": "Avoir suivi « Trajet réseau » ; savoir calculer une puissance de deux.",
+    "objective": "Déterminer réseau, broadcast et plage à partir d’une adresse /26.",
+    "theory": "Une adresse IPv4 contient 32 bits. Dans /26, 26 bits décrivent le réseau et 6 restent pour les adresses : 2⁶ = 64 adresses. Dans les LAN étudiés ici, on retire réseau et broadcast, soit 62 adresses utilisables. Les blocs /26 commencent aux multiples de 64 dans le dernier octet : 0, 64, 128, 192. Le masque /26 est 255.255.255.192. La passerelle doit être une adresse utilisable du sous-réseau du poste.",
+    "example": "192.168.10.70/26 appartient au bloc .64 à .127 : réseau .64, broadcast .127, hôtes .65 à .126. Le poste .70 peut utiliser .65 comme passerelle ; .129 appartient au bloc suivant.",
+    "quiz": {
+      "questions": [
+        {
+          "prompt": "Quel est le réseau de 192.168.10.140/26 ?",
+          "choices": [
+            "192.168.10.0/26",
+            "192.168.10.128/26",
+            "192.168.10.140/26"
+          ],
+          "correct": 1,
+          "explanation": "140 est compris entre 128 et 191 ; le bloc commence à 128."
+        },
+        {
+          "prompt": "Combien d’adresses utilisables contient un LAN /27 dans ce modèle ?",
+          "choices": [
+            "32",
+            "30",
+            "31"
+          ],
+          "correct": 1,
+          "explanation": "32 − 27 = 5 bits ; 2⁵ − 2 = 30 adresses utilisables."
+        },
+        {
+          "prompt": "Quelle passerelle convient au poste 192.168.10.140/26 ?",
+          "choices": [
+            "192.168.10.127",
+            "192.168.10.191",
+            "192.168.10.129"
+          ],
+          "correct": 2,
+          "explanation": "La plage utilisable va de .129 à .190 ; .191 est le broadcast et .127 est hors du bloc."
+        }
+      ]
+    },
+    "variants": [
+      {
+        "questions": [
+          {
+            "prompt": "Quel réseau contient 192.168.10.133/26 ?",
+            "choices": [
+              "192.168.10.128/26",
+              "192.168.10.192/26",
+              "192.168.10.133/26"
+            ],
+            "correct": 0,
+            "explanation": "Un /26 contient 64 adresses. Le bloc aligné commence à 192.168.10.128 et finit à 192.168.10.191."
+          },
+          {
+            "prompt": "Dans 192.168.10.128/26, combien d’adresses utilisables offre ce LAN ?",
+            "choices": [
+              "62",
+              "64",
+              "63"
+            ],
+            "correct": 0,
+            "explanation": "64 adresses moins réseau et broadcast donnent 62 adresses utilisables dans ce modèle de LAN."
+          },
+          {
+            "prompt": "Quelle passerelle est utilisable pour 192.168.10.133/26 ?",
+            "choices": [
+              "192.168.10.128",
+              "192.168.10.191",
+              "192.168.10.129"
+            ],
+            "correct": 2,
+            "explanation": "La plage utilisable va de 192.168.10.129 à 192.168.10.190. Réseau et broadcast ne sont pas des passerelles de ce LAN."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Quel réseau contient 192.168.20.69/27 ?",
+            "choices": [
+              "192.168.20.64/27",
+              "192.168.20.96/27",
+              "192.168.20.69/27"
+            ],
+            "correct": 0,
+            "explanation": "Un /27 contient 32 adresses. Le bloc aligné commence à 192.168.20.64 et finit à 192.168.20.95."
+          },
+          {
+            "prompt": "Dans 192.168.20.64/27, combien d’adresses utilisables offre ce LAN ?",
+            "choices": [
+              "30",
+              "32",
+              "31"
+            ],
+            "correct": 0,
+            "explanation": "32 adresses moins réseau et broadcast donnent 30 adresses utilisables dans ce modèle de LAN."
+          },
+          {
+            "prompt": "Quelle passerelle est utilisable pour 192.168.20.69/27 ?",
+            "choices": [
+              "192.168.20.64",
+              "192.168.20.95",
+              "192.168.20.65"
+            ],
+            "correct": 2,
+            "explanation": "La plage utilisable va de 192.168.20.65 à 192.168.20.94. Réseau et broadcast ne sont pas des passerelles de ce LAN."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Quel réseau contient 192.168.30.37/28 ?",
+            "choices": [
+              "192.168.30.32/28",
+              "192.168.30.48/28",
+              "192.168.30.37/28"
+            ],
+            "correct": 0,
+            "explanation": "Un /28 contient 16 adresses. Le bloc aligné commence à 192.168.30.32 et finit à 192.168.30.47."
+          },
+          {
+            "prompt": "Dans 192.168.30.32/28, combien d’adresses utilisables offre ce LAN ?",
+            "choices": [
+              "14",
+              "16",
+              "15"
+            ],
+            "correct": 0,
+            "explanation": "16 adresses moins réseau et broadcast donnent 14 adresses utilisables dans ce modèle de LAN."
+          },
+          {
+            "prompt": "Quelle passerelle est utilisable pour 192.168.30.37/28 ?",
+            "choices": [
+              "192.168.30.32",
+              "192.168.30.47",
+              "192.168.30.33"
+            ],
+            "correct": 2,
+            "explanation": "La plage utilisable va de 192.168.30.33 à 192.168.30.46. Réseau et broadcast ne sont pas des passerelles de ce LAN."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Quel réseau contient 192.168.40.133/25 ?",
+            "choices": [
+              "192.168.40.128/25",
+              "192.168.40.0/25",
+              "192.168.40.133/25"
+            ],
+            "correct": 0,
+            "explanation": "Un /25 contient 128 adresses. Le bloc aligné commence à 192.168.40.128 et finit à 192.168.40.255."
+          },
+          {
+            "prompt": "Dans 192.168.40.128/25, combien d’adresses utilisables offre ce LAN ?",
+            "choices": [
+              "126",
+              "128",
+              "127"
+            ],
+            "correct": 0,
+            "explanation": "128 adresses moins réseau et broadcast donnent 126 adresses utilisables dans ce modèle de LAN."
+          },
+          {
+            "prompt": "Quelle passerelle est utilisable pour 192.168.40.133/25 ?",
+            "choices": [
+              "192.168.40.128",
+              "192.168.40.255",
+              "192.168.40.129"
+            ],
+            "correct": 2,
+            "explanation": "La plage utilisable va de 192.168.40.129 à 192.168.40.254. Réseau et broadcast ne sont pas des passerelles de ce LAN."
+          }
+        ]
+      }
+    ],
+    "activity": {
+      "kind": "exercise",
+      "id": "lan-sans-adresse",
+      "instructions": "Lisez le préfixe du premier poste, puis choisissez pour le second une adresse utilisable dans le même réseau."
+    }
+  },
+  {
+    "version": 1,
+    "id": "vlsm-bases",
+    "category": "base",
+    "title": "3. VLSM : dimensionner plusieurs services",
+    "prerequisites": "Calculer une capacité et reconnaître une frontière de sous-réseau.",
+    "objective": "Choisir les préfixes minimaux et justifier l’absence de chevauchement.",
+    "theory": "Le VLSM utilise des sous-réseaux de tailles différentes. Comptez toutes les adresses nécessaires, passerelle comprise, puis cherchez le plus petit bloc suffisant. Placez d’abord les plus grands blocs et respectez leurs frontières. Plusieurs allocations peuvent être correctes si elles restent dans le bloc fourni et ne se chevauchent pas. Dans les exercices CEDEG, la passerelle demandée est la première adresse utilisable.",
+    "example": "Besoins totaux de 28 et 12 adresses : /27 offre 30 adresses, /28 en offre 14. Dans 192.168.20.0/24, on peut placer .0/27 puis .32/28. Le second bloc ne commence pas à .16 : il recouvrirait le premier.",
+    "quiz": {
+      "questions": [
+        {
+          "prompt": "Un service demande 31 adresses utilisables au total. Quel est le plus petit bloc suffisant ?",
+          "choices": [
+            "/27",
+            "/26",
+            "/28"
+          ],
+          "correct": 1,
+          "explanation": "Un /27 offre 30 adresses ; le /26 en offre 62."
+        },
+        {
+          "prompt": "Après 192.168.20.0/27, quel /28 peut être placé sans chevauchement ?",
+          "choices": [
+            "192.168.20.16/28",
+            "192.168.20.32/28",
+            "192.168.20.8/28"
+          ],
+          "correct": 1,
+          "explanation": "Le /27 occupe .0 à .31 ; .32 est la frontière suivante compatible avec /28."
+        },
+        {
+          "prompt": "Deux plans utilisent des blocs différents mais respectent toutes les contraintes.",
+          "choices": [
+            "Seul le plan du corrigé est correct",
+            "Les deux peuvent être valides",
+            "Il faut toujours remplir tout le /24"
+          ],
+          "correct": 1,
+          "explanation": "La validité dépend des contraintes et du dimensionnement, pas de l’identité avec le corrigé."
+        }
+      ]
+    },
+    "variants": [
+      {
+        "questions": [
+          {
+            "prompt": "Un service demande 31 adresses utilisables au total. Quel est le plus petit bloc suffisant ?",
+            "choices": [
+              "/27",
+              "/26",
+              "/28"
+            ],
+            "correct": 1,
+            "explanation": "/27 offre 30 adresses utilisables ; /26 en offre 62 et satisfait le besoin."
+          },
+          {
+            "prompt": "Après 192.168.20.0/27, quel /28 est aligné et sans chevauchement ?",
+            "choices": [
+              "192.168.20.16/28",
+              "192.168.20.32/28",
+              "192.168.20.8/28"
+            ],
+            "correct": 1,
+            "explanation": "Le premier bloc occupe .0 à .31. Le second peut commencer à .32 ; les autres propositions recouvrent le premier."
+          },
+          {
+            "prompt": "Deux plans utilisent des blocs différents mais respectent toutes les contraintes.",
+            "choices": [
+              "Seul le plan du corrigé est correct",
+              "Les deux peuvent être valides",
+              "Il faut toujours remplir tout le /24"
+            ],
+            "correct": 1,
+            "explanation": "La validité dépend des contraintes et du dimensionnement, pas de l’identité avec le corrigé."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Un service demande 63 adresses utilisables au total. Quel est le plus petit bloc suffisant ?",
+            "choices": [
+              "/26",
+              "/25",
+              "/27"
+            ],
+            "correct": 1,
+            "explanation": "/26 offre 62 adresses utilisables ; /25 en offre 126 et satisfait le besoin."
+          },
+          {
+            "prompt": "Après 192.168.30.0/26, quel /27 est aligné et sans chevauchement ?",
+            "choices": [
+              "192.168.30.32/27",
+              "192.168.30.64/27",
+              "192.168.30.16/27"
+            ],
+            "correct": 1,
+            "explanation": "Le premier bloc occupe .0 à .63. Le second peut commencer à .64 ; les autres propositions recouvrent le premier."
+          },
+          {
+            "prompt": "Deux plans utilisent des blocs différents mais respectent toutes les contraintes.",
+            "choices": [
+              "Seul le plan du corrigé est correct",
+              "Les deux peuvent être valides",
+              "Il faut toujours remplir tout le /24"
+            ],
+            "correct": 1,
+            "explanation": "La validité dépend des contraintes et du dimensionnement, pas de l’identité avec le corrigé."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Un service demande 15 adresses utilisables au total. Quel est le plus petit bloc suffisant ?",
+            "choices": [
+              "/28",
+              "/27",
+              "/29"
+            ],
+            "correct": 1,
+            "explanation": "/28 offre 14 adresses utilisables ; /27 en offre 30 et satisfait le besoin."
+          },
+          {
+            "prompt": "Après 192.168.40.0/28, quel /29 est aligné et sans chevauchement ?",
+            "choices": [
+              "192.168.40.8/29",
+              "192.168.40.16/29",
+              "192.168.40.4/29"
+            ],
+            "correct": 1,
+            "explanation": "Le premier bloc occupe .0 à .15. Le second peut commencer à .16 ; les autres propositions recouvrent le premier."
+          },
+          {
+            "prompt": "Deux plans utilisent des blocs différents mais respectent toutes les contraintes.",
+            "choices": [
+              "Seul le plan du corrigé est correct",
+              "Les deux peuvent être valides",
+              "Il faut toujours remplir tout le /24"
+            ],
+            "correct": 1,
+            "explanation": "La validité dépend des contraintes et du dimensionnement, pas de l’identité avec le corrigé."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Un service demande 7 adresses utilisables au total. Quel est le plus petit bloc suffisant ?",
+            "choices": [
+              "/29",
+              "/28",
+              "/30"
+            ],
+            "correct": 1,
+            "explanation": "/29 offre 6 adresses utilisables ; /28 en offre 14 et satisfait le besoin."
+          },
+          {
+            "prompt": "Après 192.168.50.0/29, quel /30 est aligné et sans chevauchement ?",
+            "choices": [
+              "192.168.50.4/30",
+              "192.168.50.8/30",
+              "192.168.50.2/30"
+            ],
+            "correct": 1,
+            "explanation": "Le premier bloc occupe .0 à .7. Le second peut commencer à .8 ; les autres propositions recouvrent le premier."
+          },
+          {
+            "prompt": "Deux plans utilisent des blocs différents mais respectent toutes les contraintes.",
+            "choices": [
+              "Seul le plan du corrigé est correct",
+              "Les deux peuvent être valides",
+              "Il faut toujours remplir tout le /24"
+            ],
+            "correct": 1,
+            "explanation": "La validité dépend des contraintes et du dimensionnement, pas de l’identité avec le corrigé."
+          }
+        ]
+      }
+    ],
+    "activity": {
+      "kind": "project",
+      "id": "vlsm",
+      "instructions": "Comparez les deux interfaces de R1. Retrouvez le réseau, le broadcast et la plage de chaque LAN, puis testez le trajet d’un poste à l’autre."
+    }
+  },
+  {
+    "version": 1,
+    "id": "vlan-bases",
+    "category": "base",
+    "title": "4. VLAN : access, trunk et passerelle",
+    "prerequisites": "Comprendre réseau IP, masque et passerelle.",
+    "objective": "Relier le VLAN du terminal, le trunk et l’interface de passerelle.",
+    "theory": "Un port access associe les échanges non tagués d’un terminal à un VLAN. Un trunk transporte plusieurs VLAN, généralement identifiés par un tag 802.1Q ; son VLAN natif constitue un cas particulier. Le VLAN doit exister et être autorisé de bout en bout. Deux VLAN différents nécessitent un équipement de routage pour communiquer. Un VLAN sépare les domaines de diffusion ; une politique de filtrage contrôle les échanges routés.",
+    "example": "PC en access VLAN 20 → switch → trunk autorisant VLAN 20 → sous-interface du routeur portant dot1Q 20. Si le trunk autorise uniquement VLAN 10, le lien peut rester actif mais le trafic du VLAN 20 ne passe pas.",
+    "quiz": {
+      "questions": [
+        {
+          "prompt": "Un PC ordinaire sans tag est branché au VLAN 20. Quel réglage convient à son port ?",
+          "choices": [
+            "Access VLAN 20",
+            "Trunk autorisant tous les VLAN",
+            "Access VLAN 1 avec une route statique"
+          ],
+          "correct": 0,
+          "explanation": "Le port access affecte le trafic du terminal au VLAN voulu."
+        },
+        {
+          "prompt": "VLAN 20 existe, les ports sont actifs, mais le trunk autorise 10 seulement.",
+          "choices": [
+            "Le trafic VLAN 20 traverse quand même",
+            "Il faut autoriser VLAN 20 sur le trunk",
+            "Il faut changer DNS"
+          ],
+          "correct": 1,
+          "explanation": "L’existence du VLAN et l’état physique ne suffisent pas : le trunk doit le transporter."
+        },
+        {
+          "prompt": "Qu’est-ce qui contrôle les flux autorisés entre VLAN routés ?",
+          "choices": [
+            "Le nom du VLAN",
+            "Une ACL ou politique de pare-feu",
+            "Le câble cuivre"
+          ],
+          "correct": 1,
+          "explanation": "La segmentation et le filtrage assurent des fonctions différentes."
+        }
+      ]
+    },
+    "variants": [
+      {
+        "questions": [
+          {
+            "prompt": "Un terminal sans tag doit rejoindre le VLAN 20. Quel réglage convient ?",
+            "choices": [
+              "Access VLAN 20",
+              "Trunk autorisant tous les VLAN",
+              "Access VLAN 21"
+            ],
+            "correct": 0,
+            "explanation": "Le port access associe les échanges non tagués du terminal au VLAN 20."
+          },
+          {
+            "prompt": "VLAN 20 existe et les liens sont actifs. Le trunk autorise uniquement VLAN 21. Quelle correction cible le défaut ?",
+            "choices": [
+              "Autoriser VLAN 20 sur le trunk",
+              "Changer le DNS",
+              "Supprimer la passerelle"
+            ],
+            "correct": 0,
+            "explanation": "Le VLAN attendu doit être autorisé de bout en bout ; la seule liaison physique ne valide pas ce transport."
+          },
+          {
+            "prompt": "Qu’est-ce qui contrôle les flux autorisés entre VLAN routés ?",
+            "choices": [
+              "Le nom du VLAN",
+              "Une ACL ou politique de pare-feu",
+              "Le câble cuivre"
+            ],
+            "correct": 1,
+            "explanation": "La segmentation et le filtrage assurent des fonctions différentes."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Un terminal sans tag doit rejoindre le VLAN 30. Quel réglage convient ?",
+            "choices": [
+              "Access VLAN 30",
+              "Trunk autorisant tous les VLAN",
+              "Access VLAN 31"
+            ],
+            "correct": 0,
+            "explanation": "Le port access associe les échanges non tagués du terminal au VLAN 30."
+          },
+          {
+            "prompt": "VLAN 30 existe et les liens sont actifs. Le trunk autorise uniquement VLAN 31. Quelle correction cible le défaut ?",
+            "choices": [
+              "Autoriser VLAN 30 sur le trunk",
+              "Changer le DNS",
+              "Supprimer la passerelle"
+            ],
+            "correct": 0,
+            "explanation": "Le VLAN attendu doit être autorisé de bout en bout ; la seule liaison physique ne valide pas ce transport."
+          },
+          {
+            "prompt": "Qu’est-ce qui contrôle les flux autorisés entre VLAN routés ?",
+            "choices": [
+              "Le nom du VLAN",
+              "Une ACL ou politique de pare-feu",
+              "Le câble cuivre"
+            ],
+            "correct": 1,
+            "explanation": "La segmentation et le filtrage assurent des fonctions différentes."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Un terminal sans tag doit rejoindre le VLAN 40. Quel réglage convient ?",
+            "choices": [
+              "Access VLAN 40",
+              "Trunk autorisant tous les VLAN",
+              "Access VLAN 41"
+            ],
+            "correct": 0,
+            "explanation": "Le port access associe les échanges non tagués du terminal au VLAN 40."
+          },
+          {
+            "prompt": "VLAN 40 existe et les liens sont actifs. Le trunk autorise uniquement VLAN 41. Quelle correction cible le défaut ?",
+            "choices": [
+              "Autoriser VLAN 40 sur le trunk",
+              "Changer le DNS",
+              "Supprimer la passerelle"
+            ],
+            "correct": 0,
+            "explanation": "Le VLAN attendu doit être autorisé de bout en bout ; la seule liaison physique ne valide pas ce transport."
+          },
+          {
+            "prompt": "Qu’est-ce qui contrôle les flux autorisés entre VLAN routés ?",
+            "choices": [
+              "Le nom du VLAN",
+              "Une ACL ou politique de pare-feu",
+              "Le câble cuivre"
+            ],
+            "correct": 1,
+            "explanation": "La segmentation et le filtrage assurent des fonctions différentes."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Un terminal sans tag doit rejoindre le VLAN 50. Quel réglage convient ?",
+            "choices": [
+              "Access VLAN 50",
+              "Trunk autorisant tous les VLAN",
+              "Access VLAN 51"
+            ],
+            "correct": 0,
+            "explanation": "Le port access associe les échanges non tagués du terminal au VLAN 50."
+          },
+          {
+            "prompt": "VLAN 50 existe et les liens sont actifs. Le trunk autorise uniquement VLAN 51. Quelle correction cible le défaut ?",
+            "choices": [
+              "Autoriser VLAN 50 sur le trunk",
+              "Changer le DNS",
+              "Supprimer la passerelle"
+            ],
+            "correct": 0,
+            "explanation": "Le VLAN attendu doit être autorisé de bout en bout ; la seule liaison physique ne valide pas ce transport."
+          },
+          {
+            "prompt": "Qu’est-ce qui contrôle les flux autorisés entre VLAN routés ?",
+            "choices": [
+              "Le nom du VLAN",
+              "Une ACL ou politique de pare-feu",
+              "Le câble cuivre"
+            ],
+            "correct": 1,
+            "explanation": "La segmentation et le filtrage assurent des fonctions différentes."
+          }
+        ]
+      }
+    ],
+    "activity": {
+      "kind": "exercise",
+      "id": "vlan-absent",
+      "instructions": "Vérifiez que le VLAN du poste est autorisé sur le trunk, puis relancez un échange après la correction."
+    }
+  },
+  {
+    "version": 1,
+    "id": "routage-bases",
+    "category": "base",
+    "title": "5. Routage : destination et chemin retour",
+    "prerequisites": "Distinguer réseau local et réseau distant ; connaître les VLAN.",
+    "objective": "Expliquer un échec de communication en vérifiant aller et retour.",
+    "theory": "Un poste envoie directement vers une destination de son sous-réseau ; pour une destination distante, il utilise sa passerelle. Le routeur recherche la route la plus précise vers la destination. Une route statique indique un réseau et un prochain saut joignable. La route par défaut sert lorsque aucune route plus précise ne convient. Une communication doit aussi disposer d’un chemin retour.",
+    "example": "R1 connaît le LAN de R2 via 10.0.0.2, mais R2 ne connaît pas le LAN de R1. La requête peut arriver ; la réponse ne retrouve pas son destinataire. Vérifier les tables des deux routeurs et les passerelles des postes.",
+    "quiz": {
+      "questions": [
+        {
+          "prompt": "Pour joindre une adresse située dans son propre /24, le PC utilise normalement :",
+          "choices": [
+            "Sa liaison locale",
+            "Une route Internet obligatoire",
+            "Un serveur DNS obligatoire"
+          ],
+          "correct": 0,
+          "explanation": "Le poste détermine que la destination est locale à partir du préfixe."
+        },
+        {
+          "prompt": "Une route aller est correcte, mais la route retour manque.",
+          "choices": [
+            "Le ping est garanti",
+            "La réponse peut échouer",
+            "Seul le débit change"
+          ],
+          "correct": 1,
+          "explanation": "Le trajet doit être possible dans les deux sens."
+        },
+        {
+          "prompt": "Deux routes correspondent : /24 et /16. Laquelle est la plus précise ?",
+          "choices": [
+            "/16",
+            "/24",
+            "La route par défaut"
+          ],
+          "correct": 1,
+          "explanation": "Le préfixe le plus long décrit le sous-ensemble le plus précis."
+        }
+      ]
+    },
+    "variants": [
+      {
+        "questions": [
+          {
+            "prompt": "PC 192.168.10.10/24 vers 192.168.10.20 : quel trajet utilise-t-il normalement ?",
+            "choices": [
+              "La liaison locale",
+              "La passerelle vers Internet",
+              "Un serveur DNS obligatoire"
+            ],
+            "correct": 0,
+            "explanation": "Les deux adresses appartiennent au même /24. Le poste échange normalement directement sur ce réseau local."
+          },
+          {
+            "prompt": "R1 connaît le LAN de R2, mais R2 ne connaît pas le LAN source. Que manque-t-il pour recevoir la réponse ?",
+            "choices": [
+              "Une route retour vers le LAN source",
+              "Un nouveau nom DNS",
+              "Un autre câble si tous les liens sont actifs"
+            ],
+            "correct": 0,
+            "explanation": "La requête peut arriver au destinataire, mais le trajet retour doit aussi être connu ; vérifier les tables et passerelles des deux côtés."
+          },
+          {
+            "prompt": "Une destination correspond à /24 et à /16. Quelle route est la plus précise ?",
+            "choices": [
+              "/16",
+              "/24",
+              "La route par défaut"
+            ],
+            "correct": 1,
+            "explanation": "Le préfixe le plus long, /24, représente le sous-ensemble le plus précis."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "PC 192.168.11.10/24 vers 192.168.11.20 : quel trajet utilise-t-il normalement ?",
+            "choices": [
+              "La liaison locale",
+              "La passerelle vers Internet",
+              "Un serveur DNS obligatoire"
+            ],
+            "correct": 0,
+            "explanation": "Les deux adresses appartiennent au même /24. Le poste échange normalement directement sur ce réseau local."
+          },
+          {
+            "prompt": "R3 connaît le LAN de R4, mais R4 ne connaît pas le LAN source. Que manque-t-il pour recevoir la réponse ?",
+            "choices": [
+              "Une route retour vers le LAN source",
+              "Un nouveau nom DNS",
+              "Un autre câble si tous les liens sont actifs"
+            ],
+            "correct": 0,
+            "explanation": "La requête peut arriver au destinataire, mais le trajet retour doit aussi être connu ; vérifier les tables et passerelles des deux côtés."
+          },
+          {
+            "prompt": "Une destination correspond à /25 et à /16. Quelle route est la plus précise ?",
+            "choices": [
+              "/16",
+              "/25",
+              "La route par défaut"
+            ],
+            "correct": 1,
+            "explanation": "Le préfixe le plus long, /25, représente le sous-ensemble le plus précis."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "PC 192.168.12.10/24 vers 192.168.12.20 : quel trajet utilise-t-il normalement ?",
+            "choices": [
+              "La liaison locale",
+              "La passerelle vers Internet",
+              "Un serveur DNS obligatoire"
+            ],
+            "correct": 0,
+            "explanation": "Les deux adresses appartiennent au même /24. Le poste échange normalement directement sur ce réseau local."
+          },
+          {
+            "prompt": "R5 connaît le LAN de R6, mais R6 ne connaît pas le LAN source. Que manque-t-il pour recevoir la réponse ?",
+            "choices": [
+              "Une route retour vers le LAN source",
+              "Un nouveau nom DNS",
+              "Un autre câble si tous les liens sont actifs"
+            ],
+            "correct": 0,
+            "explanation": "La requête peut arriver au destinataire, mais le trajet retour doit aussi être connu ; vérifier les tables et passerelles des deux côtés."
+          },
+          {
+            "prompt": "Une destination correspond à /26 et à /16. Quelle route est la plus précise ?",
+            "choices": [
+              "/16",
+              "/26",
+              "La route par défaut"
+            ],
+            "correct": 1,
+            "explanation": "Le préfixe le plus long, /26, représente le sous-ensemble le plus précis."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "PC 192.168.13.10/24 vers 192.168.13.20 : quel trajet utilise-t-il normalement ?",
+            "choices": [
+              "La liaison locale",
+              "La passerelle vers Internet",
+              "Un serveur DNS obligatoire"
+            ],
+            "correct": 0,
+            "explanation": "Les deux adresses appartiennent au même /24. Le poste échange normalement directement sur ce réseau local."
+          },
+          {
+            "prompt": "R7 connaît le LAN de R8, mais R8 ne connaît pas le LAN source. Que manque-t-il pour recevoir la réponse ?",
+            "choices": [
+              "Une route retour vers le LAN source",
+              "Un nouveau nom DNS",
+              "Un autre câble si tous les liens sont actifs"
+            ],
+            "correct": 0,
+            "explanation": "La requête peut arriver au destinataire, mais le trajet retour doit aussi être connu ; vérifier les tables et passerelles des deux côtés."
+          },
+          {
+            "prompt": "Une destination correspond à /27 et à /16. Quelle route est la plus précise ?",
+            "choices": [
+              "/16",
+              "/27",
+              "La route par défaut"
+            ],
+            "correct": 1,
+            "explanation": "Le préfixe le plus long, /27, représente le sous-ensemble le plus précis."
+          }
+        ]
+      }
+    ],
+    "activity": {
+      "kind": "exercise",
+      "id": "retour-manquant",
+      "instructions": "Comparez les routes aller et retour et confirmez la correction avec un nouveau ping."
+    }
+  },
+  {
+    "version": 1,
+    "id": "services-ip",
+    "category": "base",
+    "title": "6. DHCP et DNS : attribuer, puis résoudre",
+    "prerequisites": "Savoir vérifier l’adressage et le chemin retour.",
+    "objective": "Distinguer un défaut de bail DHCP d’un défaut de résolution DNS.",
+    "theory": "DHCP peut fournir une adresse, un masque, une passerelle et un serveur DNS. Le pool doit respecter le sous-réseau et réserver les adresses statiques de l’infrastructure. DNS associe notamment un nom à une adresse. Un bail correct ne prouve ni la résolution DNS ni l’accès à une application. Comparez successivement la configuration reçue, le ping de la passerelle, l’accès au serveur par IP, puis l’accès par nom.",
+    "example": "Le PC reçoit 192.168.30.20/24 et la passerelle .1 ; il atteint le serveur par IP, mais le nom intranet échoue. Vérifier le DNS reçu et l’enregistrement. Modifier le pool DHCP uniquement si les paramètres distribués sont erronés.",
+    "quiz": {
+      "questions": [
+        {
+          "prompt": "Quelle adresse faut-il exclure du pool si elle est utilisée statiquement ?",
+          "choices": [
+            "La passerelle du VLAN",
+            "Toute adresse cliente",
+            "Le nom DNS du serveur"
+          ],
+          "correct": 0,
+          "explanation": "Une adresse statique ne doit pas aussi être attribuée à un autre terminal."
+        },
+        {
+          "prompt": "Le service fonctionne par IP, pas par nom :",
+          "choices": [
+            "Examiner le DNS configuré et la réponse",
+            "Changer le VLAN sans contrôle",
+            "Supprimer la passerelle"
+          ],
+          "correct": 0,
+          "explanation": "Le test comparatif oriente vers la résolution de nom."
+        },
+        {
+          "prompt": "Un bail DHCP valide prouve-t-il que HTTPS fonctionne ?",
+          "choices": [
+            "Oui",
+            "Non : tester aussi trajet, filtrage et service",
+            "Oui, si le bail est long"
+          ],
+          "correct": 1,
+          "explanation": "DHCP distribue des paramètres ; il ne valide pas tous les services."
+        }
+      ]
+    },
+    "variants": [
+      {
+        "questions": [
+          {
+            "prompt": "La passerelle 192.168.30.1 est configurée statiquement. Que faire dans le pool DHCP ?",
+            "choices": [
+              "Exclure 192.168.30.1 du pool",
+              "Distribuer cette adresse à tous les clients",
+              "Changer seulement son nom DNS"
+            ],
+            "correct": 0,
+            "explanation": "Une adresse déjà utilisée statiquement ne doit pas être attribuée à un autre terminal par DHCP."
+          },
+          {
+            "prompt": "Le service fonctionne par IP mais pas par nom. Quel contrôle poursuivre ?",
+            "choices": [
+              "Examiner le DNS et sa réponse",
+              "Remplacer tous les câbles",
+              "Ouvrir tous les flux sans diagnostic"
+            ],
+            "correct": 0,
+            "explanation": "La différence observée porte sur la résolution de nom."
+          },
+          {
+            "prompt": "Un bail DHCP valide prouve-t-il que HTTPS fonctionne ?",
+            "choices": [
+              "Oui",
+              "Non : tester aussi trajet, filtrage et service",
+              "Oui, si le bail est long"
+            ],
+            "correct": 1,
+            "explanation": "DHCP distribue des paramètres ; il ne valide pas tous les services."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "La passerelle 192.168.31.1 est configurée statiquement. Que faire dans le pool DHCP ?",
+            "choices": [
+              "Exclure 192.168.31.1 du pool",
+              "Distribuer cette adresse à tous les clients",
+              "Changer seulement son nom DNS"
+            ],
+            "correct": 0,
+            "explanation": "Une adresse déjà utilisée statiquement ne doit pas être attribuée à un autre terminal par DHCP."
+          },
+          {
+            "prompt": "Le poste n’a pas reçu de bail, malgré une liaison active. Quel contrôle poursuivre ?",
+            "choices": [
+              "Examiner le service DHCP et son trajet",
+              "Remplacer tous les câbles",
+              "Ouvrir tous les flux sans diagnostic"
+            ],
+            "correct": 0,
+            "explanation": "Il faut comprendre pourquoi la distribution des paramètres n’a pas abouti avant de conclure sur DNS."
+          },
+          {
+            "prompt": "Un bail DHCP valide prouve-t-il que HTTPS fonctionne ?",
+            "choices": [
+              "Oui",
+              "Non : tester aussi trajet, filtrage et service",
+              "Oui, si le bail est long"
+            ],
+            "correct": 1,
+            "explanation": "DHCP distribue des paramètres ; il ne valide pas tous les services."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "La passerelle 192.168.32.1 est configurée statiquement. Que faire dans le pool DHCP ?",
+            "choices": [
+              "Exclure 192.168.32.1 du pool",
+              "Distribuer cette adresse à tous les clients",
+              "Changer seulement son nom DNS"
+            ],
+            "correct": 0,
+            "explanation": "Une adresse déjà utilisée statiquement ne doit pas être attribuée à un autre terminal par DHCP."
+          },
+          {
+            "prompt": "Le bail fournit une passerelle extérieure au sous-réseau prévu. Quel contrôle poursuivre ?",
+            "choices": [
+              "Corriger les paramètres distribués après comparaison au plan",
+              "Remplacer tous les câbles",
+              "Ouvrir tous les flux sans diagnostic"
+            ],
+            "correct": 0,
+            "explanation": "Le défaut de passerelle est démontré par les paramètres reçus."
+          },
+          {
+            "prompt": "Un bail DHCP valide prouve-t-il que HTTPS fonctionne ?",
+            "choices": [
+              "Oui",
+              "Non : tester aussi trajet, filtrage et service",
+              "Oui, si le bail est long"
+            ],
+            "correct": 1,
+            "explanation": "DHCP distribue des paramètres ; il ne valide pas tous les services."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "La passerelle 192.168.33.1 est configurée statiquement. Que faire dans le pool DHCP ?",
+            "choices": [
+              "Exclure 192.168.33.1 du pool",
+              "Distribuer cette adresse à tous les clients",
+              "Changer seulement son nom DNS"
+            ],
+            "correct": 0,
+            "explanation": "Une adresse déjà utilisée statiquement ne doit pas être attribuée à un autre terminal par DHCP."
+          },
+          {
+            "prompt": "Deux postes du relevé utilisent la même adresse IPv4. Quel contrôle poursuivre ?",
+            "choices": [
+              "Examiner les allocations et les exclusions DHCP",
+              "Remplacer tous les câbles",
+              "Ouvrir tous les flux sans diagnostic"
+            ],
+            "correct": 0,
+            "explanation": "Un conflit d’adresse demande de vérifier les attributions statiques et dynamiques."
+          },
+          {
+            "prompt": "Un bail DHCP valide prouve-t-il que HTTPS fonctionne ?",
+            "choices": [
+              "Oui",
+              "Non : tester aussi trajet, filtrage et service",
+              "Oui, si le bail est long"
+            ],
+            "correct": 1,
+            "explanation": "DHCP distribue des paramètres ; il ne valide pas tous les services."
+          }
+        ]
+      }
+    ],
+    "activity": {
+      "kind": "project",
+      "id": "dhcp-dns",
+      "instructions": "Comparez les paramètres reçus par PC1. Testez le serveur par son IP 10.0.0.10 puis par son nom srv.lab. Retrouvez les échanges DHCP et DNS dans le journal. Dans ce modèle, l’adresse du DNS est configurée directement sur PC1."
+    }
+  },
+  {
+    "version": 1,
+    "id": "ipv6-bases",
+    "category": "base",
+    "title": "7. IPv6 : préfixes, adresses et double pile",
+    "prerequisites": "Comprendre préfixe, VLAN, routage et chemin retour.",
+    "objective": "Attribuer des /64 distincts et tester séparément IPv4 et IPv6.",
+    "theory": "IPv6 utilise 128 bits écrits en groupes hexadécimaux. La compression :: remplace une suite de groupes nuls une seule fois par adresse. Ces laboratoires découpent un bloc de documentation en LAN /64 : un /48 contient 65 536 sous-réseaux /64. Un bloc de départ /32 ou /48 n’est pas le préfixe à recopier sur chaque LAN. Le transit /64 est un choix de ces scénarios ; la RFC 6164 décrit aussi les liens point à point /127 entre deux routeurs sans hôtes, hors du modèle de ces TP. La double pile conserve deux plans et deux ensembles de routes : un test IPv4 ne valide pas IPv6.",
+    "example": "À partir de 2001:db8:42::/48 : LAN A 2001:db8:42:10::/64 et LAN B 2001:db8:42:20::/64. Chaque passerelle appartient à son LAN. Le transit du scénario utilise un autre /64 ; il faut les routes aller et retour.",
+    "quiz": {
+      "questions": [
+        {
+          "prompt": "Combien de /64 contient un /48 ?",
+          "choices": [
+            "16",
+            "256",
+            "65 536"
+          ],
+          "correct": 2,
+          "explanation": "64 − 48 = 16 bits pour choisir les sous-réseaux : 2¹⁶ = 65 536."
+        },
+        {
+          "prompt": "IPv4 fonctionne mais IPv6 échoue. Que vérifier ?",
+          "choices": [
+            "Uniquement le masque IPv4",
+            "Adresses, routes et filtrage IPv6, y compris le retour",
+            "Supprimer IPv6 du diagnostic"
+          ],
+          "correct": 1,
+          "explanation": "Les deux familles utilisent des paramètres et des règles propres."
+        },
+        {
+          "prompt": "Pourquoi le transit entre routeurs utilise-t-il /64 dans ces TP ?",
+          "choices": [
+            "Aucun autre préfixe n’existe en IPv6",
+            "C’est une contrainte du scénario ; /127 existe pour certains liens entre deux routeurs",
+            "Le bloc /48 doit être copié sur chaque interface"
+          ],
+          "correct": 1,
+          "explanation": "Ces TP gardent des sous-réseaux /64 homogènes. La RFC 6164 traite des liens point à point /127 entre deux routeurs sans hôtes. Le bloc /48 regroupe les sous-réseaux ; il ne désigne pas le LAN du scénario."
+        }
+      ]
+    },
+    "variants": [
+      {
+        "questions": [
+          {
+            "prompt": "Combien de sous-réseaux /64 contient un bloc /48 ?",
+            "choices": [
+              "65 536",
+              "32 768",
+              "131 072"
+            ],
+            "correct": 0,
+            "explanation": "64 − 48 = 16 bits permettent de choisir les sous-réseaux : 2^16 = 65 536."
+          },
+          {
+            "prompt": "Le LAN utilise 2001:db8:42:10::/64. Quelle passerelle appartient à ce LAN ?",
+            "choices": [
+              "2001:db8:42:10::1",
+              "2001:db8:42:20::1",
+              "2001:db8:43::1"
+            ],
+            "correct": 0,
+            "explanation": "Les 64 premiers bits de la passerelle doivent correspondre au préfixe du LAN ; tester ensuite les routes et le retour en IPv6."
+          },
+          {
+            "prompt": "Pourquoi le transit entre routeurs utilise-t-il /64 dans ces TP ?",
+            "choices": [
+              "Aucun autre préfixe n’existe en IPv6",
+              "C’est une contrainte du scénario ; /127 existe pour certains liens entre deux routeurs",
+              "Le bloc /48 doit être copié sur chaque interface"
+            ],
+            "correct": 1,
+            "explanation": "Ces TP gardent des sous-réseaux /64 homogènes. La RFC 6164 traite des liens point à point /127 entre deux routeurs sans hôtes. Le bloc /48 regroupe les sous-réseaux ; il ne désigne pas le LAN du scénario."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Combien de sous-réseaux /64 contient un bloc /52 ?",
+            "choices": [
+              "4 096",
+              "2 048",
+              "8 192"
+            ],
+            "correct": 0,
+            "explanation": "64 − 52 = 12 bits permettent de choisir les sous-réseaux : 2^12 = 4 096."
+          },
+          {
+            "prompt": "Le LAN utilise 2001:db8:42:11::/64. Quelle passerelle appartient à ce LAN ?",
+            "choices": [
+              "2001:db8:42:11::1",
+              "2001:db8:42:21::1",
+              "2001:db8:43::1"
+            ],
+            "correct": 0,
+            "explanation": "Les 64 premiers bits de la passerelle doivent correspondre au préfixe du LAN ; tester ensuite les routes et le retour en IPv6."
+          },
+          {
+            "prompt": "Pourquoi le transit entre routeurs utilise-t-il /64 dans ces TP ?",
+            "choices": [
+              "Aucun autre préfixe n’existe en IPv6",
+              "C’est une contrainte du scénario ; /127 existe pour certains liens entre deux routeurs",
+              "Le bloc /48 doit être copié sur chaque interface"
+            ],
+            "correct": 1,
+            "explanation": "Ces TP gardent des sous-réseaux /64 homogènes. La RFC 6164 traite des liens point à point /127 entre deux routeurs sans hôtes. Le bloc /48 regroupe les sous-réseaux ; il ne désigne pas le LAN du scénario."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Combien de sous-réseaux /64 contient un bloc /56 ?",
+            "choices": [
+              "256",
+              "128",
+              "512"
+            ],
+            "correct": 0,
+            "explanation": "64 − 56 = 8 bits permettent de choisir les sous-réseaux : 2^8 = 256."
+          },
+          {
+            "prompt": "Le LAN utilise 2001:db8:42:12::/64. Quelle passerelle appartient à ce LAN ?",
+            "choices": [
+              "2001:db8:42:12::1",
+              "2001:db8:42:22::1",
+              "2001:db8:43::1"
+            ],
+            "correct": 0,
+            "explanation": "Les 64 premiers bits de la passerelle doivent correspondre au préfixe du LAN ; tester ensuite les routes et le retour en IPv6."
+          },
+          {
+            "prompt": "Pourquoi le transit entre routeurs utilise-t-il /64 dans ces TP ?",
+            "choices": [
+              "Aucun autre préfixe n’existe en IPv6",
+              "C’est une contrainte du scénario ; /127 existe pour certains liens entre deux routeurs",
+              "Le bloc /48 doit être copié sur chaque interface"
+            ],
+            "correct": 1,
+            "explanation": "Ces TP gardent des sous-réseaux /64 homogènes. La RFC 6164 traite des liens point à point /127 entre deux routeurs sans hôtes. Le bloc /48 regroupe les sous-réseaux ; il ne désigne pas le LAN du scénario."
+          }
+        ]
+      },
+      {
+        "questions": [
+          {
+            "prompt": "Combien de sous-réseaux /64 contient un bloc /60 ?",
+            "choices": [
+              "16",
+              "8",
+              "32"
+            ],
+            "correct": 0,
+            "explanation": "64 − 60 = 4 bits permettent de choisir les sous-réseaux : 2^4 = 16."
+          },
+          {
+            "prompt": "Le LAN utilise 2001:db8:42:13::/64. Quelle passerelle appartient à ce LAN ?",
+            "choices": [
+              "2001:db8:42:13::1",
+              "2001:db8:42:23::1",
+              "2001:db8:43::1"
+            ],
+            "correct": 0,
+            "explanation": "Les 64 premiers bits de la passerelle doivent correspondre au préfixe du LAN ; tester ensuite les routes et le retour en IPv6."
+          },
+          {
+            "prompt": "Pourquoi le transit entre routeurs utilise-t-il /64 dans ces TP ?",
+            "choices": [
+              "Aucun autre préfixe n’existe en IPv6",
+              "C’est une contrainte du scénario ; /127 existe pour certains liens entre deux routeurs",
+              "Le bloc /48 doit être copié sur chaque interface"
+            ],
+            "correct": 1,
+            "explanation": "Ces TP gardent des sous-réseaux /64 homogènes. La RFC 6164 traite des liens point à point /127 entre deux routeurs sans hôtes. Le bloc /48 regroupe les sous-réseaux ; il ne désigne pas le LAN du scénario."
+          }
+        ]
+      }
+    ],
+    "activity": {
+      "kind": "exercise",
+      "id": "voisin-ipv6",
+      "instructions": "Vérifiez le préfixe des voisins et observez la découverte avant de retester la connectivité IPv6."
+    }
+  }
+]

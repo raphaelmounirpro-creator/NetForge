@@ -15,6 +15,7 @@ const SignInPage = lazy(() => import("./pages/SignInPage").then(({ SignInPage })
 const ForgotPasswordPage = lazy(() => import("./pages/PasswordRecoveryPages").then(({ ForgotPasswordPage }) => ({ default: ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("./pages/PasswordRecoveryPages").then(({ ResetPasswordPage }) => ({ default: ResetPasswordPage })));
 const ParcoursPage = lazy(() => import("./pages/ParcoursPage").then(({ ParcoursPage }) => ({ default: ParcoursPage })));
+const LessonPage = lazy(() => import("./pages/LessonPage").then(({ LessonPage }) => ({ default: LessonPage })));
 const ClassroomsPage = lazy(() => import("./pages/ClassroomsPage").then(({ ClassroomsPage }) => ({ default: ClassroomsPage })));
 const EvaluationPage = lazy(() => import("./pages/EvaluationPage").then(({ EvaluationPage }) => ({ default: EvaluationPage })));
 const ExercisesPage = lazy(() => import("./pages/ExercisesPage").then(({ ExercisesPage }) => ({ default: ExercisesPage })));
@@ -42,6 +43,8 @@ function CurrentPage({ pathname }: { pathname: string }) {
   if (pathname === "/laboratoire") return <LaboratoryRoute />;
   if (pathname === "/projets") return <ProjectsPage />;
   if (pathname === "/parcours") return <ParcoursPage />;
+  const lesson = /^\/parcours\/cours\/([a-z0-9-]+)$/.exec(pathname);
+  if (lesson?.[1]) return <LessonPage id={lesson[1]} />;
   if (pathname === "/classes") return <ClassroomsPage />;
   if (pathname === "/galerie") return <Gallery />;
   if (pathname === "/exercices") return <ExercisesPage exerciseId={null} />;

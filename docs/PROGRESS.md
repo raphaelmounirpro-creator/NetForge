@@ -1,6 +1,14 @@
 # Suivi d'avancement
 
-## Reprise de Telecom réseau — phase 0 terminée, à valider · 2026-12-07
+## Reprise de Telecom réseau — phase 1 · 2026-12-07
+
+- La section **Cours** est en tête de Parcours. Elle propose 7 leçons de base et 6 introductions, chacune avec ses prérequis, sa théorie, un exemple, une correction expliquée et une activité. Le catalogue au format `LESSON_VERSION = 1` est validé par Zod au chargement.
+- Les 39 questions publiées, les 156 occurrences de questions des variantes et les 12 questions d’introduction que le site source avait remplacées sont conservées. Les questions issues de situations fictives gardent leur contexte d’origine. Un choix IPv4 invalide (`192.168.40.256/25`) a été remplacé par le réseau adjacent pour conserver une proposition plausible. Le test du catalogue compare les quantités de chaque leçon à l’[inventaire](telecom-inventory.json).
+- Les réponses et l’état de progression sont enregistrés dans le navigateur. Les variantes sont tirées avec le `Prng` du moteur et le tirage exclut la dernière variante utilisée. Le moteur vérifie chaque réponse, sans note de cours. Chaque activité ouvre une copie locale de sa topologie.
+- Les activités réutilisent les exercices NetForge. Trois projets modèles couvrent le VLSM, le bail DHCP suivi d’un ping par nom et l’observation des watts PoE. Dans le modèle DHCP/DNS, le serveur DNS est configuré directement sur le poste, car le moteur DHCP ne distribue pas ce paramètre. Les cours sur les caméras et les accès utilisent un exercice de filtrage réseau.
+- `pnpm check` a réussi avec 1 142 tests et les builds. Edge a validé 117 parcours généraux au premier passage, dont les deux nouveaux parcours des cours. Les deux parcours restants (exercice guidé et pare-feu) ont réussi en relance isolée. Les 6 parcours hors ligne ont réussi, dont l’ouverture d’une leçon à 360 px avant sa première consultation.
+
+## Reprise de Telecom réseau — phase 0 validée · 2026-12-07
 
 - Inventaire recalculé sur le commit de gel `f26e444` : 7 leçons de base et 6 introductions, 39 questions publiées (3 par leçon), 4 variantes de 3 questions par leçon, 14 thèmes d’atelier et 4 cas professionnels de 3 questions. Les variantes donnent 156 occurrences de questions, avec des répétitions. La phase 1 vérifiera aussi les questions d’introduction que l’ancien catalogue remplaçait par celles des cas. [Inventaire détaillé](telecom-inventory.json)
 - La source contient quatre fiches de cas (RJ45, fibre/FTTH, caméra IP, alarme et accès). La phase 3 devra adapter le scénario de budget PoE existant dans les variantes pour obtenir le cinquième cas prévu.
@@ -9,7 +17,7 @@
 - La prévisualisation Vercel utilise la ressource Neon Free `netforge-preview`. Les huit migrations se sont appliquées sur la nouvelle base, puis `/api/health/ready` a confirmé sa disponibilité. [Déploiement protégé](https://netforge-hp7fpl1mz-raphael-4462.vercel.app)
 - `pnpm check` a réussi avec 1 137 tests et les builds, dont 59 tests API sur PostgreSQL embarqué hors bac à sable.
 - Le gel de Telecom réseau a été publié après autorisation. Les 22 commits distants sont intégrés et la note d’archive constitue le seul changement de contenu par rapport à la branche distante. La branche `main` et le tag `archive-avant-migration` pointent tous deux vers `f26e444` sur GitHub. [Tag de gel](https://github.com/raphaelmounirprivate-dot/Telecom-R-seau/tree/archive-avant-migration)
-- La ressource historique est toujours exposée dans les variables du projet pour Production et Preview. Les nouveaux déploiements NetForge utilisent exclusivement les variables dédiées en Preview. Les anciens déploiements conservent leurs variables Vercel d’origine. La phase 1 s’ouvre après validation du propriétaire.
+- La ressource historique est toujours exposée dans les variables du projet pour Production et Preview. Les nouveaux déploiements NetForge utilisent exclusivement les variables dédiées en Preview. Les anciens déploiements conservent leurs variables Vercel d’origine.
 
 Recalculer l’inventaire depuis la racine NetForge avec `node scripts/inventory-telecom.mjs "D:/Telecom réseau"`.
 

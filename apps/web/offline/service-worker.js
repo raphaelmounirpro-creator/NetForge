@@ -29,7 +29,8 @@ function installOfflineShell(version, assets) {
     const url = new URL(request.url);
     if (request.method !== "GET" || url.origin !== self.location.origin || url.search || url.pathname.startsWith("/api/") || url.pathname === "/api") return;
 
-    if (request.mode === "navigate" && offlineRoutes.has(url.pathname)) {
+    const publicPage = offlineRoutes.has(url.pathname) || /^\/parcours\/cours\/[a-z0-9-]+$/.test(url.pathname);
+    if (request.mode === "navigate" && publicPage) {
       event.respondWith(fetch(request).catch(async () => {
         const cache = await caches.open(cacheName);
         return (await cache.match("/index.html")) ?? Response.error();
