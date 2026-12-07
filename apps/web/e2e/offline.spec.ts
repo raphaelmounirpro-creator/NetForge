@@ -28,8 +28,18 @@ test("une leçon reste accessible hors ligne, même avant sa première ouverture
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.reload();
   await expect(page.getByRole("region", { name: "Questions corrigées", exact: true })).toBeVisible();
-  await page.getByText("Questions d’introduction", { exact: true }).click();
   await expect(page.getByText("Un test de continuité suffit-il à certifier les performances du lien ?", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Cas pratique ·/ }).getByText(/^Cas fictif/).first()).toBeVisible();
+
+  await page.goto("/parcours/cours/stockage-das-nas-san");
+  const documents = page.getByRole("region", { name: "Supports à télécharger", exact: true });
+  await expect(documents.getByRole("link")).toHaveCount(2);
+  for (const link of await documents.getByRole("link").all()) {
+    const url = await link.getAttribute("href");
+    if (!url) throw new Error("Document sans lien");
+    const signature = await page.evaluate(async (path) => (await (await fetch(path)).blob()).slice(0, 5).text(), url);
+    expect(signature).toBe("%PDF-");
+  }
 });
 
 test("IPv6 hors ligne : corriger le préfixe et afficher le voisin depuis la console", async ({ context, page }) => {
@@ -174,9 +184,11 @@ test("le laboratoire et son moteur restent utilisables hors ligne sans cache des
   expect(urls).toContain("/index.html");
   expect(urls.some((url) => /\/assets\/LabPage-.+\.js$/.test(url))).toBe(true);
   expect(urls.some((url) => /\/assets\/ParcoursPage-.+\.js$/.test(url))).toBe(true);
-  expect(urls.some((url) => /\/assets\/(ClassroomsPage|EvaluationPage|ExercisesPage|SignInPage)-/.test(url))).toBe(false);
+  expect(urls.some((url) => /\/assets\/(ClassroomsPage|EvaluationPage|ExercisesPage|SignInPage|TrainerCasesPage)-/.test(url))).toBe(false);
   expect(urls.some((url) => /\/assets\/simulation\.worker-.+\.js$/.test(url))).toBe(true);
-  expect(urls.every((url) => url === "/index.html" || /^(\/assets\/|\/parcours\/|\/favicon\.svg|\/icon-\d+\.png|\/manifest\.webmanifest)/.test(url))).toBe(true);
+  const storagePdfs = ["/docs/Serveurs_stockage_DAS_NAS_SAN.pdf", "/docs/Fiche_simplifiee_stockage_Canva.pdf"];
+  expect(urls).toEqual(expect.arrayContaining(storagePdfs));
+  expect(urls.every((url) => url === "/index.html" || storagePdfs.includes(url) || /^(\/assets\/|\/parcours\/|\/favicon\.svg|\/icon-\d+\.png|\/manifest\.webmanifest)/.test(url))).toBe(true);
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole("status").filter({ hasText: /^Hors ligne/ })).toBeVisible();

@@ -1,6 +1,15 @@
 # Suivi d'avancement
 
-## Reprise de Telecom réseau — phase 2 terminée localement, à valider · 2026-12-07
+## Reprise de Telecom réseau — phase 3 terminée localement · 2026-12-07
+
+- Les introductions RJ45, PoE, fibre/FTTH, caméras IP et alarmes/accès présentent chacune un cas fictif avec des relevés, des mesures à effectuer et quatre variantes. Les cas RJ45, PoE et FTTH ouvrent un projet de laboratoire qui reproduit respectivement une passerelle hors sous-réseau, un budget de 240 W dépassé et une perte optique mesurable.
+- Depuis **Classes**, le lien **Ouvrir les fiches formateur** donne accès aux corrigés, aux barèmes sur 10 et aux pièges fréquents. L’API vérifie à chaque demande que le compte possède la classe. [Décision D-095](DECISIONS.md#d-095--énoncés-publics-et-fiches-formateur-des-cas-professionnels-2026-12-07)
+- Le stockage DAS, NAS et SAN devient la quatorzième leçon avec quatre questions corrigées, les deux PDF et un exercice de connectivité vers un NAS. L’en-tête des PDF porte le nom NetForge. [Sources et limites de la simulation](protocols/stockage.md)
+- `pnpm check` a réussi avec 1 181 tests et les builds. Les 123 parcours généraux Edge et les 7 parcours hors ligne ont réussi. Les deux PDF se téléchargent depuis le build et restent disponibles hors ligne. Les 75 explications et les pièges des fiches formateur sont absents des fichiers JavaScript distribués au navigateur.
+- Six parcours de compte ont réussi au premier passage. Le parcours des fiches a réussi après ajustement du sélecteur au titre visible. Le propriétaire voit le barème et l’élève qui ouvre la même adresse reçoit « Classe introuvable. ».
+- Mise en ligne du cours et vérification sur la prévisualisation protégée en attente de l’accord du propriétaire pour ce lot.
+
+## Reprise de Telecom réseau — phase 2 validée · 2026-12-07
 
 - **Parcours → Ouvrir l’atelier** propose les 14 thèmes. Un sujet est reproductible à partir de sa graine et de ses paramètres. Les variantes passent par le `Prng` du moteur, avec un barème sur 20 adapté à chaque thème.
 - Le corpus de référence contient 50 sujets par thème, soit 700 couples sujet-corrigé capturés sur le commit gelé `f26e444`. Les tests confrontent leurs plans et paramètres corrigés au nouveau validateur. Ils vérifient aussi des contre-exemples de masque, de passerelle, de VLAN et de chevauchement.

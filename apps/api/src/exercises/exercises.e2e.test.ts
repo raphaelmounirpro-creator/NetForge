@@ -1,5 +1,6 @@
 import { EVALUATOR_VERSION, ENGINE_VERSION, switchLoopScenario, twoRoutersScenario } from "@netforge/engine";
 import { addStaticRoute, setInterfaceIpv4, type CommandResult, type NfgDocument } from "@netforge/project";
+import { trainerCasesSchema } from "@netforge/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Browser, expectStatus, signedIn, startTestApp, type TestApp } from "../test-support/test-app.js";
 
@@ -112,6 +113,37 @@ function expectNoSecret(response: { body: unknown }, revealed: readonly (string 
 }
 
 describe("exercices de l'auteur", () => {
+  it("réserve les fiches pédagogiques, les réponses et le barème au propriétaire de la classe", async () => {
+    const owner = await signedIn(test, "proprietaire-fiches@exemple.test");
+    const student = await signedIn(test, "eleve-fiches@exemple.test");
+    const otherOwner = await signedIn(test, "autre-formateur-fiches@exemple.test");
+    expectStatus(await otherOwner.post("/api/classes", { name: "Autre classe" }), 201);
+    const created = await owner.post("/api/classes", { name: "Cas pratiques" });
+    expectStatus(created, 201);
+    const classUrl = `/api/classes/${body<{ id: string }>(created).id}`;
+    const sheets = `${classUrl}/fiches-formateur`;
+    expectStatus(await owner.post(`${classUrl}/membres`, { email: "eleve-fiches@exemple.test" }), 201);
+
+    const available = await owner.get(sheets);
+    expectStatus(available, 200);
+    expect(available.get("cache-control")).toBe("no-store");
+    const parsed = trainerCasesSchema.parse(available.body);
+    expect(parsed.cases.map(({ id }) => id)).toEqual(["rj45", "poe", "fibre-ftth", "camera-ip", "alarme-acces"]);
+    for (const { initial, variants, commonMistakes } of parsed.cases) {
+      expect(commonMistakes.length).toBeGreaterThan(0);
+      for (const sheet of [initial, ...variants]) expect(sheet.corrections.reduce((sum, item) => sum + item.points, 0)).toBe(10);
+    }
+
+    const learner = await student.get(classUrl);
+    expectStatus(learner, 200);
+    expect(body(learner)).toMatchObject({ role: "learner" });
+    const responses = [learner, await student.get(sheets), await otherOwner.get(sheets), await new Browser(test).get(sheets)];
+    expect(responses.map(({ status }) => status)).toEqual([200, 404, 404, 401]);
+    for (const response of responses) {
+      expect(JSON.stringify(response.body)).not.toMatch(/"(?:corrections|commonMistakes|explanation|points|answer|criteria|hints)"/);
+    }
+  });
+
   it("attribue une évaluation en classe et réserve le suivi des notes au formateur", async () => {
     const owner = await signedIn(test, "formateur@exemple.test");
     const student = await signedIn(test, "eleve@exemple.test");

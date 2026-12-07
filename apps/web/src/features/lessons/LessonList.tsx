@@ -28,7 +28,7 @@ export function LessonList() {
       </div>
       {invalidLessons.map((id) => <Notice key={id} tone="warning">{fill(t.invalid, { id })}</Notice>)}
       <div className="grid gap-4 md:grid-cols-2">
-        {(["base", "introduction"] as const).map((category) => (
+        {(["base", "introduction", "specialty"] as const).map((category) => (
           <div key={category}>
             <h3 className="mb-2 font-semibold text-text">{t.categories[category]}</h3>
             <ul className="grid gap-2">

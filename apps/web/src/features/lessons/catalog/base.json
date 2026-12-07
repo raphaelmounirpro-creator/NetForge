@@ -1,6 +1,6 @@
 [
   {
-    "version": 1,
+    "version": 2,
     "id": "reseau-bases",
     "category": "base",
     "title": "1. Suivre le trajet d’un échange réseau",
@@ -187,7 +187,7 @@
     }
   },
   {
-    "version": 1,
+    "version": 2,
     "id": "ipv4-cidr",
     "category": "base",
     "title": "2. IPv4 : réseau, masque et plage utilisable",
@@ -374,7 +374,7 @@
     }
   },
   {
-    "version": 1,
+    "version": 2,
     "id": "vlsm-bases",
     "category": "base",
     "title": "3. VLSM : dimensionner plusieurs services",
@@ -561,7 +561,7 @@
     }
   },
   {
-    "version": 1,
+    "version": 2,
     "id": "vlan-bases",
     "category": "base",
     "title": "4. VLAN : access, trunk et passerelle",
@@ -748,7 +748,7 @@
     }
   },
   {
-    "version": 1,
+    "version": 2,
     "id": "routage-bases",
     "category": "base",
     "title": "5. Routage : destination et chemin retour",
@@ -935,7 +935,7 @@
     }
   },
   {
-    "version": 1,
+    "version": 2,
     "id": "services-ip",
     "category": "base",
     "title": "6. DHCP et DNS : attribuer, puis résoudre",
@@ -1122,7 +1122,7 @@
     }
   },
   {
-    "version": 1,
+    "version": 2,
     "id": "ipv6-bases",
     "category": "base",
     "title": "7. IPv6 : préfixes, adresses et double pile",

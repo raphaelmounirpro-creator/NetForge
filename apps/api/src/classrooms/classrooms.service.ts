@@ -1,17 +1,19 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import {
   MAX_CLASS_ASSIGNMENTS, MAX_CLASS_MEMBERS, MAX_CLASSROOMS,
-  type ClassDetail, type ClassSummary,
+  trainerCasesSchema, type ClassDetail, type ClassSummary,
 } from "@netforge/contracts";
 import { normalizeEmail } from "../auth/email.js";
 import { apiError } from "../common/api-error.js";
 import { Clock } from "../common/clock.js";
 import type { Prisma, User } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import trainerCatalog from "./trainer-cases.json" with { type: "json" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const notFound = () => apiError(HttpStatus.NOT_FOUND, "class.not-found");
 const tooMany = () => apiError(HttpStatus.CONFLICT, "class.limit");
+const trainerCases = trainerCasesSchema.parse(trainerCatalog);
 
 @Injectable()
 export class ClassroomsService {
@@ -110,5 +112,12 @@ export class ClassroomsService {
       return { email: emailKey, code: publication.code, title: publication.title, attempts: relevant.length, score: best?.score ?? null, maxScore: best?.maxScore ?? null };
     }));
     return { ...response, members, grades };
+  }
+
+  async teacherCases(user: User, id: string) {
+    if (!UUID.test(id)) throw notFound();
+    const owned = await this.prisma.classroom.findFirst({ where: { id, ownerId: user.id }, select: { id: true } });
+    if (!owned) throw notFound();
+    return trainerCases;
   }
 }

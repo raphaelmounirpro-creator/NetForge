@@ -19,10 +19,19 @@ function dhcpDns() {
     .build();
 }
 
+function storageLan() {
+  return new ScenarioBuilder("cours-stockage-lan", "Stockage · Connectivité locale")
+    .device("pc1", "PC", 120, 200).device("sw1", "S-24", 390, 200).device("nas", "PC", 660, 200)
+    .link("pc1", "eth0", "sw1", "ge1").link("sw1", "ge2", "nas", "eth0")
+    .ip("pc1", "eth0", "192.168.42.10/24").ip("nas", "eth0", "192.168.42.20/24").listen("nas", "tcp", 445)
+    .build();
+}
+
 const models = new Map([
   ["vlsm", vlsm],
   ["dhcp-dns", dhcpDns],
   ["budget-poe", () => sipScenario()],
+  ["stockage-lan", storageLan],
 ]);
 
 export function lessonProject(id: string) {

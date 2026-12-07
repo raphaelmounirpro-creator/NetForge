@@ -1,0 +1,765 @@
+[
+  {
+    "id": "rj45",
+    "title": "Poste B12 et passerelle",
+    "measurements": "Dans le laboratoire, inspectez la configuration de B12. Comparez les essais vers la passerelle du plan et vers le serveur du second LAN.",
+    "initial": {
+      "observations": "Cas fictif — poste B12. Liaison active, test de continuité sans coupure. Configuration relevée : 192.168.40.22/24, passerelle 192.168.50.1. Le plan de la salle indique un port access VLAN 40 et une passerelle 192.168.40.1. Aucun rapport de certification du câble n’est fourni.",
+      "questions": [
+        {
+          "prompt": "Quelle incohérence est démontrée par les relevés ?",
+          "choices": [
+            "Le câble est certifié défectueux",
+            "La passerelle saisie ne correspond pas au sous-réseau prévu",
+            "Le DNS est nécessairement arrêté"
+          ]
+        },
+        {
+          "prompt": "Quel contrôle poursuivre après une correction autorisée de la passerelle ?",
+          "choices": [
+            "Remplacer tous les câbles",
+            "Vérifier la passerelle prévue, puis le service demandé et consigner les résultats",
+            "Conclure que tout fonctionne sans essai"
+          ]
+        },
+        {
+          "prompt": "Que permet de conclure le seul test de continuité fourni ?",
+          "choices": [
+            "Que les performances de transmission sont certifiées",
+            "Qu’aucune coupure n’a été relevée par ce test, sans certification des performances",
+            "Que le plan IP est correct"
+          ]
+        }
+      ]
+    },
+    "variants": [
+      {
+        "observations": "Cas fictif — poste B12. Liaison active, test de continuité sans coupure. Configuration relevée : 192.168.40.22/24, passerelle 192.168.50.1. Le plan de la salle indique un port access VLAN 40 et une passerelle 192.168.40.1. Aucun rapport de certification du câble n’est fourni.",
+        "questions": [
+          {
+            "prompt": "Quelle incohérence est démontrée par les relevés ?",
+            "choices": [
+              "Le câble est certifié défectueux",
+              "La passerelle saisie ne correspond pas au sous-réseau prévu",
+              "Le DNS est nécessairement arrêté"
+            ]
+          },
+          {
+            "prompt": "Quel contrôle poursuivre après une correction autorisée de la passerelle ?",
+            "choices": [
+              "Remplacer tous les câbles",
+              "Vérifier la passerelle prévue, puis le service demandé et consigner les résultats",
+              "Conclure que tout fonctionne sans essai"
+            ]
+          },
+          {
+            "prompt": "Que permet de conclure le seul test de continuité fourni ?",
+            "choices": [
+              "Que les performances de transmission sont certifiées",
+              "Qu’aucune coupure n’a été relevée par ce test, sans certification des performances",
+              "Que le plan IP est correct"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — poste B14. Liaison active, test de continuité sans coupure. Configuration relevée : 192.168.60.22/24, passerelle 192.168.70.1. Le plan de la salle indique un port access VLAN 60 et une passerelle 192.168.60.1. Aucun rapport de certification du câble n’est fourni.",
+        "questions": [
+          {
+            "prompt": "Quelle incohérence est démontrée par les relevés ?",
+            "choices": [
+              "Le câble est certifié défectueux",
+              "La passerelle saisie ne correspond pas au sous-réseau prévu",
+              "Le DNS est nécessairement arrêté"
+            ]
+          },
+          {
+            "prompt": "Quel contrôle poursuivre après une correction autorisée de la passerelle ?",
+            "choices": [
+              "Remplacer tous les câbles",
+              "Vérifier la passerelle prévue, puis le service demandé et consigner les résultats",
+              "Conclure que tout fonctionne sans essai"
+            ]
+          },
+          {
+            "prompt": "Que permet de conclure le seul test de continuité fourni ?",
+            "choices": [
+              "Que les performances de transmission sont certifiées",
+              "Qu’aucune coupure n’a été relevée par ce test, sans certification des performances",
+              "Que le plan IP est correct"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — poste B16. Liaison active, test de continuité sans coupure. Configuration relevée : 192.168.80.22/24, passerelle 192.168.90.1. Le plan de la salle indique un port access VLAN 80 et une passerelle 192.168.80.1. Aucun rapport de certification du câble n’est fourni.",
+        "questions": [
+          {
+            "prompt": "Quelle incohérence est démontrée par les relevés ?",
+            "choices": [
+              "Le câble est certifié défectueux",
+              "La passerelle saisie ne correspond pas au sous-réseau prévu",
+              "Le DNS est nécessairement arrêté"
+            ]
+          },
+          {
+            "prompt": "Quel contrôle poursuivre après une correction autorisée de la passerelle ?",
+            "choices": [
+              "Remplacer tous les câbles",
+              "Vérifier la passerelle prévue, puis le service demandé et consigner les résultats",
+              "Conclure que tout fonctionne sans essai"
+            ]
+          },
+          {
+            "prompt": "Que permet de conclure le seul test de continuité fourni ?",
+            "choices": [
+              "Que les performances de transmission sont certifiées",
+              "Qu’aucune coupure n’a été relevée par ce test, sans certification des performances",
+              "Que le plan IP est correct"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — poste B18. Liaison active, test de continuité sans coupure. Configuration relevée : 192.168.100.22/24, passerelle 192.168.110.1. Le plan de la salle indique un port access VLAN 100 et une passerelle 192.168.100.1. Aucun rapport de certification du câble n’est fourni.",
+        "questions": [
+          {
+            "prompt": "Quelle incohérence est démontrée par les relevés ?",
+            "choices": [
+              "Le câble est certifié défectueux",
+              "La passerelle saisie ne correspond pas au sous-réseau prévu",
+              "Le DNS est nécessairement arrêté"
+            ]
+          },
+          {
+            "prompt": "Quel contrôle poursuivre après une correction autorisée de la passerelle ?",
+            "choices": [
+              "Remplacer tous les câbles",
+              "Vérifier la passerelle prévue, puis le service demandé et consigner les résultats",
+              "Conclure que tout fonctionne sans essai"
+            ]
+          },
+          {
+            "prompt": "Que permet de conclure le seul test de continuité fourni ?",
+            "choices": [
+              "Que les performances de transmission sont certifiées",
+              "Qu’aucune coupure n’a été relevée par ce test, sans certification des performances",
+              "Que le plan IP est correct"
+            ]
+          }
+        ]
+      }
+    ],
+    "laboratory": "rj45"
+  },
+  {
+    "id": "poe",
+    "title": "Une charge PoE reste éteinte",
+    "measurements": "Relevez le budget et la puissance consommée dans la vue Simulation. Libérez un port alimenté puis observez la réattribution du budget.",
+    "initial": {
+      "observations": "Cas fictif — un commutateur Campus annonce un budget de 240 W et un plafond de 60 W par port. Cinq charges de test demandent chacune 60 W, sans alimentation locale. Les liaisons et les terminaux sont compatibles avec cette classe.",
+      "questions": [
+        {
+          "prompt": "Quelle demande totale faut-il comparer au budget ?",
+          "choices": [
+            "60 W",
+            "240 W",
+            "300 W"
+          ]
+        },
+        {
+          "prompt": "Quel contrôle distingue un refus par budget d’un refus par limite du port ?",
+          "choices": [
+            "Comparer la demande de chaque charge au plafond du port et la somme au budget du switch",
+            "Vérifier uniquement l’adresse IP",
+            "Comparer le nombre de VLAN"
+          ]
+        },
+        {
+          "prompt": "Que permet de vérifier un essai en libérant une charge déjà alimentée ?",
+          "choices": [
+            "La réattribution de la puissance au terminal en attente",
+            "La certification du cuivre",
+            "La disponibilité du DNS"
+          ]
+        }
+      ]
+    },
+    "variants": [
+      {
+        "observations": "Cas fictif — valeurs et observations fournies dans chaque question.",
+        "questions": [
+          {
+            "prompt": "Budget de 100 W : trois bornes de 20 W et une caméra de 15 W. Quel budget reste disponible ?",
+            "choices": [
+              "25 W",
+              "65 W",
+              "75 W"
+            ]
+          },
+          {
+            "prompt": "Il reste 25 W au total, mais le port choisi fournit au maximum 15 W. Peut-il alimenter un terminal qui demande 18 W ?",
+            "choices": [
+              "Oui, le budget total suffit",
+              "Non, la limite du port est insuffisante",
+              "Oui, en changeant le VLAN"
+            ]
+          },
+          {
+            "prompt": "Un terminal alimenté reçoit un bail DHCP, mais son service ne répond pas. Quel contrôle poursuit le diagnostic ?",
+            "choices": [
+              "Augmenter immédiatement la puissance PoE",
+              "Vérifier le trajet IP, les règles et le service applicatif",
+              "Changer tous les connecteurs"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — valeurs et observations fournies dans chaque question.",
+        "questions": [
+          {
+            "prompt": "Budget de 120 W : trois bornes de 24 W et une caméra de 18 W. Quel budget reste disponible ?",
+            "choices": [
+              "30 W",
+              "78 W",
+              "90 W"
+            ]
+          },
+          {
+            "prompt": "Il reste 30 W au total, mais le port choisi fournit au maximum 15 W. Peut-il alimenter un terminal qui demande 18 W ?",
+            "choices": [
+              "Oui, le budget total suffit",
+              "Non, la limite du port est insuffisante",
+              "Oui, en changeant le VLAN"
+            ]
+          },
+          {
+            "prompt": "Un terminal alimenté reçoit un bail DHCP, mais son service ne répond pas. Quel contrôle poursuit le diagnostic ?",
+            "choices": [
+              "Augmenter immédiatement la puissance PoE",
+              "Vérifier le trajet IP, les règles et le service applicatif",
+              "Changer tous les connecteurs"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — valeurs et observations fournies dans chaque question.",
+        "questions": [
+          {
+            "prompt": "Budget de 90 W : trois bornes de 18 W et une caméra de 12 W. Quel budget reste disponible ?",
+            "choices": [
+              "24 W",
+              "60 W",
+              "66 W"
+            ]
+          },
+          {
+            "prompt": "Il reste 24 W au total, mais le port choisi fournit au maximum 15 W. Peut-il alimenter un terminal qui demande 18 W ?",
+            "choices": [
+              "Oui, le budget total suffit",
+              "Non, la limite du port est insuffisante",
+              "Oui, en changeant le VLAN"
+            ]
+          },
+          {
+            "prompt": "Un terminal alimenté reçoit un bail DHCP, mais son service ne répond pas. Quel contrôle poursuit le diagnostic ?",
+            "choices": [
+              "Augmenter immédiatement la puissance PoE",
+              "Vérifier le trajet IP, les règles et le service applicatif",
+              "Changer tous les connecteurs"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — valeurs et observations fournies dans chaque question.",
+        "questions": [
+          {
+            "prompt": "Budget de 110 W : trois bornes de 22 W et une caméra de 16 W. Quel budget reste disponible ?",
+            "choices": [
+              "28 W",
+              "72 W",
+              "82 W"
+            ]
+          },
+          {
+            "prompt": "Il reste 28 W au total, mais le port choisi fournit au maximum 15 W. Peut-il alimenter un terminal qui demande 18 W ?",
+            "choices": [
+              "Oui, le budget total suffit",
+              "Non, la limite du port est insuffisante",
+              "Oui, en changeant le VLAN"
+            ]
+          },
+          {
+            "prompt": "Un terminal alimenté reçoit un bail DHCP, mais son service ne répond pas. Quel contrôle poursuit le diagnostic ?",
+            "choices": [
+              "Augmenter immédiatement la puissance PoE",
+              "Vérifier le trajet IP, les règles et le service applicatif",
+              "Changer tous les connecteurs"
+            ]
+          }
+        ]
+      }
+    ],
+    "laboratory": "poe"
+  },
+  {
+    "id": "fibre-ftth",
+    "title": "Deux relevés optiques à comparer",
+    "measurements": "Dans le laboratoire, utilisez le bilan et le photomètre virtuels de la vue Optique. Les relevés du projet sont indépendants des valeurs du cas.",
+    "initial": {
+      "observations": "Cas fictif — lecture d’un relevé fourni, sans manipulation. La fiche du récepteur de ce cas indique une plage admissible de −25 à −8 dBm. Le relevé du lien A vaut −18 dBm ; celui du lien B vaut −28 dBm. Les valeurs sont données pour la même longueur d’onde. Aucun relevé OTDR ni résultat de service n’est fourni.",
+      "questions": [
+        {
+          "prompt": "Comment classer les deux relevés par rapport à la plage fournie ?",
+          "choices": [
+            "A est dans la plage ; B est sous la limite basse",
+            "A est trop fort ; B est dans la plage",
+            "Les deux relevés sont dans la plage"
+          ]
+        },
+        {
+          "prompt": "Quel écart sépare le relevé A de la limite basse ?",
+          "choices": [
+            "7 dB",
+            "7 dBm",
+            "43 dB"
+          ]
+        },
+        {
+          "prompt": "Quel compte rendu respecte ce que les relevés démontrent ?",
+          "choices": [
+            "Le service A est garanti et le câble B est coupé",
+            "A est dans la plage ; B demande un diagnostic selon la procédure ; les services restent à tester",
+            "Regarder directement dans la fibre B pour confirmer"
+          ]
+        }
+      ]
+    },
+    "variants": [
+      {
+        "observations": "Cas fictif — lecture d’un relevé fourni, sans manipulation. La fiche du récepteur de ce cas indique une plage admissible de −25 à −8 dBm. Le relevé du lien A vaut −18 dBm ; celui du lien B vaut −28 dBm. Les valeurs sont données pour la même longueur d’onde. Aucun relevé OTDR ni résultat de service n’est fourni.",
+        "questions": [
+          {
+            "prompt": "Comment classer les deux relevés par rapport à la plage fournie ?",
+            "choices": [
+              "A est dans la plage ; B est sous la limite basse",
+              "A est trop fort ; B est dans la plage",
+              "Les deux relevés sont dans la plage"
+            ]
+          },
+          {
+            "prompt": "Quel écart sépare le relevé A de la limite basse ?",
+            "choices": [
+              "7 dB",
+              "7 dBm",
+              "43 dB"
+            ]
+          },
+          {
+            "prompt": "Quel compte rendu respecte ce que les relevés démontrent ?",
+            "choices": [
+              "Le service A est garanti et le câble B est coupé",
+              "A est dans la plage ; B demande un diagnostic selon la procédure ; les services restent à tester",
+              "Regarder directement dans la fibre B pour confirmer"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — lecture d’un relevé fourni, sans manipulation. La fiche du récepteur de ce cas indique une plage admissible de −25 à −8 dBm. Le relevé du lien A vaut −17 dBm ; celui du lien B vaut −29 dBm. Les valeurs sont données pour la même longueur d’onde. Aucun relevé OTDR ni résultat de service n’est fourni.",
+        "questions": [
+          {
+            "prompt": "Comment classer les deux relevés par rapport à la plage fournie ?",
+            "choices": [
+              "A est dans la plage ; B est sous la limite basse",
+              "A est trop fort ; B est dans la plage",
+              "Les deux relevés sont dans la plage"
+            ]
+          },
+          {
+            "prompt": "Quel écart sépare le relevé A de la limite basse ?",
+            "choices": [
+              "8 dB",
+              "8 dBm",
+              "42 dB"
+            ]
+          },
+          {
+            "prompt": "Quel compte rendu respecte ce que les relevés démontrent ?",
+            "choices": [
+              "Le service A est garanti et le câble B est coupé",
+              "A est dans la plage ; B demande un diagnostic selon la procédure ; les services restent à tester",
+              "Regarder directement dans la fibre B pour confirmer"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — lecture d’un relevé fourni, sans manipulation. La fiche du récepteur de ce cas indique une plage admissible de −25 à −8 dBm. Le relevé du lien A vaut −16 dBm ; celui du lien B vaut −30 dBm. Les valeurs sont données pour la même longueur d’onde. Aucun relevé OTDR ni résultat de service n’est fourni.",
+        "questions": [
+          {
+            "prompt": "Comment classer les deux relevés par rapport à la plage fournie ?",
+            "choices": [
+              "A est dans la plage ; B est sous la limite basse",
+              "A est trop fort ; B est dans la plage",
+              "Les deux relevés sont dans la plage"
+            ]
+          },
+          {
+            "prompt": "Quel écart sépare le relevé A de la limite basse ?",
+            "choices": [
+              "9 dB",
+              "9 dBm",
+              "41 dB"
+            ]
+          },
+          {
+            "prompt": "Quel compte rendu respecte ce que les relevés démontrent ?",
+            "choices": [
+              "Le service A est garanti et le câble B est coupé",
+              "A est dans la plage ; B demande un diagnostic selon la procédure ; les services restent à tester",
+              "Regarder directement dans la fibre B pour confirmer"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — lecture d’un relevé fourni, sans manipulation. La fiche du récepteur de ce cas indique une plage admissible de −25 à −8 dBm. Le relevé du lien A vaut −15 dBm ; celui du lien B vaut −31 dBm. Les valeurs sont données pour la même longueur d’onde. Aucun relevé OTDR ni résultat de service n’est fourni.",
+        "questions": [
+          {
+            "prompt": "Comment classer les deux relevés par rapport à la plage fournie ?",
+            "choices": [
+              "A est dans la plage ; B est sous la limite basse",
+              "A est trop fort ; B est dans la plage",
+              "Les deux relevés sont dans la plage"
+            ]
+          },
+          {
+            "prompt": "Quel écart sépare le relevé A de la limite basse ?",
+            "choices": [
+              "10 dB",
+              "10 dBm",
+              "40 dB"
+            ]
+          },
+          {
+            "prompt": "Quel compte rendu respecte ce que les relevés démontrent ?",
+            "choices": [
+              "Le service A est garanti et le câble B est coupé",
+              "A est dans la plage ; B demande un diagnostic selon la procédure ; les services restent à tester",
+              "Regarder directement dans la fibre B pour confirmer"
+            ]
+          }
+        ]
+      }
+    ],
+    "laboratory": "fibre-ftth"
+  },
+  {
+    "id": "camera-ip",
+    "title": "La vidéo est visible en direct",
+    "measurements": "Dans un essai autorisé distinct, vérifier si une séquence de test horodatée est conservée et peut être relue.",
+    "initial": {
+      "observations": "Cas fictif — caméra C3. À 09:10, alimentation stable et ping réussi ; la vidéo en direct est visible depuis l’enregistreur avec le compte de test autorisé. Le journal indique « stockage plein ; enregistrement arrêté ». Le test concerne uniquement C3 et cet enregistreur.",
+      "questions": [
+        {
+          "prompt": "Quelle étape de la chaîne présente un défaut explicite ?",
+          "choices": [
+            "Alimentation",
+            "Enregistrement et stockage",
+            "Résolution DNS de toute l’entreprise"
+          ]
+        },
+        {
+          "prompt": "Quelle action préparer avec l’administrateur responsable ?",
+          "choices": [
+            "Supprimer toutes les vidéos sans accord",
+            "Faire vérifier le stockage et la politique de conservation, sans suppression improvisée",
+            "Ouvrir tous les flux du pare-feu"
+          ]
+        },
+        {
+          "prompt": "Quelle preuve clôt le test après correction autorisée ?",
+          "choices": [
+            "Un ping supplémentaire seulement",
+            "Une séquence de test enregistrée puis relue, avec heure et caméra identifiées",
+            "Le nombre de VLAN"
+          ]
+        }
+      ]
+    },
+    "variants": [
+      {
+        "observations": "Cas fictif — caméra C3. À 09:10, alimentation stable et ping réussi ; la vidéo en direct est visible depuis l’enregistreur avec le compte de test autorisé. Le journal indique « stockage plein ; enregistrement arrêté ». Le test concerne uniquement C3 et cet enregistreur.",
+        "questions": [
+          {
+            "prompt": "Quelle étape de la chaîne présente un défaut explicite ?",
+            "choices": [
+              "Alimentation",
+              "Enregistrement et stockage",
+              "Résolution DNS de toute l’entreprise"
+            ]
+          },
+          {
+            "prompt": "Quelle action préparer avec l’administrateur responsable ?",
+            "choices": [
+              "Supprimer toutes les vidéos sans accord",
+              "Faire vérifier le stockage et la politique de conservation, sans suppression improvisée",
+              "Ouvrir tous les flux du pare-feu"
+            ]
+          },
+          {
+            "prompt": "Quelle preuve clôt le test après correction autorisée ?",
+            "choices": [
+              "Un ping supplémentaire seulement",
+              "Une séquence de test enregistrée puis relue, avec heure et caméra identifiées",
+              "Le nombre de VLAN"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — caméra C5. À 09:20, alimentation stable et ping réussi ; la vidéo en direct est visible depuis l’enregistreur avec le compte de test autorisé. Le journal indique « volume de stockage indisponible ; enregistrement arrêté ». Le test concerne uniquement C5 et cet enregistreur.",
+        "questions": [
+          {
+            "prompt": "Quelle étape de la chaîne présente un défaut explicite ?",
+            "choices": [
+              "Alimentation",
+              "Enregistrement et stockage",
+              "Résolution DNS de toute l’entreprise"
+            ]
+          },
+          {
+            "prompt": "Quelle action préparer avec l’administrateur responsable ?",
+            "choices": [
+              "Supprimer toutes les vidéos sans accord",
+              "Faire vérifier le stockage et la politique de conservation, sans suppression improvisée",
+              "Ouvrir tous les flux du pare-feu"
+            ]
+          },
+          {
+            "prompt": "Quelle preuve clôt le test après correction autorisée ?",
+            "choices": [
+              "Un ping supplémentaire seulement",
+              "Une séquence de test enregistrée puis relue, avec heure et caméra identifiées",
+              "Le nombre de VLAN"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — caméra C7. À 09:30, alimentation stable et ping réussi ; la vidéo en direct est visible depuis l’enregistreur avec le compte de test autorisé. Le journal indique « écriture sur le stockage refusée ; enregistrement arrêté ». Le test concerne uniquement C7 et cet enregistreur.",
+        "questions": [
+          {
+            "prompt": "Quelle étape de la chaîne présente un défaut explicite ?",
+            "choices": [
+              "Alimentation",
+              "Enregistrement et stockage",
+              "Résolution DNS de toute l’entreprise"
+            ]
+          },
+          {
+            "prompt": "Quelle action préparer avec l’administrateur responsable ?",
+            "choices": [
+              "Supprimer toutes les vidéos sans accord",
+              "Faire vérifier le stockage et la politique de conservation, sans suppression improvisée",
+              "Ouvrir tous les flux du pare-feu"
+            ]
+          },
+          {
+            "prompt": "Quelle preuve clôt le test après correction autorisée ?",
+            "choices": [
+              "Un ping supplémentaire seulement",
+              "Une séquence de test enregistrée puis relue, avec heure et caméra identifiées",
+              "Le nombre de VLAN"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — caméra C9. À 09:40, alimentation stable et ping réussi ; la vidéo en direct est visible depuis l’enregistreur avec le compte de test autorisé. Le journal indique « quota de stockage atteint ; enregistrement arrêté ». Le test concerne uniquement C9 et cet enregistreur.",
+        "questions": [
+          {
+            "prompt": "Quelle étape de la chaîne présente un défaut explicite ?",
+            "choices": [
+              "Alimentation",
+              "Enregistrement et stockage",
+              "Résolution DNS de toute l’entreprise"
+            ]
+          },
+          {
+            "prompt": "Quelle action préparer avec l’administrateur responsable ?",
+            "choices": [
+              "Supprimer toutes les vidéos sans accord",
+              "Faire vérifier le stockage et la politique de conservation, sans suppression improvisée",
+              "Ouvrir tous les flux du pare-feu"
+            ]
+          },
+          {
+            "prompt": "Quelle preuve clôt le test après correction autorisée ?",
+            "choices": [
+              "Un ping supplémentaire seulement",
+              "Une séquence de test enregistrée puis relue, avec heure et caméra identifiées",
+              "Le nombre de VLAN"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "alarme-acces",
+    "title": "Badge lu et porte fermée",
+    "measurements": "Dans un essai autorisé sur une porte de test, relever séparément l’identification, la décision, la commande et l’état de la porte.",
+    "initial": {
+      "observations": "Cas fictif — essai autorisé sur une porte de test. Journal : 18:02:10 badge B7 identifié ; 18:02:10 accès refusé, horaire autorisé 08:00–18:00 ; 18:02:11 aucune commande d’ouverture envoyée, porte fermée. Les fonctions de sécurité des personnes sont hors du test et restent inchangées.",
+      "questions": [
+        {
+          "prompt": "Quelle chaîne décrit les faits observés ?",
+          "choices": [
+            "Identification réussie → refus horaire → aucune ouverture commandée",
+            "Badge inconnu → ouverture autorisée → porte ouverte",
+            "Identification réussie → autorisation automatique"
+          ]
+        },
+        {
+          "prompt": "Peut-on conclure que l’actionneur est en panne ?",
+          "choices": [
+            "Oui, puisque la porte est fermée",
+            "Non : aucune ouverture n’a été commandée dans ce test",
+            "Oui, sans consulter le journal"
+          ]
+        },
+        {
+          "prompt": "Quel contre-test proposer à la personne autorisée ?",
+          "choices": [
+            "Contourner la fonction de sécurité des personnes",
+            "Tester un badge de test habilité pendant la plage autorisée et tracer décision, commande et état de porte",
+            "Remplacer tous les lecteurs"
+          ]
+        }
+      ]
+    },
+    "variants": [
+      {
+        "observations": "Cas fictif — essai autorisé sur une porte de test. Journal : 18:02:10 badge B7 identifié ; 18:02:10 accès refusé, horaire autorisé 08:00–18:00 ; 18:02:11 aucune commande d’ouverture envoyée, porte fermée. Les fonctions de sécurité des personnes sont hors du test et restent inchangées.",
+        "questions": [
+          {
+            "prompt": "Quelle chaîne décrit les faits observés ?",
+            "choices": [
+              "Identification réussie → refus horaire → aucune ouverture commandée",
+              "Badge inconnu → ouverture autorisée → porte ouverte",
+              "Identification réussie → autorisation automatique"
+            ]
+          },
+          {
+            "prompt": "Peut-on conclure que l’actionneur est en panne ?",
+            "choices": [
+              "Oui, puisque la porte est fermée",
+              "Non : aucune ouverture n’a été commandée dans ce test",
+              "Oui, sans consulter le journal"
+            ]
+          },
+          {
+            "prompt": "Quel contre-test proposer à la personne autorisée ?",
+            "choices": [
+              "Contourner la fonction de sécurité des personnes",
+              "Tester un badge de test habilité pendant la plage autorisée et tracer décision, commande et état de porte",
+              "Remplacer tous les lecteurs"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — essai autorisé sur une porte de test. Journal : 19:12:10 badge B8 identifié ; 19:12:10 accès refusé, horaire autorisé 08:00–18:00 ; 19:12:11 aucune commande d’ouverture envoyée, porte fermée. Les fonctions de sécurité des personnes sont hors du test et restent inchangées.",
+        "questions": [
+          {
+            "prompt": "Quelle chaîne décrit les faits observés ?",
+            "choices": [
+              "Identification réussie → refus horaire → aucune ouverture commandée",
+              "Badge inconnu → ouverture autorisée → porte ouverte",
+              "Identification réussie → autorisation automatique"
+            ]
+          },
+          {
+            "prompt": "Peut-on conclure que l’actionneur est en panne ?",
+            "choices": [
+              "Oui, puisque la porte est fermée",
+              "Non : aucune ouverture n’a été commandée dans ce test",
+              "Oui, sans consulter le journal"
+            ]
+          },
+          {
+            "prompt": "Quel contre-test proposer à la personne autorisée ?",
+            "choices": [
+              "Contourner la fonction de sécurité des personnes",
+              "Tester un badge de test habilité pendant la plage autorisée et tracer décision, commande et état de porte",
+              "Remplacer tous les lecteurs"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — essai autorisé sur une porte de test. Journal : 20:22:10 badge B9 identifié ; 20:22:10 accès refusé, horaire autorisé 08:00–18:00 ; 20:22:11 aucune commande d’ouverture envoyée, porte fermée. Les fonctions de sécurité des personnes sont hors du test et restent inchangées.",
+        "questions": [
+          {
+            "prompt": "Quelle chaîne décrit les faits observés ?",
+            "choices": [
+              "Identification réussie → refus horaire → aucune ouverture commandée",
+              "Badge inconnu → ouverture autorisée → porte ouverte",
+              "Identification réussie → autorisation automatique"
+            ]
+          },
+          {
+            "prompt": "Peut-on conclure que l’actionneur est en panne ?",
+            "choices": [
+              "Oui, puisque la porte est fermée",
+              "Non : aucune ouverture n’a été commandée dans ce test",
+              "Oui, sans consulter le journal"
+            ]
+          },
+          {
+            "prompt": "Quel contre-test proposer à la personne autorisée ?",
+            "choices": [
+              "Contourner la fonction de sécurité des personnes",
+              "Tester un badge de test habilité pendant la plage autorisée et tracer décision, commande et état de porte",
+              "Remplacer tous les lecteurs"
+            ]
+          }
+        ]
+      },
+      {
+        "observations": "Cas fictif — essai autorisé sur une porte de test. Journal : 21:32:10 badge B10 identifié ; 21:32:10 accès refusé, horaire autorisé 08:00–18:00 ; 21:32:11 aucune commande d’ouverture envoyée, porte fermée. Les fonctions de sécurité des personnes sont hors du test et restent inchangées.",
+        "questions": [
+          {
+            "prompt": "Quelle chaîne décrit les faits observés ?",
+            "choices": [
+              "Identification réussie → refus horaire → aucune ouverture commandée",
+              "Badge inconnu → ouverture autorisée → porte ouverte",
+              "Identification réussie → autorisation automatique"
+            ]
+          },
+          {
+            "prompt": "Peut-on conclure que l’actionneur est en panne ?",
+            "choices": [
+              "Oui, puisque la porte est fermée",
+              "Non : aucune ouverture n’a été commandée dans ce test",
+              "Oui, sans consulter le journal"
+            ]
+          },
+          {
+            "prompt": "Quel contre-test proposer à la personne autorisée ?",
+            "choices": [
+              "Contourner la fonction de sécurité des personnes",
+              "Tester un badge de test habilité pendant la plage autorisée et tracer décision, commande et état de porte",
+              "Remplacer tous les lecteurs"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

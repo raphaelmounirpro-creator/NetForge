@@ -1,15 +1,16 @@
 import type { Lesson } from "@netforge/engine";
 import { useEffect, useRef, useState } from "react";
-import { Link, navigate } from "../app/router";
+import { Link } from "../app/router";
 import { Button } from "../components/ui/Button";
 import { Notice } from "../components/ui/Notice";
 import { exercises } from "../features/exercises/catalog";
 import { startExercise } from "../features/exercises/progress";
-import { projectService } from "../features/lab/services";
-import { useLabStore } from "../features/lab/store";
 import { lessons } from "../features/lessons/catalog";
+import { fibreCaseExerciseId, professionalCases } from "../features/lessons/catalog/cases";
 import { lessonProject } from "../features/lessons/catalog/projects";
+import { launchLessonProject } from "../features/lessons/launchProject";
 import { LessonQuiz } from "../features/lessons/LessonQuiz";
+import { ProfessionalCaseView } from "../features/lessons/ProfessionalCaseView";
 import { useLessonProgress } from "../features/lessons/progress";
 import { fill, messages } from "../i18n";
 
@@ -21,12 +22,7 @@ async function openActivity({ kind, id }: Lesson["activity"]): Promise<boolean> 
     return exercise ? startExercise(exercise) : false;
   }
   const project = lessonProject(id);
-  if (!project) return false;
-  const outcome = await projectService.createFrom(project, project.metadata.name);
-  if (outcome.kind !== "imported") return false;
-  useLabStore.getState().setView(outcome.id, "simulation");
-  navigate("/laboratoire");
-  return true;
+  return project ? launchLessonProject(project, "simulation") : false;
 }
 
 function LessonActivity({ activity }: { activity: Lesson["activity"] }) {
@@ -62,6 +58,7 @@ function LessonContent({ lesson }: { lesson: Lesson }) {
   useEffect(() => heading.current?.focus(), []);
   const quizKey = variant === null ? "lesson" : `variant-${String(variant)}` as const;
   const quiz = variant === null ? lesson.quiz : lesson.variants[variant] ?? lesson.quiz;
+  const professionalCase = professionalCases.find(({ id }) => id === lesson.id);
 
   return (
     <>
@@ -81,6 +78,12 @@ function LessonContent({ lesson }: { lesson: Lesson }) {
       <section aria-labelledby="lesson-theory" className="space-y-2">
         <h2 id="lesson-theory" className="text-lg font-semibold text-text">{t.theory}</h2>
         <p className="leading-relaxed text-text">{lesson.theory}</p>
+        {lesson.sections?.map(({ title, body }) => (
+          <div key={title} className="space-y-1 pt-2">
+            <h3 className="font-semibold text-text">{title}</h3>
+            <p className="leading-relaxed text-text">{body}</p>
+          </div>
+        ))}
       </section>
       <section aria-labelledby="lesson-example" className="space-y-2 rounded-md border border-border bg-surface p-4">
         <h2 id="lesson-example" className="text-lg font-semibold text-text">{t.example}</h2>
@@ -90,19 +93,23 @@ function LessonContent({ lesson }: { lesson: Lesson }) {
         <h2 id="lesson-quiz" aria-live="polite" className="text-lg font-semibold text-text">
           {variant === null ? t.quiz : fill(t.variant, { number: variant + 1 })}
         </h2>
-        <div className="flex flex-wrap gap-2">
+        {lesson.variants.length > 0 && <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => { changeVariant(lesson, true); }}>{variant === null ? t.tryVariant : t.changeVariant}</Button>
           {variant !== null && <Button size="sm" onClick={() => { changeVariant(lesson, false); }}>{t.backToQuiz}</Button>}
-        </div>
+        </div>}
         <LessonQuiz key={quizKey} lessonId={lesson.id} quiz={quiz} quizKey={quizKey} />
       </section>
-      {lesson.introductoryQuiz && (
-        <details className="rounded-md border border-border bg-surface p-4">
-          <summary className="cursor-pointer font-semibold text-text">{t.introductoryQuiz}</summary>
-          <div className="mt-3"><LessonQuiz lessonId={lesson.id} quiz={lesson.introductoryQuiz} quizKey="introduction" /></div>
-        </details>
+      {professionalCase && <ProfessionalCaseView item={professionalCase} />}
+      {lesson.id === "stockage-das-nas-san" && (
+        <section aria-labelledby="storage-documents" className="space-y-2 rounded-md border border-border bg-surface p-4">
+          <h2 id="storage-documents" className="text-lg font-semibold text-text">{t.documents}</h2>
+          <ul className="space-y-2">
+            <li><a href={`${import.meta.env.BASE_URL}docs/Serveurs_stockage_DAS_NAS_SAN.pdf`} download className="text-accent-text underline underline-offset-4">{t.fullStoragePdf}</a></li>
+            <li><a href={`${import.meta.env.BASE_URL}docs/Fiche_simplifiee_stockage_Canva.pdf`} download className="text-accent-text underline underline-offset-4">{t.shortStoragePdf}</a></li>
+          </ul>
+        </section>
       )}
-      <LessonActivity activity={lesson.activity} />
+      {!(professionalCase?.laboratory === "fibre-ftth" && lesson.activity.id === fibreCaseExerciseId) && <LessonActivity activity={lesson.activity} />}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from "@nestjs/common";
 import {
   classAssignmentRequestSchema, classMemberRequestSchema, createClassSchema,
-  type ClassDetail, type ClassList, type ClassSummary, type DoneResponse,
+  type ClassDetail, type ClassList, type ClassSummary, type DoneResponse, type TrainerCases,
 } from "@netforge/contracts";
 import { AccountGuard, CurrentUser } from "../auth/account.guard.js";
 import { parseBody } from "../common/api-error.js";
@@ -26,6 +26,11 @@ export class ClassroomsController {
   @Get(":id")
   detail(@CurrentUser() user: User, @Param("id") id: string): Promise<ClassDetail> {
     return this.service.detail(user, id);
+  }
+
+  @Get(":id/fiches-formateur")
+  teacherCases(@CurrentUser() user: User, @Param("id") id: string): Promise<TrainerCases> {
+    return this.service.teacherCases(user, id);
   }
 
   @Post(":id/membres")

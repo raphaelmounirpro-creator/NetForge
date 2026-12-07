@@ -4,7 +4,8 @@ import type { Plugin } from "vite";
 
 export function offlineShell(): Plugin {
   const worker = readFileSync(new URL("./service-worker.js", import.meta.url), "utf8");
-  const publicFiles = ["favicon.svg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "parcours/schemas-acces-hfc-xdsl-ftth.pdf"];
+  const publicFiles = ["favicon.svg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "parcours/schemas-acces-hfc-xdsl-ftth.pdf",
+    "docs/Serveurs_stockage_DAS_NAS_SAN.pdf", "docs/Fiche_simplifiee_stockage_Canva.pdf"];
   return {
     name: "netforge-offline-shell",
     apply: "build",

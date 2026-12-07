@@ -126,6 +126,17 @@ test("exercice créé dans l’éditeur, attribué en classe, passé et exporté
   const csv = await readFile(await download.path(), "utf8");
   expect(csv.replaceAll('"', "").trim().split(/\r?\n/)).toContain(`${studentEmail};Route de retour (évaluée);1;30;30`);
 
+  const trainerLink = classroom.getByRole("link", { name: "Ouvrir les fiches formateur", exact: true });
+  const teacherPath = await trainerLink.getAttribute("href");
+  if (!teacherPath) throw new Error("Lien formateur absent");
+  await trainerLink.click();
+  await expect(page.getByRole("heading", { name: "Fiches formateur", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Poste B12 et passerelle", exact: true })
+    .getByRole("heading", { name: "Corrigé et barème · Barème sur 10", exact: true })).toBeVisible();
+  await student.goto(teacherPath);
+  await expect(student.getByText("Classe introuvable.", { exact: true })).toBeVisible();
+  await expect(student.getByText("Corrigé et barème · Barème sur 10", { exact: true })).toHaveCount(0);
+
   // Auteur : la publication compte une tentative.
   await page.goto(editorUrl);
   await expect(page.getByText(/Révision 2 · 1 tentative\(s\) commencée\(s\)/)).toBeVisible();

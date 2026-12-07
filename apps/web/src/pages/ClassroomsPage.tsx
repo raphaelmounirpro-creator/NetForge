@@ -48,6 +48,7 @@ function ClassDetailView({ classroom }: { classroom: ClassSummary }) {
       {!detail && !error && <p role="status">{t.loading}</p>}
       {detail?.role === "trainer" && (
         <div className="space-y-3">
+          <Link to={`${base}/fiches-formateur`} className="inline-block text-sm font-medium text-accent-text underline underline-offset-4">{messages.trainerCases.open}</Link>
           <h3 className="font-semibold">{t.members}</h3>
           <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
             event.preventDefault();
