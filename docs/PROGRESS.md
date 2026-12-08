@@ -1,12 +1,13 @@
 # Suivi d'avancement
 
-## Reprise de Telecom réseau — phase 5 vérifiée localement · 2026-12-08
+## Reprise de Telecom réseau — phase 5 en production · 2026-12-08
 
 - Inventaire de l’ancienne base effectué en transaction en lecture seule. Cinq comptes sont actifs, tous en Argon2id. Le propriétaire a choisi la réinscription dans NetForge le 8 décembre 2026.
 - **Sécurité du compte** permet de configurer le TOTP et de conserver ou de remplacer les huit codes de secours. La gestion des classes exige l’activation. Les inscriptions et récupérations par e-mail conservent leurs parcours dans NetForge. [Détails et configuration](securite.md#double-authentification)
 - `pnpm check` a réussi avec 1 205 tests. Les sept parcours de comptes dans Edge et les sept parcours hors ligne ont réussi. Un compte témoin local s’est inscrit, a validé son adresse dans la boîte de courrier de test, a activé le TOTP et s’est reconnecté avec un code de secours avant de gérer une classe.
 - Les utilisateurs qui possèdent déjà un compte NetForge peuvent le conserver. Les autres créent un compte, confirment leur adresse par e-mail et se connectent. Les formateurs activent la double authentification, recréent leurs classes et ajoutent leurs élèves.
-- Le parcours de réinscription a été validé avec le compte témoin local. La phase reste ouverte jusqu’à la mise en production autorisée et à la vérification du parcours sur le site déployé.
+- En Preview protégée, un compte synthétique a activé le TOTP après le refus de créer une classe sans second facteur. Il a créé une classe, utilisé un code de secours puis constaté le refus de réutiliser ce code. Le compte et sa classe ont ensuite été supprimés de la base de test. [Preview protégée](https://netforge-7xkwtnony-raphael-4462.vercel.app/securite-compte)
+- Le commit `d73cc9e` est en production sur le déploiement `dpl_HdEg28C22RAovMpgaBmUCJNNk3BP`. La production a appliqué cinq migrations en attente, dont celle de la double authentification. Les deux environnements ont une clé de chiffrement distincte. Le domaine public sert l’écran MFA, l’API confirme que PostgreSQL répond et refuse l’activation sans session. Une inscription avec une adresse invalide est refusée après le contrôle de configuration du courrier. La remise d’un courrier réel en production reste à constater à la première réinscription. [Inscription NetForge](https://netforge-amber.vercel.app/inscription)
 
 ## Reprise de Telecom réseau — phase 4 validée localement · 2026-12-08
 
