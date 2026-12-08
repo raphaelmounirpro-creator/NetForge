@@ -12,6 +12,7 @@ import { ProjectsPage } from "./pages/ProjectsPage";
 const ConfirmEmailPage = lazy(() => import("./pages/ConfirmEmailPage").then(({ ConfirmEmailPage }) => ({ default: ConfirmEmailPage })));
 const VerifyNoticePage = lazy(() => import("./pages/VerifyNoticePage").then(({ VerifyNoticePage }) => ({ default: VerifyNoticePage })));
 const SignInPage = lazy(() => import("./pages/SignInPage").then(({ SignInPage }) => ({ default: SignInPage })));
+const AccountSecurityPage = lazy(() => import("./pages/AccountSecurityPage").then(({ AccountSecurityPage }) => ({ default: AccountSecurityPage })));
 const ForgotPasswordPage = lazy(() => import("./pages/PasswordRecoveryPages").then(({ ForgotPasswordPage }) => ({ default: ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("./pages/PasswordRecoveryPages").then(({ ResetPasswordPage }) => ({ default: ResetPasswordPage })));
 const ParcoursPage = lazy(() => import("./pages/ParcoursPage").then(({ ParcoursPage }) => ({ default: ParcoursPage })));
@@ -49,6 +50,7 @@ function CurrentPage({ pathname }: { pathname: string }) {
   const lesson = /^\/parcours\/cours\/([a-z0-9-]+)$/.exec(pathname);
   if (lesson?.[1]) return <LessonPage id={lesson[1]} />;
   if (pathname === "/classes") return <ClassroomsPage />;
+  if (pathname === "/securite-compte") return <AccountSecurityPage />;
   const teacher = /^\/classes\/([0-9a-f-]{36})\/fiches-formateur$/i.exec(pathname);
   if (teacher?.[1]) return <TrainerCasesPage id={teacher[1]} />;
   if (pathname === "/galerie") return <Gallery />;

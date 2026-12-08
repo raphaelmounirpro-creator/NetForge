@@ -799,3 +799,9 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 
 - Les critères v6 rejouent l’association Wi-Fi avec le SSID et la sécurité de l’exercice dans une simulation neuve. L’association doit aboutir dans le VLAN attendu. L’évaluation vérifie le refus explicite du pare-feu IPv4 sur l’échange concerné. Les critères existants conservent leur interprétation et l’évaluateur reste à la version 22.
 - Le TP mesure HTTPS en IPv4 et ICMPv6. L’accès IPv6 du VLAN 30 utilise le routeur WAN. Le VLAN 10 reste séparé en IPv6. Le journal distingue la diffusion bloquée par un trunk d’un refus de la politique IPv4. [Topologie et commandes](protocols/tp-telecom.md)
+
+## D-097 — Double authentification des comptes NetForge (2026-12-08)
+
+- L’activation, le défi de connexion et la consommation des codes sont vérifiés par l’API. L’activation est nécessaire pour créer ou administrer une classe. Les secrets TOTP restent chiffrés et les codes de secours sont à usage unique. La clé de chiffrement doit être propre à chaque environnement déployé. [Sécurité des comptes](securite.md#double-authentification)
+- Un décompte de la base Telecom réseau en lecture seule a donné cinq comptes actifs, tous en Argon2id, et zéro bcrypt actif. La décision entre réinscription et transfert est en attente du propriétaire. Les secrets TOTP de Telecom réseau sont exclus de la migration.
+- Le format PHC et les paramètres Argon2id concordent. Telecom réseau traite les chaînes de mot de passe telles qu’elles sont saisies. NetForge applique NFKC. Un essai avec deux empreintes synthétiques a confirmé qu’un transfert direct échouerait pour les mots de passe dont la forme NFKC change. Si un import est retenu, ce cas doit passer par un mécanisme de transition ou par la réinitialisation.

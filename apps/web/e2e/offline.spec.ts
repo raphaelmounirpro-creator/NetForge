@@ -184,7 +184,7 @@ test("le laboratoire et son moteur restent utilisables hors ligne sans cache des
   expect(urls).toContain("/index.html");
   expect(urls.some((url) => /\/assets\/LabPage-.+\.js$/.test(url))).toBe(true);
   expect(urls.some((url) => /\/assets\/ParcoursPage-.+\.js$/.test(url))).toBe(true);
-  expect(urls.some((url) => /\/assets\/(ClassroomsPage|EvaluationPage|ExercisesPage|SignInPage|TrainerCasesPage)-/.test(url))).toBe(false);
+  expect(urls.some((url) => /\/assets\/(AccountSecurityPage|ClassroomsPage|EvaluationPage|ExercisesPage|SignInPage|TrainerCasesPage)-/.test(url))).toBe(false);
   expect(urls.some((url) => /\/assets\/simulation\.worker-.+\.js$/.test(url))).toBe(true);
   const storagePdfs = ["/docs/Serveurs_stockage_DAS_NAS_SAN.pdf", "/docs/Fiche_simplifiee_stockage_Canva.pdf"];
   expect(urls).toEqual(expect.arrayContaining(storagePdfs));

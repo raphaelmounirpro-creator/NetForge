@@ -9,10 +9,11 @@ import type { Request, Response } from "express";
 export interface CookieNames {
   readonly session: string;
   readonly presession: string;
+  readonly mfa: string;
 }
 
 export function cookieNames(secure: boolean): CookieNames {
-  return secure ? { session: "__Host-nf_session", presession: "__Host-nf_pre" } : { session: "nf_session", presession: "nf_pre" };
+  return secure ? { session: "__Host-nf_session", presession: "__Host-nf_pre", mfa: "__Host-nf_mfa" } : { session: "nf_session", presession: "nf_pre", mfa: "nf_mfa" };
 }
 
 /** Lecture d'un cookie de l'API (valeurs base64url : aucun décodage nécessaire). */

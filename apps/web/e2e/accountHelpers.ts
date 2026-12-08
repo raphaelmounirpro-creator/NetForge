@@ -1,4 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
+import { totp } from "../../api/src/auth/mfa/crypto";
 
 /*
  * Outils des parcours de compte sur la pile isolée (boîte de courrier locale
@@ -52,6 +53,22 @@ export async function newAccount(page: Page, prefix?: string): Promise<string> {
   await confirm(page, email);
   await signIn(page, email);
   return email;
+}
+
+export async function activateMfa(page: Page): Promise<string> {
+  await page.goto("/securite-compte");
+  await page.getByLabel("Mot de passe", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Configurer l’application", exact: true }).click();
+  const key = page.getByLabel("Clé de configuration", { exact: true });
+  await expect(key).toBeVisible();
+  const secret = await key.inputValue();
+  await page.getByLabel("Code à six chiffres", { exact: true }).fill(totp(secret, Math.floor(Date.now() / 30_000)));
+  await page.getByRole("button", { name: "Activer la double authentification", exact: true }).click();
+  const codes = page.getByRole("region", { name: "Vos codes de secours", exact: true });
+  await expect(codes.getByRole("listitem")).toHaveCount(8);
+  const recovery = await codes.getByRole("listitem").first().innerText();
+  await page.getByRole("button", { name: "J’ai conservé mes codes", exact: true }).click();
+  return recovery;
 }
 
 export async function freshPage(browser: Browser): Promise<Page> {

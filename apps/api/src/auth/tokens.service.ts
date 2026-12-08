@@ -48,9 +48,13 @@ export class TokensService {
   }
 
   /** Consommation atomique, dans la transaction de l'opération qu'elle autorise. */
-  async consume(tx: TransactionClient, tokenId: string): Promise<boolean> {
+  async consume(tx: TransactionClient, tokenId: string, user: Pick<User, "id" | "credentialsVersion">): Promise<boolean> {
+    // L’activation de la double authentification change aussi la version des identifiants.
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM users WHERE id = ${user.id}::uuid AND credentials_version = ${user.credentialsVersion} FOR UPDATE`;
+    if (rows.length === 0) return false;
     const now = this.clock.now();
-    const result = await tx.emailToken.updateMany({ where: { id: tokenId, consumedAt: null, expiresAt: { gt: now } }, data: { consumedAt: now } });
+    const result = await tx.emailToken.updateMany({ where: { id: tokenId, userId: user.id, credentialsVersion: user.credentialsVersion, consumedAt: null, expiresAt: { gt: now } }, data: { consumedAt: now } });
     return result.count === 1;
   }
 }

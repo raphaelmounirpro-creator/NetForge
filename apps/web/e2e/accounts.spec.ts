@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { PASSWORD, confirm, freshPage, lastLink, register, signIn, uniqueEmail } from "./accountHelpers";
+import { PASSWORD, activateMfa, confirm, freshPage, lastLink, register, signIn, uniqueEmail } from "./accountHelpers";
 
 /*
  * Parcours de compte sur une pile réelle isolée : interface, API, PostgreSQL,
@@ -18,6 +18,21 @@ test("une classe est accessible à l’élève invité, puis disparaît après s
     await register(student, studentEmail);
     await confirm(student, studentEmail);
     await signIn(student, studentEmail);
+
+    await page.goto("/classes");
+    await expect(page.getByText("Activez la double authentification pour créer ou gérer une classe.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Créer la classe" })).toHaveCount(0);
+    const backupCode = await activateMfa(page);
+    await page.getByRole("button", { name: `Compte ${ownerEmail}` }).click();
+    await page.getByRole("button", { name: "Se déconnecter", exact: true }).click();
+    await expect(page).toHaveURL(/\/connexion$/);
+    await page.getByLabel("Adresse e-mail").fill(ownerEmail);
+    await page.getByLabel("Mot de passe", { exact: true }).fill(PASSWORD);
+    await page.getByRole("tabpanel").getByRole("button", { name: "Se connecter", exact: true }).click();
+    await expect(page).toHaveURL(/\/connexion$/);
+    await page.getByLabel("Code de l’application ou code de secours", { exact: true }).fill(backupCode);
+    await page.getByRole("button", { name: "Vérifier le code", exact: true }).click();
+    await expect(page).toHaveURL(/\/projets$/);
 
     await page.getByRole("button", { name: `Compte ${ownerEmail}` }).click();
     await page.getByRole("link", { name: "Classes", exact: true }).click();
@@ -38,7 +53,7 @@ test("une classe est accessible à l’élève invité, puis disparaît après s
     await classroom.getByRole("button", { name: `Retirer ${studentEmail} de la classe` }).click();
     await expect(classroom.getByText(studentEmail, { exact: true })).toHaveCount(0);
     await student.reload();
-    await expect(student.getByRole("button", { name: "Créer la classe" })).toBeEnabled();
+    await expect(student.getByRole("link", { name: "Sécurité du compte", exact: true })).toBeVisible();
     await expect(learner).toHaveCount(0);
   } finally {
     await student.close();

@@ -4,6 +4,7 @@ import { databaseUrl } from "./database-url.js";
 
 const SECRET_URL = "postgresql://netforge:mot-de-passe-secret@localhost:5432/netforge";
 const CSRF = "c".repeat(40);
+const MFA_KEY = "aa".repeat(32);
 
 describe("loadConfig", () => {
   it("applique les valeurs par défaut documentées", () => {
@@ -14,6 +15,7 @@ describe("loadConfig", () => {
       appOrigin: "http://localhost:5173",
       secureCookies: false,
       csrfSecret: CSRF,
+      mfaEncryptionKey: null,
       trustProxy: false,
       mail: { smtp: null, from: null },
       auth: { verifyTokenTtlMinutes: 1440, resetTokenTtlMinutes: 30, resendMinSeconds: 60, sessionIdleMinutes: 60, sessionAbsoluteHours: 12 },
@@ -34,12 +36,14 @@ describe("loadConfig", () => {
     }
   });
 
-  it("exige en production une origine HTTPS et une clé CSRF, et active les cookies sécurisés", () => {
-    expect(() => loadConfig({ NODE_ENV: "production", DATABASE_URL: SECRET_URL })).toThrow(/APP_ORIGIN, CSRF_SECRET/);
-    expect(() => loadConfig({ NODE_ENV: "production", DATABASE_URL: SECRET_URL, CSRF_SECRET: CSRF, APP_ORIGIN: "http://exemple.test" })).toThrow(/HTTPS/);
-    const config = loadConfig({ NODE_ENV: "production", DATABASE_URL: SECRET_URL, CSRF_SECRET: CSRF, APP_ORIGIN: "https://netforge.exemple.test/chemin" });
+  it("exige en production une origine HTTPS et les deux clés serveur", () => {
+    expect(() => loadConfig({ NODE_ENV: "production", DATABASE_URL: SECRET_URL })).toThrow(/APP_ORIGIN, CSRF_SECRET, MFA_ENCRYPTION_KEY/);
+    const deployed = { NODE_ENV: "production", DATABASE_URL: SECRET_URL, CSRF_SECRET: CSRF, MFA_ENCRYPTION_KEY: MFA_KEY };
+    expect(() => loadConfig({ ...deployed, APP_ORIGIN: "http://exemple.test" })).toThrow(/HTTPS/);
+    const config = loadConfig({ ...deployed, APP_ORIGIN: "https://netforge.exemple.test/chemin" });
     expect(config.appOrigin).toBe("https://netforge.exemple.test");
     expect(config.secureCookies).toBe(true);
+    expect(config.mfaEncryptionKey?.length).toBe(32);
   });
 
   it("génère hors production une clé CSRF propre au processus si elle manque", () => {
@@ -50,7 +54,7 @@ describe("loadConfig", () => {
   });
 
   it("déduit l'origine et les proxys de confiance sur Vercel, avec les règles de production", () => {
-    const vercel = { VERCEL: "1", DATABASE_URL: SECRET_URL, CSRF_SECRET: CSRF };
+    const vercel = { VERCEL: "1", DATABASE_URL: SECRET_URL, CSRF_SECRET: CSRF, MFA_ENCRYPTION_KEY: MFA_KEY };
     const production = loadConfig({ ...vercel, VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "netforge.exemple.test" });
     expect([production.appOrigin, production.secureCookies, production.trustProxy, production.nodeEnv]).toEqual(["https://netforge.exemple.test", true, 1, "production"]);
     const previewEnv = { ...vercel, VERCEL_ENV: "preview", VERCEL_URL: "netforge-abc123.vercel.app", NF_PREVIEW_DATABASE_URL: "postgresql://preview.example/pedagogie" };

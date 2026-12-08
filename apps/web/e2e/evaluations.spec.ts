@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { EVALUATOR_VERSION } from "@netforge/engine";
-import { freshPage, newAccount } from "./accountHelpers";
+import { activateMfa, freshPage, newAccount } from "./accountHelpers";
 
 /*
  * Phase 6 sur la pile isolée : un auteur crée un exercice dans l'éditeur,
@@ -24,6 +24,7 @@ test("exercice créé dans l’éditeur, attribué en classe, passé et exporté
   test.setTimeout(120_000);
   // Auteur : topologie de départ prise dans l'exercice embarqué « Le retour manquant ».
   await newAccount(page, "auteur");
+  await activateMfa(page);
   await page.goto("/parcours");
   await page.getByRole("article", { name: "Le retour manquant" }).getByRole("button", { name: "Commencer l'exercice" }).click();
   await expect(page).toHaveURL(/\/laboratoire$/);

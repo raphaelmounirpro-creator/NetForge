@@ -123,6 +123,7 @@ function ClassDetailView({ classroom }: { classroom: ClassSummary }) {
 }
 
 function Classrooms() {
+  const canCreate = useAccountStore((state) => state.account?.mfaEnabled === true);
   const [classes, setClasses] = useState<ClassSummary[] | null>(null);
   const [selected, setSelected] = useState<ClassSummary | null>(null);
   const [name, setName] = useState("");
@@ -152,7 +153,7 @@ function Classrooms() {
 
   return (
     <>
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+      {canCreate ? <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
         event.preventDefault();
         if (!busy && classes !== null && name.trim()) void create();
       }}>
@@ -160,7 +161,9 @@ function Classrooms() {
           <input className={inputClass} required maxLength={120} value={name} onChange={(event) => { setName(event.target.value); }} />
         </label>
         <Button type="submit" busy={busy} disabled={classes === null}>{t.create}</Button>
-      </form>
+      </form> : (
+        <p className="text-sm text-text-muted">{messages.mfa.classRequirement}{" "}<Link to="/securite-compte" className="text-accent-text underline">{messages.mfa.menu}</Link></p>
+      )}
       {error && <p role="alert" className="text-danger">{error}</p>}
       <ul className="flex flex-wrap gap-2">
         {classes?.map((item) => (

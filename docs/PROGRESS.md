@@ -1,6 +1,13 @@
 # Suivi d'avancement
 
-## Reprise de Telecom réseau — phase 4 terminée localement · 2026-12-08
+## Reprise de Telecom réseau — phase 5 vérifiée localement · 2026-12-08
+
+- Inventaire de l’ancienne base effectué en transaction en lecture seule. Cinq comptes sont actifs, cinq empreintes actives sont en Argon2id et aucune en bcrypt. Le choix entre réinscription et import est soumis au propriétaire.
+- **Sécurité du compte** permet de configurer le TOTP et de conserver ou de remplacer les huit codes de secours. La gestion des classes exige l’activation. Les inscriptions et récupérations par e-mail conservent leurs parcours dans NetForge. [Détails et configuration](securite.md#double-authentification)
+- `pnpm check` a réussi avec 1 205 tests. Les sept parcours de comptes dans Edge et les sept parcours hors ligne ont réussi. Un compte témoin local s’est inscrit, a validé son adresse dans la boîte de courrier de test, a activé le TOTP et s’est reconnecté avec un code de secours avant de gérer une classe.
+- La Preview protégée et la mise en production restent soumises à l’accord du propriétaire. La phase reste ouverte jusqu’à la validation du parcours de migration choisi.
+
+## Reprise de Telecom réseau — phase 4 validée localement · 2026-12-08
 
 - **Parcours** accueille trois leçons Cisco guidées, les laboratoires FortiGate et Meraki MX, le TP Wi-Fi invités et sa variante de dépannage. Chaque leçon Cisco demande d’observer, d’émettre une hypothèse, de relever le préfixe, de corriger dans la console, de retester puis d’expliquer.
 - Le TP vérifie l’association au VLAN 30, HTTPS sur TCP 443 en IPv4, le ping en IPv6, l’accès Internet du LAN et l’isolement. La variante combine le VLAN absent du trunk, le SSID associé au LAN et la règle permissive. Le journal distingue le refus sur le trunk du refus par la politique IPv4.

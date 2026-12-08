@@ -14,6 +14,9 @@ export const RULES = {
   loginFailIp: { name: "login-fail-ip", limit: 100, windowSeconds: 15 * MINUTE },
   loginFailAccount: { name: "login-fail-acct", limit: 50, windowSeconds: 15 * MINUTE },
   loginFailAccountIp: { name: "login-fail-acct-ip", limit: 10, windowSeconds: 15 * MINUTE },
+  mfaIssueAccount: { name: "mfa-issue-acct", limit: 20, windowSeconds: 15 * MINUTE },
+  mfaAttemptIp: { name: "mfa-try-ip", limit: 100, windowSeconds: 15 * MINUTE },
+  mfaAttemptAccount: { name: "mfa-try-acct", limit: 10, windowSeconds: 15 * MINUTE },
   /** Inscriptions par adresse IP. */
   registerIp: { name: "register-ip", limit: 20, windowSeconds: HOUR },
   /** Demandes de renvoi et de récupération par adresse IP. */

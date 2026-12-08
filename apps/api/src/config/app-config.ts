@@ -18,6 +18,7 @@ const envSchema = z.object({
   APP_ORIGIN: z.url().optional(),
   /** Clé HMAC des jetons CSRF (32 caractères au moins). */
   CSRF_SECRET: z.string().min(32, "32 caractères au moins").optional(),
+  MFA_ENCRYPTION_KEY: z.string().regex(/^[a-f0-9]{64}$/i, "32 octets hexadécimaux").optional(),
   /** Proxys de confiance pour l'adresse cliente : « false » (aucun), nombre de sauts, ou « loopback ». */
   TRUST_PROXY: z
     .string()
@@ -70,6 +71,7 @@ export interface AppConfig {
   /** Vrai si l'origine est en HTTPS : cookies Secure et préfixe __Host-. */
   secureCookies: boolean;
   csrfSecret: string;
+  mfaEncryptionKey: Buffer | null;
   trustProxy: false | number | "loopback";
   mail: { smtp: SmtpSettings | null; from: string | null };
   auth: AuthTimings;
@@ -90,7 +92,7 @@ function deployedOrigin(data: z.infer<typeof envSchema>): string | undefined {
  * Sur Vercel (VERCEL=1), les règles de production s'appliquent toujours.
  */
 export function loadConfig(env: Record<string, string | undefined>): AppConfig {
-  const parsed = envSchema.safeParse({ ...env, DATABASE_URL: databaseUrl(env) });
+  const parsed = envSchema.safeParse({ ...env, DATABASE_URL: databaseUrl(env), MFA_ENCRYPTION_KEY: env.MFA_ENCRYPTION_KEY || undefined });
   if (!parsed.success) {
     const problems = parsed.error.issues.map((issue) => `${issue.path.join(".")} : ${issue.message}`).join(" ; ");
     throw new Error(`Configuration invalide (${problems}). Voir apps/api/.env.example.`);
@@ -101,6 +103,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   const missing: string[] = [];
   if (deployed && !origin) missing.push("APP_ORIGIN");
   if (deployed && !data.CSRF_SECRET) missing.push("CSRF_SECRET");
+  if (deployed && !data.MFA_ENCRYPTION_KEY) missing.push("MFA_ENCRYPTION_KEY");
   if ((data.SMTP_URL || data.SMTP_HOST) && !data.MAIL_FROM) missing.push("MAIL_FROM (exigée avec un serveur d'envoi)");
   if (data.SMTP_HOST && (!data.SMTP_USER || !data.SMTP_PASSWORD)) missing.push("SMTP_USER et SMTP_PASSWORD (exigées avec SMTP_HOST)");
   if (missing.length > 0) throw new Error(`Configuration invalide (manquantes : ${missing.join(", ")}). Voir apps/api/.env.example.`);
@@ -123,6 +126,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     secureCookies: appOrigin.startsWith("https://"),
     // Hors production seulement : clé aléatoire propre au processus (une seule instance locale).
     csrfSecret: data.CSRF_SECRET ?? randomBytes(32).toString("base64url"),
+    mfaEncryptionKey: data.MFA_ENCRYPTION_KEY ? Buffer.from(data.MFA_ENCRYPTION_KEY, "hex") : null,
     // Vercel écrase X-Forwarded-For avec l'adresse du client (anti-usurpation) : un saut de confiance.
     trustProxy: trust === "false" ? false : trust === "loopback" ? "loopback" : Number(trust),
     mail: { smtp, from: data.MAIL_FROM ?? null },

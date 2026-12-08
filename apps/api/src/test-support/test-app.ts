@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
+import { randomBytes } from "node:crypto";
 import { CSRF_HEADER } from "@netforge/contracts";
 import request from "supertest";
 import { inject } from "vitest";
@@ -9,6 +10,7 @@ import { Clock, FakeClock } from "../common/clock.js";
 import { type AppConfig, loadConfig } from "../config/app-config.js";
 import { MailTransport, MailUnavailableError, type OutgoingMail } from "../mail/mail.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { totp } from "../auth/mfa/crypto.js";
 
 /** Boîte d'envoi des tests : capture les courriers, peut simuler une panne. */
 export class FakeMailTransport extends MailTransport {
@@ -43,7 +45,7 @@ export interface TestApp {
 }
 
 export function testConfig(env: Record<string, string> = {}): AppConfig {
-  return loadConfig({ NODE_ENV: "test", DATABASE_URL: inject("testDatabaseUrl"), CSRF_SECRET: "s".repeat(48), APP_ORIGIN, ...env });
+  return loadConfig({ NODE_ENV: "test", DATABASE_URL: inject("testDatabaseUrl"), CSRF_SECRET: "s".repeat(48), MFA_ENCRYPTION_KEY: randomBytes(32).toString("hex"), APP_ORIGIN, ...env });
 }
 
 /** Application complète sur la base de test, horloge et courrier remplacés ; tables vidées. */
@@ -118,6 +120,15 @@ export async function signedIn(test: TestApp, email: string, password = PASSWORD
   expectStatus(login, 200);
   browser.csrf = (login.body as { csrfToken: string }).csrfToken;
   return browser;
+}
+
+export async function enableTestMfa(test: TestApp, browser: Browser, password = PASSWORD): Promise<{ secret: string; recoveryCodes: string[] }> {
+  const prepared = await browser.post("/api/auth/mfa/setup", { password });
+  expectStatus(prepared, 200);
+  const { setup, secret } = prepared.body as { setup: string; secret: string };
+  const enabled = await browser.post("/api/auth/mfa/enable", { setup, code: totp(secret, Math.floor(test.clock.now().getTime() / 30_000)) });
+  expectStatus(enabled, 200);
+  return { secret, recoveryCodes: (enabled.body as { recoveryCodes: string[] }).recoveryCodes };
 }
 
 export function expectStatus(response: request.Response, status: number): void {

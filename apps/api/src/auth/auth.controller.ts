@@ -2,20 +2,22 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res, UseGuards 
 import {
   credentialsRequestSchema,
   emailRequestSchema,
+  mfaCodeRequestSchema, mfaSetupRequestSchema, mfaConfirmRequestSchema, mfaRecoveryRequestSchema,
   tokenPasswordRequestSchema,
   type AcceptedResponse,
   type CsrfResponse,
   type DoneResponse,
   type SessionResponse,
   type SessionState,
+  type LoginResponse, type MfaSetupResponse, type MfaEnabledResponse, type MfaRecoveryResponse,
 } from "@netforge/contracts";
 import type { Request, Response } from "express";
 import { parseBody } from "../common/api-error.js";
 import type { User } from "../generated/prisma/client.js";
 import { CsrfService } from "../security/csrf.service.js";
-import { AccountGuard, ClientIp, CurrentUser } from "./account.guard.js";
+import { AccountGuard, ClientIp, CurrentSession, CurrentUser } from "./account.guard.js";
 import { AuthService, toAccount } from "./auth.service.js";
-import { SessionsService } from "./sessions.service.js";
+import { SessionsService, type ActiveSession } from "./sessions.service.js";
 
 const ACCEPTED: AcceptedResponse = { status: "accepted" };
 const DONE: DoneResponse = { status: "done" };
@@ -75,15 +77,44 @@ export class AuthController {
 
   @Post("login")
   @HttpCode(HttpStatus.OK)
-  async login(@Body() body: unknown, @ClientIp() ip: string, @Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<SessionResponse> {
+  async login(@Body() body: unknown, @ClientIp() ip: string, @Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<LoginResponse> {
     const { email, password } = parseBody(credentialsRequestSchema, body);
-    return this.auth.login(email, password, ip, response, { revoke: () => this.sessions.revokeRequestSession(request) });
+    return this.auth.login(email, password, ip, request, response);
+  }
+
+  @Post("mfa/login")
+  @HttpCode(HttpStatus.OK)
+  completeMfa(@Body() body: unknown, @ClientIp() ip: string, @Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<SessionResponse> {
+    return this.auth.completeMfa(request, response, parseBody(mfaCodeRequestSchema, body).code, ip);
+  }
+
+  @Post("mfa/setup")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AccountGuard)
+  setupMfa(@CurrentSession() session: ActiveSession, @Body() body: unknown, @ClientIp() ip: string): Promise<MfaSetupResponse> {
+    return this.auth.setupMfa(session, parseBody(mfaSetupRequestSchema, body).password, ip);
+  }
+
+  @Post("mfa/enable")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AccountGuard)
+  enableMfa(@CurrentSession() session: ActiveSession, @Body() body: unknown, @ClientIp() ip: string, @Res({ passthrough: true }) response: Response): Promise<MfaEnabledResponse> {
+    const { setup, code } = parseBody(mfaConfirmRequestSchema, body);
+    return this.auth.enableMfa(session, setup, code, ip, response);
+  }
+
+  @Post("mfa/recovery")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AccountGuard)
+  regenerateMfa(@CurrentUser() user: User, @Body() body: unknown, @ClientIp() ip: string): Promise<MfaRecoveryResponse> {
+    const { password, code } = parseBody(mfaRecoveryRequestSchema, body);
+    return this.auth.regenerateMfa(user, password, code, ip);
   }
 
   @Post("logout")
   @HttpCode(HttpStatus.OK)
   async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<DoneResponse> {
-    await this.sessions.revokeCurrent(request, response);
+    await this.auth.logout(request, response);
     return DONE;
   }
 

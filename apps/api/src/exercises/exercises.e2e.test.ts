@@ -2,7 +2,7 @@ import { EVALUATOR_VERSION, ENGINE_VERSION, switchLoopScenario, twoRoutersScenar
 import { addStaticRoute, setInterfaceIpv4, type CommandResult, type NfgDocument } from "@netforge/project";
 import { trainerCasesSchema } from "@netforge/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Browser, expectStatus, signedIn, startTestApp, type TestApp } from "../test-support/test-app.js";
+import { Browser, enableTestMfa, expectStatus, signedIn, startTestApp, type TestApp } from "../test-support/test-app.js";
 
 /*
  * Exercices du compte et évaluations notées par le serveur (phase 6) :
@@ -117,6 +117,8 @@ describe("exercices de l'auteur", () => {
     const owner = await signedIn(test, "proprietaire-fiches@exemple.test");
     const student = await signedIn(test, "eleve-fiches@exemple.test");
     const otherOwner = await signedIn(test, "autre-formateur-fiches@exemple.test");
+    await enableTestMfa(test, owner);
+    await enableTestMfa(test, otherOwner);
     expectStatus(await otherOwner.post("/api/classes", { name: "Autre classe" }), 201);
     const created = await owner.post("/api/classes", { name: "Cas pratiques" });
     expectStatus(created, 201);
@@ -148,6 +150,7 @@ describe("exercices de l'auteur", () => {
     const owner = await signedIn(test, "formateur@exemple.test");
     const student = await signedIn(test, "eleve@exemple.test");
     const stranger = await signedIn(test, "autre@exemple.test");
+    await enableTestMfa(test, owner);
     const { code: evaluation } = await publishAs(owner);
     const created = await owner.post("/api/classes", { name: "Réseaux" });
     expectStatus(created, 201);

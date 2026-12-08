@@ -35,6 +35,7 @@ export type TokenPasswordRequest = z.infer<typeof tokenPasswordRequestSchema>;
 export const accountSchema = z.strictObject({
   id: z.uuid(),
   email: z.string(),
+  mfaEnabled: z.boolean().default(false),
 });
 export type Account = z.infer<typeof accountSchema>;
 
@@ -45,6 +46,21 @@ export type CsrfResponse = z.infer<typeof csrfResponseSchema>;
 /** Réponse de connexion : compte et jeton CSRF renouvelé. */
 export const sessionResponseSchema = z.strictObject({ account: accountSchema, csrfToken: z.string().min(1) });
 export type SessionResponse = z.infer<typeof sessionResponseSchema>;
+
+export const loginResponseSchema = z.union([sessionResponseSchema, z.strictObject({ status: z.literal("mfa-required") })]);
+export type LoginResponse = z.infer<typeof loginResponseSchema>;
+
+const mfaCode = z.string().trim().min(1).max(64);
+export const mfaCodeRequestSchema = z.strictObject({ code: mfaCode });
+export const mfaSetupRequestSchema = z.strictObject({ password });
+export const mfaRecoveryRequestSchema = z.strictObject({ password, code: mfaCode });
+export const mfaConfirmRequestSchema = z.strictObject({ setup: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/), code: mfaCode });
+export const mfaSetupResponseSchema = z.strictObject({ setup: z.string(), secret: z.string(), uri: z.string().startsWith("otpauth://totp/") });
+export const mfaRecoveryResponseSchema = z.strictObject({ recoveryCodes: z.array(z.string()).length(8) });
+export const mfaEnabledResponseSchema = sessionResponseSchema.extend(mfaRecoveryResponseSchema.shape);
+export type MfaSetupResponse = z.infer<typeof mfaSetupResponseSchema>;
+export type MfaRecoveryResponse = z.infer<typeof mfaRecoveryResponseSchema>;
+export type MfaEnabledResponse = z.infer<typeof mfaEnabledResponseSchema>;
 
 /** État de la session (GET /api/auth/session) : compte connecté ou null, et jeton CSRF de la session ou de la pré-session. */
 export const sessionStateSchema = z.strictObject({ account: accountSchema.nullable(), csrfToken: z.string().min(1) });

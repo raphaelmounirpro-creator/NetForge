@@ -3,8 +3,9 @@ import { Link, navigate } from "../app/router";
 import { Button } from "../components/ui/Button";
 import { Notice } from "../components/ui/Notice";
 import { Tabs } from "../components/ui/Tabs";
+import { TextField } from "../components/ui/TextField";
 import { fill, messages } from "../i18n";
-import { register, signIn } from "../features/account/actions";
+import { cancelMfaSignIn, finishMfaSignIn, register, signIn } from "../features/account/actions";
 import { errorCode } from "../features/account/api";
 import { AuthLayout } from "../features/account/AuthLayout";
 import { apiErrorText } from "../features/account/errors";
@@ -31,6 +32,8 @@ function GuestAccess() {
 function AccountForm({ tab }: { tab: Tab }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfa, setMfa] = useState(false);
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ code: string; text: string } | null>(null);
   const store = useAccountStore.getState;
@@ -47,7 +50,12 @@ function AccountForm({ tab }: { tab: Tab }) {
         navigate("/verifier-email");
         return;
       }
-      await signIn(email, password);
+      if (mfa) await finishMfaSignIn(code);
+      else if (await signIn(email, password) === "mfa-required") {
+        setPassword("");
+        setMfa(true);
+        return;
+      }
       const destination = store().returnTo ?? "/projets";
       store().setReturnTo(null);
       navigate(destination);
@@ -58,6 +66,30 @@ function AccountForm({ tab }: { tab: Tab }) {
       setBusy(false);
     }
   };
+
+  async function restartMfa(): Promise<void> {
+    setBusy(true);
+    try {
+      await cancelMfaSignIn();
+      setMfa(false);
+      setCode("");
+      setError(null);
+    } catch (caught) {
+      setError({ code: errorCode(caught), text: apiErrorText(caught) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (mfa) return (
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4 pt-5" aria-busy={busy}>
+      <p className="text-sm text-text">{messages.mfa.loginIntro}</p>
+      <TextField autoFocus label={messages.mfa.code} name="code" required maxLength={64} autoComplete="one-time-code" spellCheck={false} value={code} onChange={(event) => { setCode(event.target.value); }} />
+      {error && <Notice tone="danger"><span role="alert">{error.text}</span></Notice>}
+      <Button type="submit" variant="primary" busy={busy}>{messages.mfa.verify}</Button>
+      <Button type="button" disabled={busy} onClick={() => { void restartMfa(); }}>{messages.mfa.startOver}</Button>
+    </form>
+  );
 
   const passwordError = error && PASSWORD_ERRORS.has(error.code) ? error.text : null;
   const formError = error && !passwordError ? error : null;

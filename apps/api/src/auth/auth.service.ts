@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable, Logger } from "@nestjs/common";
-import type { Account } from "@netforge/contracts";
-import type { Response } from "express";
+import type { Account, LoginResponse, MfaEnabledResponse, MfaRecoveryResponse, MfaSetupResponse, SessionResponse } from "@netforge/contracts";
+import type { Request, Response } from "express";
 import { apiError } from "../common/api-error.js";
 import { Clock } from "../common/clock.js";
 import { APP_CONFIG, type AppConfig } from "../config/app-config.js";
@@ -13,10 +13,11 @@ import { RateLimitService, type RateRule } from "../security/rate-limit.service.
 import { resendRule, RULES } from "../security/rules.js";
 import { maskEmail, normalizeEmail, type NormalizedEmail } from "./email.js";
 import { checkPasswordPolicy, hashPassword, verifyPassword } from "./password.js";
-import { SessionsService } from "./sessions.service.js";
+import { MfaService } from "./mfa/mfa.service.js";
+import { SessionsService, type ActiveSession } from "./sessions.service.js";
 import { TokensService } from "./tokens.service.js";
 
-export const toAccount = (user: User): Account => ({ id: user.id, email: user.email });
+export const toAccount = (user: User): Account => ({ id: user.id, email: user.email, mfaEnabled: user.mfaSecret !== null });
 
 /**
  * Parcours de compte (spécification §14, OWASP). Réponses publiques
@@ -34,6 +35,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly tokens: TokensService,
     private readonly sessions: SessionsService,
+    private readonly mfa: MfaService,
     private readonly mail: MailService,
     private readonly limits: RateLimitService,
     private readonly csrf: CsrfService,
@@ -138,7 +140,7 @@ export class AuthService {
     const { user, tokenId } = inspection;
     await this.checkPasswordAttempt(user, password, ip, "auth.password-mismatch");
     await this.prisma.$transaction(async (tx) => {
-      if (!(await this.tokens.consume(tx, tokenId))) throw apiError(HttpStatus.BAD_REQUEST, "auth.token-consumed");
+      if (!(await this.tokens.consume(tx, tokenId, user))) throw apiError(HttpStatus.BAD_REQUEST, "auth.token-consumed");
       await tx.user.update({ where: { id: user.id }, data: { emailVerifiedAt: user.emailVerifiedAt ?? this.clock.now() } });
       // Les autres liens de validation encore valides deviennent inutiles.
       await tx.emailToken.updateMany({ where: { userId: user.id, purpose: "VERIFY_EMAIL", consumedAt: null }, data: { consumedAt: this.clock.now() } });
@@ -159,7 +161,7 @@ export class AuthService {
     this.policy(password, user.emailKey);
     const passwordHash = await hashPassword(password);
     await this.prisma.$transaction(async (tx) => {
-      if (!(await this.tokens.consume(tx, tokenId))) throw apiError(HttpStatus.BAD_REQUEST, "auth.token-consumed");
+      if (!(await this.tokens.consume(tx, tokenId, user))) throw apiError(HttpStatus.BAD_REQUEST, "auth.token-consumed");
       await tx.user.update({
         where: { id: user.id },
         data: { passwordHash, credentialsVersion: { increment: 1 }, emailVerifiedAt: this.clock.now() },
@@ -194,7 +196,7 @@ export class AuthService {
     throw apiError(failure === "auth.invalid-credentials" ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_REQUEST, failure);
   }
 
-  async login(rawEmail: string, password: string, ip: string, response: Response, previous: { revoke: () => Promise<void> }): Promise<{ account: Account; csrfToken: string }> {
+  async login(rawEmail: string, password: string, ip: string, request: Request, response: Response): Promise<LoginResponse> {
     const normalized = normalizeEmail(rawEmail);
     const user = normalized ? await this.prisma.user.findUnique({ where: { emailKey: normalized.key } }) : null;
     await this.checkPasswordAttempt(user, password, ip, "auth.invalid-credentials");
@@ -202,9 +204,47 @@ export class AuthService {
     // Seul qui connaît le mot de passe apprend que l'adresse n'est pas validée.
     if (!user.emailVerifiedAt) throw apiError(HttpStatus.FORBIDDEN, "auth.email-not-verified");
     // Renouvellement : une éventuelle session précédente (autre compte) est révoquée.
-    await previous.revoke();
-    const secret = await this.sessions.open(response, user.id);
+    await this.sessions.revokeRequestSession(request);
+    await this.mfa.cancelLogin(request, response);
+    if (user.mfaSecret) {
+      this.sessions.clear(response);
+      await this.mfa.startLogin(response, user);
+      return { status: "mfa-required" };
+    }
+    return this.sessionResponse(response, user, false);
+  }
+
+  private async sessionResponse(response: Response, user: User, mfaVerified: boolean): Promise<SessionResponse> {
+    const secret = await this.sessions.open(response, user, mfaVerified);
     return { account: toAccount(user), csrfToken: this.csrf.issueForSession(secret) };
+  }
+
+  async completeMfa(request: Request, response: Response, code: string, ip: string): Promise<SessionResponse> {
+    const user = await this.mfa.completeLogin(request, code, ip);
+    this.mfa.clearLogin(response);
+    await this.sessions.revokeRequestSession(request);
+    return this.sessionResponse(response, user, true);
+  }
+
+  async setupMfa(session: ActiveSession, password: string, ip: string): Promise<MfaSetupResponse> {
+    await this.checkPasswordAttempt(session.user, password, ip, "auth.password-mismatch");
+    return this.mfa.setup(session);
+  }
+
+  async enableMfa(session: ActiveSession, setup: string, code: string, ip: string, response: Response): Promise<MfaEnabledResponse> {
+    const { user, recoveryCodes } = await this.mfa.enable(session, setup, code, ip);
+    this.mfa.clearLogin(response);
+    return { ...await this.sessionResponse(response, user, true), recoveryCodes };
+  }
+
+  async regenerateMfa(user: User, password: string, code: string, ip: string): Promise<MfaRecoveryResponse> {
+    await this.checkPasswordAttempt(user, password, ip, "auth.password-mismatch");
+    return { recoveryCodes: await this.mfa.regenerate(user, code, ip) };
+  }
+
+  async logout(request: Request, response: Response): Promise<void> {
+    await this.mfa.cancelLogin(request, response);
+    await this.sessions.revokeCurrent(request, response);
   }
 
   // ---------------------------------------------------------------- Récupération
@@ -235,9 +275,10 @@ export class AuthService {
     this.policy(password, user.emailKey);
     const passwordHash = await hashPassword(password);
     await this.prisma.$transaction(async (tx) => {
-      if (!(await this.tokens.consume(tx, tokenId))) throw apiError(HttpStatus.BAD_REQUEST, "auth.token-consumed");
+      if (!(await this.tokens.consume(tx, tokenId, user))) throw apiError(HttpStatus.BAD_REQUEST, "auth.token-consumed");
       await tx.user.update({ where: { id: user.id }, data: { passwordHash, credentialsVersion: { increment: 1 } } });
       await tx.session.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: this.clock.now() } });
+      await tx.mfaChallenge.deleteMany({ where: { userId: user.id } });
     });
     // Notification après coup : son échec n'annule pas le changement déjà effectué (journalisé sans adresse complète).
     try {

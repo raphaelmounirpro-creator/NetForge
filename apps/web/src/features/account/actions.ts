@@ -1,4 +1,4 @@
-import { acceptedResponseSchema, doneResponseSchema, sessionResponseSchema } from "@netforge/contracts";
+import { acceptedResponseSchema, doneResponseSchema, loginResponseSchema, sessionResponseSchema } from "@netforge/contracts";
 import { fill, messages } from "../../i18n";
 import { projectService } from "../lab/services";
 import { apiRequest } from "./api";
@@ -12,9 +12,20 @@ export async function register(email: string, password: string): Promise<void> {
   await apiRequest("POST", "/auth/register", acceptedResponseSchema, { email, password });
 }
 
-export async function signIn(email: string, password: string): Promise<void> {
-  const session = await apiRequest("POST", "/auth/login", sessionResponseSchema, { email, password });
+export async function signIn(email: string, password: string): Promise<"signed-in" | "mfa-required"> {
+  const session = await apiRequest("POST", "/auth/login", loginResponseSchema, { email, password });
+  if ("status" in session) return session.status;
   useAccountStore.getState().signedIn(session.account);
+  return "signed-in";
+}
+
+export async function finishMfaSignIn(code: string): Promise<void> {
+  const session = await apiRequest("POST", "/auth/mfa/login", sessionResponseSchema, { code });
+  useAccountStore.getState().signedIn(session.account);
+}
+
+export async function cancelMfaSignIn(): Promise<void> {
+  await apiRequest("POST", "/auth/logout", doneResponseSchema, {});
 }
 
 /** Déconnexion : projets du compte enregistrés puis fermés (aucune donnée privée affichée ensuite), session révoquée côté serveur. */

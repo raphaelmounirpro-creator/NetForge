@@ -2,6 +2,7 @@
 // PostgreSQL embarqué (54330), boîte de courrier (SMTP 1026, HTTP 8026) et API (3100).
 
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { startTestDatabase } from "../src/test-support/test-database.ts";
@@ -55,6 +56,7 @@ export async function startE2eStack() {
         DATABASE_URL: database.url,
         APP_ORIGIN: `http://localhost:${String(E2E_PORTS.web)}`,
         CSRF_SECRET: "e2e-".repeat(12),
+        MFA_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
         SMTP_URL: `smtp://localhost:${String(E2E_PORTS.smtp)}`,
         MAIL_FROM: "NetForge (essais) <netforge@localhost>",
         TRUST_PROXY: "loopback",

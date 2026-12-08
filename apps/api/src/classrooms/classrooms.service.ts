@@ -15,19 +15,24 @@ const notFound = () => apiError(HttpStatus.NOT_FOUND, "class.not-found");
 const tooMany = () => apiError(HttpStatus.CONFLICT, "class.limit");
 const trainerCases = trainerCasesSchema.parse(trainerCatalog);
 
+function requireMfa(user: User): void {
+  if (!user.mfaSecret) throw apiError(HttpStatus.FORBIDDEN, "auth.mfa-required");
+}
+
 @Injectable()
 export class ClassroomsService {
   constructor(private readonly prisma: PrismaService, private readonly clock: Clock) {}
 
   async list(user: User): Promise<ClassSummary[]> {
     const rows = await this.prisma.classroom.findMany({
-      where: { OR: [{ ownerId: user.id }, { members: { some: { emailKey: user.emailKey } } }] },
+      where: { OR: [...(user.mfaSecret ? [{ ownerId: user.id }] : []), { members: { some: { emailKey: user.emailKey } } }] },
       select: { id: true, name: true, ownerId: true }, orderBy: [{ name: "asc" }, { id: "asc" }], take: 200,
     });
     return rows.map(({ id, name, ownerId }) => ({ id, name, role: ownerId === user.id ? "trainer" : "learner" }));
   }
 
   async create(user: User, name: string): Promise<ClassSummary> {
+    requireMfa(user);
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
       if (await tx.classroom.count({ where: { ownerId: user.id } }) >= MAX_CLASSROOMS) throw tooMany();
@@ -36,16 +41,17 @@ export class ClassroomsService {
     });
   }
 
-  private async lockOwned(tx: Prisma.TransactionClient, ownerId: string, id: string) {
+  private async lockOwned(tx: Prisma.TransactionClient, owner: User, id: string) {
     if (!UUID.test(id)) throw notFound();
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM classrooms WHERE id = ${id}::uuid AND owner_id = ${ownerId}::uuid FOR UPDATE`;
+      SELECT id FROM classrooms WHERE id = ${id}::uuid AND owner_id = ${owner.id}::uuid FOR UPDATE`;
     if (rows.length === 0) throw notFound();
+    requireMfa(owner);
   }
 
   async member(owner: User, id: string, rawEmail: string, grant: boolean): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      await this.lockOwned(tx, owner.id, id);
+      await this.lockOwned(tx, owner, id);
       const recipient = normalizeEmail(rawEmail);
       if (!recipient || recipient.key === owner.emailKey) throw apiError(HttpStatus.BAD_REQUEST, "class.invalid-member");
       const scope = { classroomId: id, emailKey: recipient.key };
@@ -62,7 +68,7 @@ export class ClassroomsService {
 
   async assign(owner: User, id: string, code: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      await this.lockOwned(tx, owner.id, id);
+      await this.lockOwned(tx, owner, id);
       const publication = await tx.publication.findFirst({ where: { code, ownerId: owner.id, closedAt: null }, select: { id: true } });
       if (!publication) throw apiError(HttpStatus.NOT_FOUND, "evaluation.not-found");
       const scope = { classroomId: id, publicationId: publication.id };
@@ -90,6 +96,7 @@ export class ClassroomsService {
     }));
     const response = { id, name: row.name, role, assignments } as const;
     if (role === "learner") return { ...response, members: [], grades: [] };
+    requireMfa(user);
 
     const members = row.members.map(({ emailKey }) => emailKey);
     const attempts = await this.prisma.attempt.findMany({
@@ -118,6 +125,7 @@ export class ClassroomsService {
     if (!UUID.test(id)) throw notFound();
     const owned = await this.prisma.classroom.findFirst({ where: { id, ownerId: user.id }, select: { id: true } });
     if (!owned) throw notFound();
+    requireMfa(user);
     return trainerCases;
   }
 }
