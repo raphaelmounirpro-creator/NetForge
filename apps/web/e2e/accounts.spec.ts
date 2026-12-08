@@ -127,6 +127,7 @@ test("partage privé entre deux comptes, téléchargement et révocation", async
 test("inscription, validation par courrier, connexion, projet du compte relu depuis un autre navigateur", async ({ page, browser }) => {
   const email = uniqueEmail();
   await register(page, email);
+  await expect(page.getByText("Si vous ne voyez pas l’e-mail de confirmation, vérifiez votre dossier Spam (courriers indésirables).", { exact: true })).toBeVisible();
   // Avant validation : aucune session, message explicite.
   await page.goto("/connexion");
   await page.getByLabel("Adresse e-mail").fill(email);

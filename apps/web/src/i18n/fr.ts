@@ -60,7 +60,7 @@ export const fr = {
     verifyTitle: "Vérifiez votre adresse e-mail",
     verifyBody: "Si l'adresse {email} peut être utilisée, un lien de confirmation vient d'y être envoyé. Ouvrez-le, puis confirmez avec votre mot de passe. Le lien est valable 24 heures.",
     verifyBodyGeneric: "Ouvrez le lien de confirmation reçu par e-mail, puis confirmez avec votre mot de passe. Le lien est valable 24 heures.",
-    verifyDelivery: "Le courrier a été remis au serveur d'envoi ; sa réception n'est pas garantie. Pensez à vérifier les courriers indésirables.",
+    verifyCheckSpam: "Si vous ne voyez pas l’e-mail de confirmation, vérifiez votre dossier Spam (courriers indésirables).",
     resend: "Renvoyer le lien",
     resendWait: "Renvoyer le lien (possible dans {seconds} s)",
     resent: "Si un compte en attente correspond à cette adresse, un nouveau lien vient d'être envoyé.",

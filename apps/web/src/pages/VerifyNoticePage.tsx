@@ -50,7 +50,7 @@ export function VerifyNoticePage() {
     <AuthLayout>
       <h1 className="text-2xl font-semibold text-text">{t.verifyTitle}</h1>
       <p className="mt-3 text-text">{pendingEmail ? fill(t.verifyBody, { email: pendingEmail }) : t.verifyBodyGeneric}</p>
-      <p className="mt-2 text-sm text-text-muted">{t.verifyDelivery}</p>
+      <Notice tone="info" title={t.verifyCheckSpam} className="mt-4" />
       <form noValidate onSubmit={(event) => void resend(event)} className="mt-6 flex flex-col gap-4" aria-busy={busy}>
         <EmailField
           label={t.email}
