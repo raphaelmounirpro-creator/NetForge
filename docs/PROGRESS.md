@@ -1,6 +1,14 @@
 # Suivi d'avancement
 
-## Reprise de Telecom réseau — phase 3 en prévisualisation protégée · 2026-12-08
+## Reprise de Telecom réseau — phase 4 terminée localement · 2026-12-08
+
+- **Parcours** accueille trois leçons Cisco guidées, les laboratoires FortiGate et Meraki MX, le TP Wi-Fi invités et sa variante de dépannage. Chaque leçon Cisco demande d’observer, d’émettre une hypothèse, de relever le préfixe, de corriger dans la console, de retester puis d’expliquer.
+- Le TP vérifie l’association au VLAN 30, HTTPS sur TCP 443 en IPv4, le ping en IPv6, l’accès Internet du LAN et l’isolement. La variante combine le VLAN absent du trunk, le SSID associé au LAN et la règle permissive. Le journal distingue le refus sur le trunk du refus par la politique IPv4.
+- Le format d’exercice v6 reprend les indices progressifs et leur pénalité. Le moteur 0.45.0 rejoue l’association Wi-Fi avant les contrôles qui en dépendent. [Comparaison des commandes et limites du TP](protocols/tp-telecom.md)
+- Edge a validé 126 parcours généraux, dont trois relancés après des rechargements pendant le développement. Les sept parcours hors ligne et les sept parcours de compte ont réussi. Les nouveaux parcours obtiennent 100/100 pour la passerelle, 90/100 pour le TP après deux indices et 100/100 pour la variante après les trois corrections.
+- `pnpm check` a réussi avec 1 195 tests et les builds, dont le build API relancé après l’arrêt du serveur de comptes sur Windows.
+
+## Reprise de Telecom réseau — phase 3 validée en prévisualisation protégée · 2026-12-08
 
 - Les introductions RJ45, PoE, fibre/FTTH, caméras IP et alarmes/accès présentent chacune un cas fictif avec des relevés, des mesures à effectuer et quatre variantes. Les cas RJ45, PoE et FTTH ouvrent un projet de laboratoire qui reproduit respectivement une passerelle hors sous-réseau, un budget de 240 W dépassé et une perte optique mesurable.
 - Depuis **Classes**, le lien **Ouvrir les fiches formateur** donne accès aux corrigés, aux barèmes sur 10 et aux pièges fréquents. L’API vérifie à chaque demande que le compte possède la classe. [Décision D-095](DECISIONS.md#d-095--énoncés-publics-et-fiches-formateur-des-cas-professionnels-2026-12-07)

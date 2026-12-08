@@ -1,6 +1,6 @@
 import { addStaticRoute, setDefaultGateway, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
-import { evaluateCriteria, maxScore, parseExercise, pingObserved, sameNetwork, type Criterion } from "./exercise.js";
+import { currentScore, evaluateCriteria, maxScore, newProgress, parseExercise, pingObserved, sameNetwork, type Criterion } from "./exercise.js";
 import { appsScenario, dhcpScenario, twoRoutersScenario } from "./scenarios.js";
 import type { PingView } from "./views.js";
 
@@ -135,6 +135,15 @@ describe("format des exercices", () => {
     const result = parseExercise(minimal);
     expect(result.ok).toBe(true);
     if (result.ok) expect(maxScore(result.exercise)).toBe(40);
+  });
+
+  it("migre la version 5 sans dévoiler d’indice ni changer son coût", () => {
+    const loaded = parseExercise({ ...minimal, version: 5, hints: ["Lire les routes.", "Comparer les prochains sauts."] });
+    if (!loaded.ok) throw new Error("Échec de la migration de l’exercice v5");
+    expect(loaded.exercise).toMatchObject({ version: 6, hints: ["Lire les routes.", "Comparer les prochains sauts."], hintPenalty: 5 });
+    const progress = newProgress(loaded.exercise);
+    expect(progress.hintsShown).toBe(0);
+    expect(currentScore(loaded.exercise, { ...progress, hintsShown: 2, earned: [40, 0] })).toBe(30);
   });
 
   it("refuse un exercice mal formé ou dont le projet est invalide", () => {

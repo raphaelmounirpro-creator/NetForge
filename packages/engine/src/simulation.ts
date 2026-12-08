@@ -5880,8 +5880,13 @@ export class Simulation {
     // Diffusion limitée au VLAN : ports actifs qui le transportent, sauf le port d'entrée.
     const outPorts = device.ports.filter(
       (port) => {
+        if (port === ingress || !this.switchPortUp(port) || !this.stpForwards(device, port)) return false;
         const switchport = this.switchportOf(device, port);
-        return port !== ingress && this.switchPortUp(port) && (switchport === null || carriesVlan(switchport, vlan)) && this.stpForwards(device, port);
+        if (switchport === null || carriesVlan(switchport, vlan)) return true;
+        if (switchport.mode === "trunk" && port.linkId !== null) {
+          this.emit("vlan.egress-not-allowed", { vlan, linkId: port.linkId }, { device, port, exchange, pdu: frame });
+        }
+        return false;
       },
     );
     this.emit(code, { mac: frame.destination, outPorts: outPorts.map((port) => port.portId).join(", "), count: outPorts.length, vlan }, {

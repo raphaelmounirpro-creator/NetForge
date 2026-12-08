@@ -1,6 +1,6 @@
 import { parseNfgValue, type Issue, type NfgDocument } from "@netforge/project";
 import { z } from "zod";
-import { sameDecibel, sameNetwork, measurementConformity, type Criterion, type Exercise, type ExerciseStep, type ObservationCheck } from "./exercise.js";
+import { evaluateCriteria, sameDecibel, sameNetwork, measurementConformity, type Criterion, type Exercise, type ExerciseStep, type ObservationCheck } from "./exercise.js";
 import { analyzeOptics, measurePower, type OpticalStatus } from "./optics.js";
 import { analyzePon } from "./pon.js";
 import { createSimulation } from "./simulation.js";
@@ -390,6 +390,10 @@ function connectionCheck(doc: NfgDocument, criterion: Extract<Criterion, { kind:
 }
 
 function criterionCheck(doc: NfgDocument, criterion: Criterion, optics: () => ReturnType<typeof analyzeOptics>): CheckOutcome {
+  if (("wifi" in criterion && criterion.wifi) || ("firewallDeny" in criterion && criterion.firewallDeny)) {
+    const outcome = evaluateCriteria(doc, [criterion]);
+    return outcome.ok ? { ok: true, passed: outcome.results[0]?.passed === true } : outcome;
+  }
   if (criterion.kind === "connection-succeeds" || criterion.kind === "connection-fails") return connectionCheck(doc, criterion);
   if (criterion.kind === "ont-operational") {
     return { ok: true, passed: analyzePon(doc, optics()).onts.some((ont) => ont.ontId === criterion.ont && ont.state === "O5") };

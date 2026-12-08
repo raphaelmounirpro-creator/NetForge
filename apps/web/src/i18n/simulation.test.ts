@@ -119,6 +119,7 @@ function allScenarios() {
       { type: "ping", deviceId: "pc1", destination: VLAN_SCENARIO.pc3, count: 1 },
       { type: "ping", deviceId: "pc1", destination: VLAN_SCENARIO.pc2, count: 1 },
     ]),
+    run(vlanScenario({ trunkAllowed: [20] }), [{ type: "ping", deviceId: "pc1", destination: VLAN_SCENARIO.pc3, count: 1 }]),
     run(ok(setSwitchport(vlanScenario({ trunkAllowed: "all" }), { deviceId: "sw2", portId: "ge24", switchport: { mode: "trunk", nativeVlan: 1, allowedVlans: [20] } })).document, [
       { type: "ping", deviceId: "pc1", destination: VLAN_SCENARIO.pc3, count: 1 },
     ]),
@@ -159,7 +160,7 @@ describe("textes de la trace", () => {
     }
     // Les scénarios couvrent l'essentiel des codes (les autres sont vérifiés par leur gabarit).
     expect(seen.size).toBeGreaterThan(40);
-    for (const code of ["vlan.tagged-dropped", "vlan.not-allowed", "vlan.no-subinterface", "nic.tagged-dropped", "stp.discarded", "stp.port-state", "stp.topology-change"]) expect(seen, code).toContain(code);
+    for (const code of ["vlan.tagged-dropped", "vlan.not-allowed", "vlan.egress-not-allowed", "vlan.no-subinterface", "nic.tagged-dropped", "stp.discarded", "stp.port-state", "stp.topology-change"]) expect(seen, code).toContain(code);
   });
 
   it("prévoit un gabarit pour chaque code de trace", () => {

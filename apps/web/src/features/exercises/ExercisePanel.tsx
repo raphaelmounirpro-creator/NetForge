@@ -166,7 +166,7 @@ function FixStep({ project, step, succeed, fail }: StepProps<"fix">) {
   const verify = () => {
     const evaluation = evaluateCriteria(project.document, step.criteria);
     if (!evaluation.ok) {
-      fail(evaluation.issues.map(formatIssue));
+      fail("issues" in evaluation ? evaluation.issues.map(formatIssue) : [t.criterionLimit]);
       return;
     }
     const failing = evaluation.results.filter((result) => !result.passed);
@@ -177,7 +177,9 @@ function FixStep({ project, step, succeed, fail }: StepProps<"fix">) {
     fail([
       t.fixFailed,
       ...failing.map(({ criterion, opticalStatus, activation, replies, sent, connection }) =>
-        criterion.kind === "connection-succeeds" || criterion.kind === "connection-fails"
+        "firewallDeny" in criterion && criterion.firewallDeny
+          ? fill(t.explicitDenyMissing, { firewall: nameOf(criterion.firewallDeny), from: nameOf(criterion.from), to: criterion.to })
+          : criterion.kind === "connection-succeeds" || criterion.kind === "connection-fails"
           ? fill(t.criteria[criterion.kind], {
               protocol: criterion.protocol.toUpperCase(),
               from: nameOf(criterion.from),

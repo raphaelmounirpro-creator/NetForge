@@ -114,6 +114,7 @@ export const TRACE_CODES = [
   // VLAN 802.1Q
   "vlan.tagged-dropped",
   "vlan.not-allowed",
+  "vlan.egress-not-allowed",
   "switch.mac-limit",
   "switch.dhcp-untrusted",
   "switch.arp-binding",

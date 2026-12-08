@@ -1,6 +1,6 @@
 import { disconnect, repair, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
-import { evaluateCriteria, measurementConformity, measurementObserved, parseExercise, sameDecibel } from "./exercise.js";
+import { EXERCISE_VERSION, evaluateCriteria, measurementConformity, measurementObserved, parseExercise, sameDecibel } from "./exercise.js";
 import { measurePower } from "./optics.js";
 import { ftthScenario } from "./scenarios.js";
 
@@ -81,13 +81,11 @@ describe("format des exercices, version 2", () => {
     hintPenalty: 5,
   });
 
-  it("accepte les mesures optiques et reste compatible avec la version 1 ; les versions 3 (PON), 4 (connexions) et 5 (pare-feu) les acceptent aussi, la 6 n'existe pas", () => {
-    expect(parseExercise(exercise(2)).ok).toBe(true);
-    expect(parseExercise(exercise(1)).ok).toBe(true);
-    expect(parseExercise(exercise(3)).ok).toBe(true);
-    expect(parseExercise(exercise(4)).ok).toBe(true);
-    expect(parseExercise(exercise(5)).ok).toBe(true);
-    expect(parseExercise(exercise(6)).ok).toBe(false);
+  it("accepte toutes les versions migrables et refuse une version future", () => {
+    for (let version = 1; version <= EXERCISE_VERSION; version += 1) {
+      expect(parseExercise(exercise(version))).toMatchObject({ ok: true, exercise: { version: EXERCISE_VERSION } });
+    }
+    expect(parseExercise(exercise(EXERCISE_VERSION + 1)).ok).toBe(false);
   });
 
   it("refuse une tolérance nulle ou une mesure sans sens", () => {

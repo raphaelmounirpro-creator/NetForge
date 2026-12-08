@@ -348,11 +348,14 @@ describe("fonctions autorisées", () => {
 });
 
 describe("limites d'évaluation", () => {
-  it("donnent un diagnostic, jamais une note, quand une tempête de diffusion dépasse le budget d'événements", () => {
+  it.each([
+    { kind: "ping-succeeds", from: "pc1", to: "192.168.1.11" },
+    { kind: "ping-fails", from: "pc1", to: "192.168.1.11", firewallDeny: "fw1" },
+  ] as const)("signalent une tempête de diffusion qui dépasse le budget pour $kind", (criterion) => {
     const loop = switchLoopScenario();
     const stormy = exerciseOn(loop, {
       allowed: ["simulation"],
-      steps: [{ kind: "fix", title: "Joindre PC2", instruction: "Rétablissez l'échange.", criteria: [{ kind: "ping-succeeds", from: "pc1", to: "192.168.1.11" }], points: 10 }],
+      steps: [{ kind: "fix", title: "Joindre PC2", instruction: "Rétablissez l'échange.", criteria: [criterion], points: 10 }],
       hints: [],
     });
     const grade = gradeSubmission(stormy, loop, [], 0);

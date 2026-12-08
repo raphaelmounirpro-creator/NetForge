@@ -8,12 +8,15 @@ import { trajetInterrompu } from "./trajetInterrompu";
 import { vlanAbsent } from "./vlanAbsent";
 import { configurationCases } from "./configurationCases";
 import { modemSansSignal } from "./modemSansSignal";
+import { ciscoLessons } from "./ciscoLessons";
+import { securityLabs } from "./securityLabs";
 
 /**
  * Exercices embarqués, validés au chargement comme toute donnée externe :
  * un exercice invalide n'est pas proposé (son identifiant est signalé).
  */
-const RAW: readonly unknown[] = [configurationCases[0], retourManquant, trajetInterrompu, paireOuverte, voisinIpv6, connecteurSale, modemSansSignal, vlanAbsent, ...configurationCases.slice(1)];
+const RAW: readonly unknown[] = [configurationCases[0], retourManquant, trajetInterrompu, paireOuverte, voisinIpv6, connecteurSale,
+  modemSansSignal, vlanAbsent, ...configurationCases.slice(1), ...ciscoLessons, ...securityLabs];
 
 export const exercises: readonly Exercise[] = RAW.flatMap((raw) => {
   const parsed = parseExercise(raw);

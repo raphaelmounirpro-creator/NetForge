@@ -15,7 +15,8 @@ export function supportsIpv6Port(model: DeviceModelId, portId: string): boolean 
   if (model.startsWith("CAMPUS-")) return ipv6Vlan(portId) !== null;
   const kind = getModel(model).kind;
   const medium = findPort(model, portId)?.medium;
-  return (kind === "pc" || kind === "router") && (medium === "rj45" || medium === "sfp");
+  return (kind === "pc" && medium === "wifi") ||
+    ((kind === "pc" || kind === "router") && (medium === "rj45" || medium === "sfp"));
 }
 
 export interface Ipv6Interface {

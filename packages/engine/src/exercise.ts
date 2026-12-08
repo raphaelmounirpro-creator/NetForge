@@ -24,9 +24,11 @@ import type { ConnectionStatus, PingView } from "./views.js";
  * versions 1 à 3 restent valides telles quelles.
  * Version 5 (phase 10) : fonction autorisée « firewall » (zones, objets et
  * politiques des pare-feu). Les versions 1 à 4 restent valides telles quelles.
+ * Version 6 : diagnostic autonome avec les indices existants et critères
+ * rejouables après association Wi-Fi, dont le refus explicite du pare-feu.
  */
 export const EXERCISE_FORMAT = "netforge-exercise";
-export const EXERCISE_VERSION = 5;
+export const EXERCISE_VERSION = 6;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const identifier = z.string().regex(/^[a-z0-9-]{1,64}$/);
@@ -34,17 +36,18 @@ const identifier = z.string().regex(/^[a-z0-9-]{1,64}$/);
 const deviceRef = idSchema;
 const ipv4 = z.string().max(15);
 const pingDestination = z.union([ipv4, z.string().max(45).refine(isIpv6Unicast)]);
+const wifiSetup = z.strictObject({ ssid: text(32), passphrase: text(63).nullable(), vlan: z.int().min(1).max(4094) }).optional();
 
 export const criterionSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("ping-succeeds"), from: deviceRef, to: pingDestination }),
-  z.strictObject({ kind: z.literal("ping-fails"), from: deviceRef, to: pingDestination }),
+  z.strictObject({ kind: z.literal("ping-succeeds"), from: deviceRef, to: pingDestination, wifi: wifiSetup }),
+  z.strictObject({ kind: z.literal("ping-fails"), from: deviceRef, to: pingDestination, wifi: wifiSetup, firewallDeny: deviceRef.optional() }),
   /** Le bilan optique (pannes comprises) de chaque chemin vers cet ONT est dans les limites de réception. */
   z.strictObject({ kind: z.literal("optical-service"), ont: deviceRef }),
   z.strictObject({ kind: z.literal("ont-operational"), ont: deviceRef }),
   /** Test de connexion (v4) : poignée de main TCP achevée ou réponse UDP reçue. */
-  z.strictObject({ kind: z.literal("connection-succeeds"), from: deviceRef, to: ipv4, protocol: z.enum(["tcp", "udp"]), port: z.int().min(1).max(65535) }),
+  z.strictObject({ kind: z.literal("connection-succeeds"), from: deviceRef, to: ipv4, protocol: z.enum(["tcp", "udp"]), port: z.int().min(1).max(65535), wifi: wifiSetup }),
   /** Test de connexion (v4) : refusé, inaccessible ou sans réponse. */
-  z.strictObject({ kind: z.literal("connection-fails"), from: deviceRef, to: ipv4, protocol: z.enum(["tcp", "udp"]), port: z.int().min(1).max(65535) }),
+  z.strictObject({ kind: z.literal("connection-fails"), from: deviceRef, to: ipv4, protocol: z.enum(["tcp", "udp"]), port: z.int().min(1).max(65535), wifi: wifiSetup, firewallDeny: deviceRef.optional() }),
 ]);
 export type Criterion = z.infer<typeof criterionSchema>;
 
@@ -105,7 +108,7 @@ export type ExerciseStep = z.infer<typeof stepSchema>;
 
 export const exerciseSchema = z.strictObject({
   format: z.literal(EXERCISE_FORMAT),
-  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(EXERCISE_VERSION)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(EXERCISE_VERSION)]),
   id: identifier,
   revision: z.int().min(1),
   title: text(120),
@@ -131,7 +134,7 @@ export function parseExercise(raw: unknown): ParseExerciseResult {
   if (!parsed.success) return { ok: false, issues: [], paths: parsed.error.issues.map((issue) => issue.path.map(String).join(".")) };
   const project = parseNfgValue(parsed.data.project);
   if (!project.ok) return { ok: false, issues: project.errors, paths: ["project"] };
-  return { ok: true, exercise: { ...parsed.data, project: project.document } };
+  return { ok: true, exercise: { ...parsed.data, version: EXERCISE_VERSION, project: project.document } };
 }
 
 export function maxScore(exercise: Exercise): number {
@@ -209,13 +212,14 @@ const IN_SERVICE: ReadonlySet<OpticalStatus> = new Set<OpticalStatus>(["ok", "lo
 
 const EVALUATION_ECHOES = 2;
 const EVALUATION_MAX_EVENTS = 100_000;
+type CriterionLimit = { ok: false; limit: "events" | "pending-events" | "time"; max: number };
 
 /**
  * Vérifie des critères comportementaux sur un document : chaque critère est
  * évalué dans une simulation neuve (caches vides, graine fixe), bornée en
  * événements. Le moteur décide ; aucune configuration de référence n'est comparée.
  */
-export function evaluateCriteria(doc: NfgDocument, criteria: readonly Criterion[]): { ok: true; results: CriterionResult[] } | { ok: false; issues: readonly Issue[] } {
+export function evaluateCriteria(doc: NfgDocument, criteria: readonly Criterion[]): { ok: true; results: CriterionResult[] } | { ok: false; issues: readonly Issue[] } | CriterionLimit {
   const results: CriterionResult[] = [];
   let optics: ReturnType<typeof analyzeOptics> | null = null;
   for (const criterion of criteria) {
@@ -236,12 +240,44 @@ export function evaluateCriteria(doc: NfgDocument, criteria: readonly Criterion[
     const created = createSimulation(doc, { seed: 1, parameters: { limits: { maxEvents: EVALUATION_MAX_EVENTS } } });
     if (!created.ok) return { ok: false, issues: created.issues };
     const sim = created.simulation;
-    sim.run({ stopWhenIdle: true, maxEvents: EVALUATION_MAX_EVENTS });
+    let remainingEvents = EVALUATION_MAX_EVENTS;
+    const run = () => {
+      const result = sim.run({ stopWhenIdle: true, maxEvents: remainingEvents });
+      remainingEvents -= result.processed;
+      return result;
+    };
+    const limitOf = (runResult: ReturnType<typeof run>): CriterionLimit | null => {
+      const diagnostic = runResult.stop === "interrupted" ? sim.snapshot().diagnostic : null;
+      if (diagnostic) return { ok: false, limit: diagnostic.code === "limit.pending-events" ? "pending-events" : diagnostic.code === "limit.time" ? "time" : "events", max: diagnostic.limit };
+      return runResult.stop === "budget" ? { ok: false, limit: "events", max: EVALUATION_MAX_EVENTS } : null;
+    };
+    const startupLimit = limitOf(run());
+    if (startupLimit) return startupLimit;
+    if (criterion.wifi) {
+      const { ssid, passphrase, vlan } = criterion.wifi;
+      const setup = sim.enqueue({ type: "wifi-connect", deviceId: criterion.from, ssid, passphrase, identity: null, password: null });
+      if (setup.ok) {
+        const associationLimit = limitOf(run());
+        if (associationLimit) return associationLimit;
+      }
+      const wifi = sim.snapshot().devices.find((device) => device.deviceId === criterion.from)?.wifi;
+      if (wifi?.status !== "associated" || wifi.vlan !== vlan) {
+        results.push({ criterion, passed: false, sent: 0, replies: 0, opticalStatus: null, activation: null, connection: null });
+        continue;
+      }
+    }
+    const firewallDenied = (trace: ReturnType<typeof run>["trace"], sessionId: string | null): boolean =>
+      !("firewallDeny" in criterion && criterion.firewallDeny) || (sessionId !== null && trace.some((entry) =>
+        entry.deviceId === criterion.firewallDeny && entry.code === "fw.deny" && entry.params["reason"] === "policy" &&
+        (entry.exchange === sessionId || entry.exchange?.startsWith(`${sessionId}#`))));
     if (criterion.kind === "connection-succeeds" || criterion.kind === "connection-fails") {
       const started = sim.enqueue({ type: "connect", deviceId: criterion.from, destination: criterion.to, protocol: criterion.protocol, port: criterion.port });
-      if (started.ok) sim.run({ stopWhenIdle: true, maxEvents: EVALUATION_MAX_EVENTS });
+      const verdict = started.ok ? run() : null;
+      const connectionLimit = verdict && limitOf(verdict);
+      if (connectionLimit) return connectionLimit;
       const status = started.ok ? (sim.snapshot().connections.find((view) => view.id === started.sessionId)?.status ?? null) : null;
-      const passed = criterion.kind === "connection-succeeds" ? status === "connected" : status !== null && status !== "pending" && status !== "connected";
+      const passed = criterion.kind === "connection-succeeds" ? status === "connected" :
+        started.ok && verdict !== null && status !== null && status !== "pending" && status !== "connected" && firewallDenied(verdict.trace, started.sessionId);
       results.push({ criterion, passed, sent: 0, replies: 0, opticalStatus: null, activation: null, connection: status });
       continue;
     }
@@ -250,12 +286,14 @@ export function evaluateCriteria(doc: NfgDocument, criteria: readonly Criterion[
       results.push({ criterion, passed: false, sent: 0, replies: 0, opticalStatus: null, activation: null, connection: null });
       continue;
     }
-    sim.run({ stopWhenIdle: true, maxEvents: EVALUATION_MAX_EVENTS });
+    const verdict = run();
+    const pingLimit = limitOf(verdict);
+    if (pingLimit) return pingLimit;
     const view = sim.snapshot().pings.find((ping) => ping.id === outcome.sessionId);
     const replies = view?.attempts.filter((attempt) => attempt.status === "reply").length ?? 0;
     const sent = view?.attempts.length ?? 0;
     const succeeded = view?.done === true && sent > 0 && replies === sent;
-    const failed = view?.done === true && replies === 0;
+    const failed = view?.done === true && replies === 0 && firewallDenied(verdict.trace, outcome.sessionId);
     results.push({ criterion, passed: criterion.kind === "ping-succeeds" ? succeeded : failed, sent, replies, opticalStatus: null, activation: null, connection: null });
   }
   return { ok: true, results };

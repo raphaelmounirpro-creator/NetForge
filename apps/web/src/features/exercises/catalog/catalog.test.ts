@@ -1,7 +1,9 @@
-import { evaluateCriteria, firewallScenario, lanScenario, measurePower, natScenario, ospfScenario, sameDecibel, tracerouteScenario, type Exercise } from "@netforge/engine";
-import { addStaticRoute, configureIpv6Interface, repair, replaceCopperCable, setDocsisLink, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
+import { createSimulation, evaluateCriteria, firewallScenario, gradeSubmission, lanScenario, measurePower, natScenario, ospfScenario, sameDecibel, tracerouteScenario, type Exercise } from "@netforge/engine";
+import { addStaticRoute, configureIpv6Interface, interpret, OPERATION_MODE, repair, replaceCopperCable, setDocsisLink, setSwitchport, type CommandResult, type NfgDocument } from "@netforge/project";
 import { describe, expect, it } from "vitest";
 import { exercises, findExercise, invalidExercises } from "./index";
+import { ciscoGatewayProject, ciscoRoutingProject } from "./ciscoLessons";
+import { fortigateProject, guestProject } from "./securityLabs";
 
 function ok(result: CommandResult): NfgDocument {
   if (!result.ok) throw new Error(result.errors.map((issue) => issue.code).join(", "));
@@ -23,7 +25,8 @@ describe("catalogue des exercices embarqués", () => {
     expect(invalidExercises).toEqual([]);
     expect(exercises.map((item) => item.id)).toEqual([
       "lan-sans-adresse", "retour-manquant", "trajet-interrompu", "paire-ouverte", "voisin-ipv6", "abonne-sans-service", "modem-sans-signal", "vlan-absent", "ospf-sans-voisins",
-      "nat-retour", "dmz-sans-zone", "wifi-ssid-et-vlan", "sdwan-sondes",
+      "nat-retour", "dmz-sans-zone", "wifi-ssid-et-vlan", "sdwan-sondes", "cisco-passerelle", "cisco-vlan", "cisco-routage",
+      "fortigate-dmz", "meraki-ssid", "tp-wifi-invites", "tp-wifi-invites-depannage",
     ]);
   });
 
@@ -85,9 +88,69 @@ describe("catalogue des exercices embarqués", () => {
     ["ospf-sans-voisins", ospfScenario()],
     ["nat-retour", natScenario()],
     ["dmz-sans-zone", firewallScenario()],
+    ["cisco-passerelle", ciscoGatewayProject(false, true)],
+    ["cisco-vlan", ciscoGatewayProject(true, true)],
+    ["cisco-routage", ciscoRoutingProject(true)],
+    ["fortigate-dmz", fortigateProject(true)],
+    ["meraki-ssid", guestProject()],
+    ["tp-wifi-invites", guestProject()],
+    ["tp-wifi-invites-depannage", guestProject()],
   ] as const)("%s accepte le réseau corrigé", (id, fixed) => {
     const result = evaluateCriteria(fixed, fixCriteria(exercise(id)));
     expect(result.ok && result.results.every((criterion) => criterion.passed)).toBe(true);
+  });
+
+  it.each([
+    ["cisco-passerelle", ciscoGatewayProject(false, true), [["r1", ["configure terminal", "interface ge0", "address 192.168.10.1/24"]]]],
+    ["cisco-vlan", ciscoGatewayProject(true, true), [["sw1", ["configure terminal", "interface ge24", "trunk allowed 10,20"]], ["r1", ["configure terminal", "interface ge0.10", "address 192.168.10.1/24"]]]],
+    ["cisco-routage", ciscoRoutingProject(true), [["r1", ["configure terminal", "route add 192.168.20.0/24 via 10.0.0.2"]], ["r2", ["configure terminal", "route add 192.168.10.0/24 via 10.0.0.1"]]]],
+  ] as const)("%s produit la même configuration par console et par commandes d’édition", (id, expected, sessions) => {
+    let doc = exercise(id).project;
+    for (const [deviceId, lines] of sessions) {
+      let mode = OPERATION_MODE;
+      for (const line of lines) {
+        const result = interpret(doc, deviceId, mode, line);
+        if (!result.ok) throw new Error(`${deviceId}: ${line}`);
+        mode = result.mode;
+        if (result.edit) doc = ok(result.edit(doc));
+      }
+    }
+    expect(doc.configurations).toEqual(expected.configurations);
+  });
+
+  it("le TP ne valide ni une panne de trunk, ni un mauvais VLAN du SSID, ni une règle permissive", () => {
+    const item = exercise("tp-wifi-invites-depannage");
+    const criteria = fixCriteria(item);
+    for (const [fault, expected] of [
+      [{ trunk: true }, [false, false, false, true, true, true]],
+      [{ ssid: true }, [false, false, false, false, true, true]],
+      [{ policy: true }, [true, true, false, true, true, true]],
+      [{ ipv6: true }, [true, false, true, true, true, true]],
+      [{}, [true, true, true, true, true, true]],
+    ] as const) {
+      const result = evaluateCriteria(guestProject(fault), criteria);
+      expect(result.ok && result.results.map(({ passed }) => passed)).toEqual(expected);
+    }
+    expect(gradeSubmission(item, guestProject(), [], 2)).toMatchObject({ ok: true, score: 90 });
+  });
+
+  it("la trace distingue le VLAN absent du refus explicite sur le même parcours", () => {
+    function replay(trunk: boolean) {
+      const started = createSimulation(guestProject({ trunk }));
+      if (!started.ok) throw new Error("Topologie du TP invalide");
+      const sim = started.simulation;
+      const run = () => sim.run({ stopWhenIdle: true, maxEvents: 100_000 }).trace;
+      run();
+      sim.enqueue({ type: "wifi-connect", deviceId: "invite", ssid: "Invites", passphrase: "atelier-invites", identity: null, password: null });
+      const association = run();
+      sim.enqueue({ type: "ping", deviceId: "invite", destination: "192.168.10.10", count: 1 });
+      return [...association, ...run()];
+    }
+    const broken = replay(true);
+    expect(broken.find(({ code }) => code === "vlan.egress-not-allowed")).toMatchObject({ deviceId: "sw1", portId: "ge24", params: { vlan: 30 } });
+    expect(broken.some(({ code }) => code === "fw.deny")).toBe(false);
+    const isolated = replay(false);
+    expect(isolated.find(({ code }) => code === "fw.deny")).toMatchObject({ deviceId: "mx1", params: { reason: "policy", policyId: 10 } });
   });
 
   it("« L'abonné sans service » : la réponse attendue correspond à la mesure du moteur et le nettoyage résout la panne", () => {

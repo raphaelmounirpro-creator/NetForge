@@ -794,3 +794,8 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - Le catalogue du navigateur contient les relevés fournis, les consignes, les choix et les topologies pédagogiques. Les fiches regroupent les réponses attendues, leurs explications, les barèmes et les pièges. Elles sont chargées par l’API seule.
 - L’API sert les fiches au propriétaire de la classe authentifié et exige l’identifiant d’une classe qu’il possède. Les réponses privées portent `Cache-Control: no-store`. Les visiteurs peuvent ouvrir les énoncés du catalogue hors ligne.
 - La progression locale des leçons passe de la version 1 à la version 2. La migration transfère les réponses lorsqu’elles correspondent au quiz resté public et retire les réponses aux variantes passées dans les cas. Le format des exercices publiés et la version de leur évaluateur restent les mêmes.
+
+## D-096 — Correction du TP Wi-Fi invités par le moteur (2026-12-08)
+
+- Les critères v6 rejouent l’association Wi-Fi avec le SSID et la sécurité de l’exercice dans une simulation neuve. L’association doit aboutir dans le VLAN attendu. L’évaluation vérifie le refus explicite du pare-feu IPv4 sur l’échange concerné. Les critères existants conservent leur interprétation et l’évaluateur reste à la version 22.
+- Le TP mesure HTTPS en IPv4 et ICMPv6. L’accès IPv6 du VLAN 30 utilise le routeur WAN. Le VLAN 10 reste séparé en IPv6. Le journal distingue la diffusion bloquée par un trunk d’un refus de la politique IPv4. [Topologie et commandes](protocols/tp-telecom.md)
