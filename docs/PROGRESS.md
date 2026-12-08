@@ -2,10 +2,11 @@
 
 ## Reprise de Telecom réseau — phase 5 vérifiée localement · 2026-12-08
 
-- Inventaire de l’ancienne base effectué en transaction en lecture seule. Cinq comptes sont actifs, cinq empreintes actives sont en Argon2id et aucune en bcrypt. Le choix entre réinscription et import est soumis au propriétaire.
+- Inventaire de l’ancienne base effectué en transaction en lecture seule. Cinq comptes sont actifs, tous en Argon2id. Le propriétaire a choisi la réinscription dans NetForge le 8 décembre 2026.
 - **Sécurité du compte** permet de configurer le TOTP et de conserver ou de remplacer les huit codes de secours. La gestion des classes exige l’activation. Les inscriptions et récupérations par e-mail conservent leurs parcours dans NetForge. [Détails et configuration](securite.md#double-authentification)
 - `pnpm check` a réussi avec 1 205 tests. Les sept parcours de comptes dans Edge et les sept parcours hors ligne ont réussi. Un compte témoin local s’est inscrit, a validé son adresse dans la boîte de courrier de test, a activé le TOTP et s’est reconnecté avec un code de secours avant de gérer une classe.
-- La Preview protégée et la mise en production restent soumises à l’accord du propriétaire. La phase reste ouverte jusqu’à la validation du parcours de migration choisi.
+- Les utilisateurs qui possèdent déjà un compte NetForge peuvent le conserver. Les autres créent un compte, confirment leur adresse par e-mail et se connectent. Les formateurs activent la double authentification, recréent leurs classes et ajoutent leurs élèves.
+- Le parcours de réinscription a été validé avec le compte témoin local. La phase reste ouverte jusqu’à la mise en production autorisée et à la vérification du parcours sur le site déployé.
 
 ## Reprise de Telecom réseau — phase 4 validée localement · 2026-12-08
 
