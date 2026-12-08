@@ -12,7 +12,7 @@ async function passwordStage() {
   const result = await browser.post("/api/auth/login", { email: EMAIL, password: PASSWORD });
   expect(result.body).toEqual({ status: "mfa-required" });
   const cookies = ([] as string[]).concat(result.headers["set-cookie"] ?? []);
-  expect(cookies.some((value) => /^nf_mfa=\w.*HttpOnly/.test(value))).toBe(true);
+  expect(cookies.some((value) => /^nf_mfa=[A-Za-z0-9_-]+;.*\bHttpOnly\b/.test(value))).toBe(true);
   expect(cookies.some((value) => /^nf_session=[A-Za-z0-9_-]+;/.test(value))).toBe(false);
   expect((await browser.get("/api/auth/session")).body).toMatchObject({ account: null });
   return browser;
