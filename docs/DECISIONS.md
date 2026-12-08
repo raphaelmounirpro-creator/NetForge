@@ -805,3 +805,9 @@ Décision du propriétaire : 15 caractères minimum est jugé trop contraignant 
 - L’activation, le défi de connexion et la consommation des codes sont vérifiés par l’API. L’activation est nécessaire pour créer ou administrer une classe. Les secrets TOTP restent chiffrés et les codes de secours sont à usage unique. La clé de chiffrement doit être propre à chaque environnement déployé. [Sécurité des comptes](securite.md#double-authentification)
 - Le propriétaire a choisi la réinscription le 8 décembre 2026 pour les cinq utilisateurs actifs recensés en lecture seule. Cette décision écarte le transfert des comptes, des empreintes de mot de passe, des secrets TOTP et des données de classe. Les formateurs recréent leurs classes dans NetForge.
 - Le format PHC et les paramètres Argon2id concordent. L’essai avec des empreintes synthétiques a montré qu’un transfert direct des mots de passe dont la forme change avec NFKC aurait échoué.
+
+## D-098 — Conservation des données de Telecom réseau lors de la bascule (2026-12-08)
+
+- Exporter en lecture seule les tentatives de cours, les documents et tentatives d’atelier, et la progression agrégée par compte et module. Les CSV restent chiffrés hors de Git. La clé de l’archive est protégée par le compte Windows qui l’a créée. Un outil de lecture local vérifie l’archive et permet d’extraire les CSV depuis ce compte.
+- L’ancien site doit expliquer où retrouver les cours et ce qu’il advient de la bibliothèque de l’atelier avant d’inviter à ouvrir NetForge. Les données de cette bibliothèque restent liées à l’origine et au profil du navigateur.
+- La bascule attend la recette et une réinscription témoin réussie en production. La période de conservation de trois mois commence à la bascule. [Suivi](PROGRESS.md)

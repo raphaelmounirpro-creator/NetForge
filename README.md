@@ -4,6 +4,14 @@ Laboratoire web pédagogique de simulation de réseaux pour la formation de tech
 
 > Le dépôt contient le code de la phase 18 (livraison et accessibilité). Consulte le [suivi des validations](docs/PROGRESS.md) et le [guide de reprise sur un autre PC](docs/REPRISE.md).
 
+## Reprise de Telecom réseau
+
+Dans **Parcours**, NetForge propose 14 leçons, cinq cas professionnels, des exercices guidés Cisco et un TP Wi-Fi invités. L’atelier génère des sujets sur 14 thèmes. Un sujet peut être rejoué à partir de sa graine et de ses paramètres, puis exporté avec son corrigé.
+
+Les utilisateurs de Telecom réseau peuvent utiliser leur compte NetForge existant ou en créer un. Les formateurs activent la double authentification dans **Sécurité du compte**, puis recréent leurs classes. Si le mail de confirmation tarde, vérifier le dossier **Spam**. [Inscription NetForge](https://netforge-amber.vercel.app/inscription)
+
+La bibliothèque de l’ancien atelier était enregistrée dans son navigateur. Les sujets enregistrés restent liés à ce navigateur et à l’adresse de l’ancien site. [Suivi de la migration](docs/PROGRESS.md)
+
 ## Prérequis
 
 | Outil | Version | Remarque |
@@ -100,11 +108,11 @@ En développement, l'interface relaie `/api` vers l'API (même origine).
 
 ## Déploiement (Vercel)
 
-Interface statique et API (fonction unique `api/index.mjs`) sur la même origine ; build `pnpm build:vercel`, qui applique les migrations à la fin. Variables du projet Vercel (Production et Preview) : `DATABASE_URL` et `DATABASE_URL_UNPOOLED` (intégration Neon), `CSRF_SECRET` (secret), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (secret), `MAIL_FROM`, `ENABLE_EXPERIMENTAL_COREPACK=1`. `APP_ORIGIN` est déduite de l'adresse Vercel. Les secrets se saisissent dans Vercel, jamais dans le dépôt.
+Interface statique et API (fonction unique `api/index.mjs`) sur la même origine. Le build `pnpm build:vercel` applique les migrations à la fin. Production utilise `DATABASE_URL` et `DATABASE_URL_UNPOOLED`. Les nouveaux déploiements Preview utilisent `NF_PREVIEW_DATABASE_URL` et `NF_PREVIEW_DATABASE_URL_UNPOOLED` sur une base Neon dédiée. Chaque environnement possède une clé MFA distincte (`MFA_ENCRYPTION_KEY`). Les paramètres de session et d’envoi de courrier sont configurés dans Vercel. [Configuration et sécurité](docs/securite.md)
 
 ```bash
 vercel link --project netforge   # une fois ; annuler l'ajout de .env* au .gitignore et supprimer .env.local
-vercel deploy                    # prévisualisation (protégée, base de production partagée)
+vercel deploy                    # prévisualisation protégée sur la base de test
 vercel deploy --prod             # production
 ```
 
